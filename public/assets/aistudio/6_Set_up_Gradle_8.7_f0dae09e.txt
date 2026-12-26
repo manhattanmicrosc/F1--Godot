@@ -1,0 +1,990 @@
+2026-12-26T14:41:36.8769447Z ##[debug]Evaluating condition for step: 'Set up Gradle 8.7'
+2026-12-26T14:41:36.8772156Z ##[debug]Evaluating: success()
+2026-12-26T14:41:36.8772454Z ##[debug]Evaluating success:
+2026-12-26T14:41:36.8772885Z ##[debug]=> true
+2026-12-26T14:41:36.8773112Z ##[debug]Result: true
+2026-12-26T14:41:36.8773669Z ##[debug]Starting: Set up Gradle 8.7
+2026-12-26T14:41:36.8834985Z ##[debug]Register post job cleanup for action: gradle/actions/setup-gradle@v4
+2026-12-26T14:41:36.8847577Z ##[debug]Loading inputs
+2026-12-26T14:41:36.8852997Z ##[debug]Evaluating: ((github.event.repository != null) && (github.ref_name != github.event.repository.default_branch))
+2026-12-26T14:41:36.8853377Z ##[debug]Evaluating And:
+2026-12-26T14:41:36.8853574Z ##[debug]..Evaluating NotEqual:
+2026-12-26T14:41:36.8854331Z ##[debug]....Evaluating Index:
+2026-12-26T14:41:36.8854504Z ##[debug]......Evaluating Index:
+2026-12-26T14:41:36.8854671Z ##[debug]........Evaluating github:
+2026-12-26T14:41:36.8854902Z ##[debug]........=> Object
+2026-12-26T14:41:36.8855119Z ##[debug]........Evaluating String:
+2026-12-26T14:41:36.8855294Z ##[debug]........=> 'event'
+2026-12-26T14:41:36.8855942Z ##[debug]......=> Object
+2026-12-26T14:41:36.8856099Z ##[debug]......Evaluating String:
+2026-12-26T14:41:36.8856269Z ##[debug]......=> 'repository'
+2026-12-26T14:41:36.8856507Z ##[debug]....=> Object
+2026-12-26T14:41:36.8856649Z ##[debug]....Evaluating Null:
+2026-12-26T14:41:36.8856795Z ##[debug]....=> null
+2026-12-26T14:41:36.8858063Z ##[debug]..=> true
+2026-12-26T14:41:36.8858298Z ##[debug]..Evaluating NotEqual:
+2026-12-26T14:41:36.8858452Z ##[debug]....Evaluating Index:
+2026-12-26T14:41:36.8858604Z ##[debug]......Evaluating github:
+2026-12-26T14:41:36.8858768Z ##[debug]......=> Object
+2026-12-26T14:41:36.8858919Z ##[debug]......Evaluating String:
+2026-12-26T14:41:36.8859073Z ##[debug]......=> 'ref_name'
+2026-12-26T14:41:36.8859256Z ##[debug]....=> 'main'
+2026-12-26T14:41:36.8859414Z ##[debug]....Evaluating Index:
+2026-12-26T14:41:36.8859568Z ##[debug]......Evaluating Index:
+2026-12-26T14:41:36.8859730Z ##[debug]........Evaluating Index:
+2026-12-26T14:41:36.8859888Z ##[debug]..........Evaluating github:
+2026-12-26T14:41:36.8860062Z ##[debug]..........=> Object
+2026-12-26T14:41:36.8860229Z ##[debug]..........Evaluating String:
+2026-12-26T14:41:36.8860389Z ##[debug]..........=> 'event'
+2026-12-26T14:41:36.8860579Z ##[debug]........=> Object
+2026-12-26T14:41:36.8860729Z ##[debug]........Evaluating String:
+2026-12-26T14:41:36.8860886Z ##[debug]........=> 'repository'
+2026-12-26T14:41:36.8861046Z ##[debug]......=> Object
+2026-12-26T14:41:36.8861185Z ##[debug]......Evaluating String:
+2026-12-26T14:41:36.8861343Z ##[debug]......=> 'default_branch'
+2026-12-26T14:41:36.8861554Z ##[debug]....=> 'main'
+2026-12-26T14:41:36.8861711Z ##[debug]..=> false
+2026-12-26T14:41:36.8861849Z ##[debug]=> false
+2026-12-26T14:41:36.8862699Z ##[debug]Expanded: ((Object != null) && ('main' != 'main'))
+2026-12-26T14:41:36.8862893Z ##[debug]Result: false
+2026-12-26T14:41:36.8876916Z ##[debug]Evaluating: toJSON(matrix)
+2026-12-26T14:41:36.8877109Z ##[debug]Evaluating toJSON:
+2026-12-26T14:41:36.8883932Z ##[debug]..Evaluating matrix:
+2026-12-26T14:41:36.8884158Z ##[debug]..=> null
+2026-12-26T14:41:36.8887135Z ##[debug]=> 'null'
+2026-12-26T14:41:36.8887313Z ##[debug]Result: 'null'
+2026-12-26T14:41:36.8888632Z ##[debug]Evaluating: github.token
+2026-12-26T14:41:36.8888801Z ##[debug]Evaluating Index:
+2026-12-26T14:41:36.8888950Z ##[debug]..Evaluating github:
+2026-12-26T14:41:36.8889284Z ##[debug]..=> Object
+2026-12-26T14:41:36.8889428Z ##[debug]..Evaluating String:
+2026-12-26T14:41:36.8889576Z ##[debug]..=> 'token'
+2026-12-26T14:41:36.8891414Z ##[debug]=> '***'
+2026-12-26T14:41:36.8892914Z ##[debug]Result: '***'
+2026-12-26T14:41:36.8894734Z ##[debug]Loading env
+2026-12-26T14:41:36.8900702Z ##[group]Run gradle/actions/setup-gradle@v4
+2026-12-26T14:41:36.8900889Z with:
+2026-12-26T14:41:36.8901021Z   gradle-version: 8.7
+2026-12-26T14:41:36.8901160Z   cache-disabled: false
+2026-12-26T14:41:36.8901300Z   cache-read-only: false
+2026-12-26T14:41:36.8901684Z   cache-write-only: false
+2026-12-26T14:41:36.8901834Z   cache-overwrite-existing: false
+2026-12-26T14:41:36.8901997Z   cache-cleanup: on-success
+2026-12-26T14:41:36.8902165Z   gradle-home-cache-includes: caches
+notifications
+
+2026-12-26T14:41:36.8902360Z   add-job-summary: always
+2026-12-26T14:41:36.8902512Z   add-job-summary-as-pr-comment: never
+2026-12-26T14:41:36.8902686Z   dependency-graph: disabled
+2026-12-26T14:41:36.8902874Z   dependency-graph-report-dir: dependency-graph-reports
+2026-12-26T14:41:36.8903100Z   dependency-graph-continue-on-failure: true
+2026-12-26T14:41:36.8903284Z   build-scan-publish: false
+2026-12-26T14:41:36.8903436Z   validate-wrappers: true
+2026-12-26T14:41:36.8903585Z   allow-snapshot-wrappers: false
+2026-12-26T14:41:36.8903750Z   gradle-home-cache-strict-match: false
+2026-12-26T14:41:36.8903922Z   workflow-job-context: null
+2026-12-26T14:41:36.8905649Z   github-token: ***
+2026-12-26T14:41:36.8905775Z env:
+2026-12-26T14:41:36.8905953Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+2026-12-26T14:41:36.8906249Z   JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+2026-12-26T14:41:36.8906475Z   MAVEN_ARGS: -ntp
+2026-12-26T14:41:36.8906598Z ##[endgroup]
+2026-12-26T14:41:37.2067593Z ##[debug]Determined user.home from java -version output: '/home/runner'
+2026-12-26T14:41:37.2817896Z ##[debug]Determined user.home from java -version output: '/home/runner'
+2026-12-26T14:41:37.2850746Z Merged default JDK locations into /home/runner/.m2/toolchains.xml
+2026-12-26T14:41:37.2855828Z Created a new /home/runner/.gradle/gradle.properties with --info and --stacktrace
+2026-12-26T14:41:37.2876716Z Preparing cache for cleanup.
+2026-12-26T14:41:37.2878735Z ::group::Restore Gradle state from cache
+2026-12-26T14:41:37.2879155Z ##[group]Restore Gradle state from cache
+2026-12-26T14:41:37.2879718Z Requesting Gradle User Home with
+2026-12-26T14:41:37.2882183Z     key:gradle-home-v1|Linux-X64|build-and-release[b4d18a95ec48eb5dec0611394604f2bf]-8707d629142a0c12c708a542f9b562a9f5c22b87
+2026-12-26T14:41:37.2883362Z     restoreKeys:[gradle-home-v1|Linux-X64|build-and-release[b4d18a95ec48eb5dec0611394604f2bf],gradle-home-v1|Linux-X64|build-and-release,gradle-home-v1|Linux-X64]
+2026-12-26T14:41:37.2884460Z Using cache paths: /home/runner/.gradle/caches,/home/runner/.gradle/notifications,/home/runner/.gradle/.setup-gradle
+2026-12-26T14:41:37.2885421Z ##[debug]Cache service version: v2
+2026-12-26T14:41:37.2912590Z ##[debug]Resolved Keys:
+2026-12-26T14:41:37.2920329Z ##[debug]["gradle-home-v1|Linux-X64|build-and-release[b4d18a95ec48eb5dec0611394604f2bf]-8707d629142a0c12c708a542f9b562a9f5c22b87","gradle-home-v1|Linux-X64|build-and-release[b4d18a95ec48eb5dec0611394604f2bf]","gradle-home-v1|Linux-X64|build-and-release","gradle-home-v1|Linux-X64"]
+2026-12-26T14:41:37.2921702Z ##[debug]Checking zstd --quiet --version
+2026-12-26T14:41:37.2992758Z ##[debug]1.6.0
+2026-12-26T14:41:37.3016743Z ##[debug]zstd version: 1.6.0
+2026-12-26T14:41:37.3017967Z ##[debug][Request] GetCacheEntryDownloadURL https://results-receiver.actions.githubusercontent.com/twirp/github.actions.results.api.v1.CacheService/GetCacheEntryDownloadURL
+2026-12-26T14:41:37.4976923Z ##[debug][Response] - 200
+2026-12-26T14:41:37.4977960Z ##[debug]Headers: {
+2026-12-26T14:41:37.4978497Z ##[debug]  "content-length": "560",
+2026-12-26T14:41:37.4978832Z ##[debug]  "content-type": "application/json",
+2026-12-26T14:41:37.4979147Z ##[debug]  "date": "Sat, 26 Dec 2026 14:41:37 GMT",
+2026-12-26T14:41:37.4980009Z ##[debug]  "x-github-backend": "Kubernetes",
+2026-12-26T14:41:37.4980392Z ##[debug]  "x-github-request-id": "D540:1AF219:4A5AD3F:4FF81C6:6B2FD221",
+2026-12-26T14:41:37.4980757Z ##[debug]  "x-github-edge-region": "iad",
+2026-12-26T14:41:37.4981024Z ##[debug]  "server": "github.com"
+2026-12-26T14:41:37.4981266Z ##[debug]}
+2026-12-26T14:41:37.4982189Z ::add-mask::***
+2026-12-26T14:41:37.4984302Z ::add-mask::***
+2026-12-26T14:41:37.4985270Z ##[debug]Body: {
+2026-12-26T14:41:37.4985463Z ##[debug]  "ok": true,
+2026-12-26T14:41:37.4987446Z ##[debug]  "signed_download_url": "https://productionresultssa0.blob.core.windows.net/actions-cache/f37-12785388367?se=2026-12-26T14%3A51%3A37Z&sig=***&ske=2026-12-26T18%3A02%3A09Z&skoid=ca7593d4-ee42-46cd-af88-8b886a2f84eb&sks=b&skt=2026-12-26T14%3A02%3A09Z&sktid=398a6654-997b-47e9-b12b-9515b896b4de&skv=2025-11-05&sp=r&spr=https&sr=b&st=2026-12-26T14%3A41%3A32Z&sv=2025-11-05",
+2026-12-26T14:41:37.4988961Z ##[debug]  "matched_key": "gradle-home-v1|Linux-X64|build-and-release[b4d18a95ec48eb5dec0611394604f2bf]-8707d629142a0c12c708a542f9b562a9f5c22b87"
+2026-12-26T14:41:37.4989575Z ##[debug]}
+2026-12-26T14:41:37.4990261Z Cache hit for: gradle-home-v1|Linux-X64|build-and-release[b4d18a95ec48eb5dec0611394604f2bf]-8707d629142a0c12c708a542f9b562a9f5c22b87
+2026-12-26T14:41:37.4996075Z ##[debug]Archive path: /home/runner/work/_temp/34f45f91-c20e-4149-aaae-4b592435ff63/cache.tzst
+2026-12-26T14:41:37.4997095Z ##[debug]Starting download of archive to: /home/runner/work/_temp/34f45f91-c20e-4149-aaae-4b592435ff63/cache.tzst
+2026-12-26T14:41:37.4997963Z ##[debug]Use Azure SDK: true
+2026-12-26T14:41:37.4998490Z ##[debug]Download concurrency: 8
+2026-12-26T14:41:37.4999124Z ##[debug]Request timeout (ms): 30000
+2026-12-26T14:41:37.4999723Z ##[debug]Cache segment download timeout mins env var: undefined
+2026-12-26T14:41:37.5000353Z ##[debug]Segment download timeout (ms): 600000
+2026-12-26T14:41:37.5000956Z ##[debug]Lookup only: false
+2026-12-26T14:41:37.7037161Z ##[debug]Downloading segment at offset 0 with length 9246...
+2026-12-26T14:41:37.9254841Z Received 9246 of 9246 (100.0%), 0.0 MBs/sec
+2026-12-26T14:41:37.9256670Z Cache Size: ~0 MB (9246 B)
+2026-12-26T14:41:37.9276290Z [command]/usr/bin/tar -tf /home/runner/work/_temp/34f45f91-c20e-4149-aaae-4b592435ff63/cache.tzst -P --use-compress-program unzstd
+2026-12-26T14:41:37.9332669Z ../../../.gradle/caches/
+2026-12-26T14:41:37.9333249Z ../../../.gradle/caches/8.11/
+2026-12-26T14:41:37.9333727Z ../../../.gradle/caches/8.11/md-rule/
+2026-12-26T14:41:37.9334330Z ../../../.gradle/caches/8.11/md-rule/md-rule.lock
+2026-12-26T14:41:37.9334965Z ../../../.gradle/caches/8.11/gc.properties
+2026-12-26T14:41:37.9335763Z ../../../.gradle/caches/8.11/groovy-dsl/
+2026-12-26T14:41:37.9336387Z ../../../.gradle/caches/8.11/groovy-dsl/gc.properties
+2026-12-26T14:41:37.9336857Z ../../../.gradle/caches/8.11/transforms/
+2026-12-26T14:41:37.9337294Z ../../../.gradle/caches/8.11/transforms/gc.properties
+2026-12-26T14:41:37.9337790Z ../../../.gradle/caches/8.11/fileContent/
+2026-12-26T14:41:37.9338210Z ../../../.gradle/caches/8.11/fileContent/fileContent.lock
+2026-12-26T14:41:37.9346481Z ../../../.gradle/caches/8.11/md-supplier/
+2026-12-26T14:41:37.9348152Z ../../../.gradle/caches/8.11/md-supplier/md-supplier.lock
+2026-12-26T14:41:37.9350023Z ../../../.gradle/caches/8.11/generated-gradle-jars/
+2026-12-26T14:41:37.9350896Z ../../../.gradle/caches/8.11/file-changes/
+2026-12-26T14:41:37.9351327Z ../../../.gradle/caches/8.11/file-changes/last-build.bin
+2026-12-26T14:41:37.9352058Z ../../../.gradle/caches/8.11/fileHashes/
+2026-12-26T14:41:37.9352419Z ../../../.gradle/caches/8.11/fileHashes/fileHashes.bin
+2026-12-26T14:41:37.9374197Z ../../../.gradle/caches/8.11/fileHashes/fileHashes.lock
+2026-12-26T14:41:37.9389114Z ../../../.gradle/caches/8.11/dependencies-accessors/
+2026-12-26T14:41:37.9396975Z ../../../.gradle/caches/8.11/dependencies-accessors/gc.properties
+2026-12-26T14:41:37.9397515Z ../../../.gradle/caches/modules-2/
+2026-12-26T14:41:37.9398349Z ../../../.gradle/caches/modules-2/gc.properties
+2026-12-26T14:41:37.9398800Z ../../../.gradle/caches/modules-2/modules-2.lock
+2026-12-26T14:41:37.9399207Z ../../../.gradle/caches/jars-9/
+2026-12-26T14:41:37.9399573Z ../../../.gradle/caches/jars-9/jars-9.lock
+2026-12-26T14:41:37.9399977Z ../../../.gradle/caches/jars-9/gc.properties
+2026-12-26T14:41:37.9400374Z ../../../.gradle/caches/journal-1/
+2026-12-26T14:41:37.9400914Z ../../../.gradle/caches/journal-1/file-access.bin
+2026-12-26T14:41:37.9401355Z ../../../.gradle/caches/journal-1/journal-1.lock
+2026-12-26T14:41:37.9401992Z ../../../.gradle/caches/journal-1/file-access.properties
+2026-12-26T14:41:37.9402433Z ../../../.gradle/caches/CACHEDIR.TAG
+2026-12-26T14:41:37.9402823Z ../../../.gradle/caches/build-cache-1/
+2026-12-26T14:41:37.9403231Z ../../../.gradle/caches/build-cache-1/gc.properties
+2026-12-26T14:41:37.9403659Z ../../../.gradle/notifications/
+2026-12-26T14:41:37.9404041Z ../../../.gradle/notifications/8.7/
+2026-12-26T14:41:37.9404488Z ../../../.gradle/notifications/8.7/release-features.rendered
+2026-12-26T14:41:37.9404934Z ../../../.gradle/notifications/8.11/
+2026-12-26T14:41:37.9405385Z ../../../.gradle/notifications/8.11/release-features.rendered
+2026-12-26T14:41:37.9406007Z ../../../.gradle/notifications/9.9.4/
+2026-12-26T14:41:37.9406431Z ../../../.gradle/notifications/9.9.4/release-features.rendered
+2026-12-26T14:41:37.9406878Z ../../../.gradle/.setup-gradle/
+2026-12-26T14:41:37.9407286Z ../../../.gradle/.setup-gradle/valid-wrappers.json
+2026-12-26T14:41:37.9407784Z ../../../.gradle/.setup-gradle/gradle-home-entry-metadata.json
+2026-12-26T14:41:37.9408657Z [command]/usr/bin/tar -xf /home/runner/work/_temp/34f45f91-c20e-4149-aaae-4b592435ff63/cache.tzst -P -C /home/runner/work/F1-/F1- --use-compress-program unzstd
+2026-12-26T14:41:37.9430415Z Cache restored successfully
+2026-12-26T14:41:37.9435286Z Restored cache entry with key gradle-home-v1|Linux-X64|build-and-release[b4d18a95ec48eb5dec0611394604f2bf]-8707d629142a0c12c708a542f9b562a9f5c22b87 to /home/runner/.gradle/caches,/home/runner/.gradle/notifications,/home/runner/.gradle/.setup-gradle in 658ms
+2026-12-26T14:41:37.9513255Z Gradle User Home (directories >5M): as restored from cache
+2026-12-26T14:41:37.9513994Z   236K    total
+2026-12-26T14:41:37.9514525Z -----------------------
+2026-12-26T14:41:37.9516721Z Loaded cache metadata for gradle-home: {"entries":[{"artifactType":"instrumented-jars","pattern":"/home/runner/.gradle/caches/jars-*/*/","cacheKey":"gradle-instrumented-jars-v1-3433d2983150d9fba4705e41c99233d8"},{"artifactType":"groovy-dsl","pattern":"/home/runner/.gradle/caches/*/groovy-dsl/*/","cacheKey":"gradle-groovy-dsl-v1-01517a1e03b4c46656dd16d89d5a1654"}]}
+2026-12-26T14:41:37.9518779Z ##[debug]Cache service version: v2
+2026-12-26T14:41:37.9519378Z ##[debug]Resolved Keys:
+2026-12-26T14:41:37.9520226Z ##[debug]["gradle-instrumented-jars-v1-3433d2983150d9fba4705e41c99233d8"]
+2026-12-26T14:41:37.9521018Z ##[debug]Checking zstd --quiet --version
+2026-12-26T14:41:37.9521585Z ##[debug]Cache service version: v2
+2026-12-26T14:41:37.9522188Z ##[debug]Resolved Keys:
+2026-12-26T14:41:37.9522826Z ##[debug]["gradle-groovy-dsl-v1-01517a1e03b4c46656dd16d89d5a1654"]
+2026-12-26T14:41:37.9523482Z ##[debug]Checking zstd --quiet --version
+2026-12-26T14:41:37.9625890Z ##[debug]1.6.0
+2026-12-26T14:41:37.9636642Z ##[debug]zstd version: 1.6.0
+2026-12-26T14:41:37.9647425Z ##[debug][Request] GetCacheEntryDownloadURL https://results-receiver.actions.githubusercontent.com/twirp/github.actions.results.api.v1.CacheService/GetCacheEntryDownloadURL
+2026-12-26T14:41:37.9648581Z ##[debug]1.6.0
+2026-12-26T14:41:37.9649037Z ##[debug]zstd version: 1.6.0
+2026-12-26T14:41:37.9650051Z ##[debug][Request] GetCacheEntryDownloadURL https://results-receiver.actions.githubusercontent.com/twirp/github.actions.results.api.v1.CacheService/GetCacheEntryDownloadURL
+2026-12-26T14:41:38.1271970Z ##[debug][Response] - 200
+2026-12-26T14:41:38.1272954Z ##[debug]Headers: {
+2026-12-26T14:41:38.1273181Z ##[debug]  "content-length": "496",
+2026-12-26T14:41:38.1274208Z ##[debug]  "content-type": "application/json",
+2026-12-26T14:41:38.1274503Z ##[debug]  "date": "Sat, 26 Dec 2026 14:41:38 GMT",
+2026-12-26T14:41:38.1274792Z ##[debug]  "x-github-backend": "Kubernetes",
+2026-12-26T14:41:38.1275111Z ##[debug]  "x-github-request-id": "D542:10CEB4:490DD0F:4EAC073:6B2FD222",
+2026-12-26T14:41:38.1275450Z ##[debug]  "x-github-edge-region": "iad",
+2026-12-26T14:41:38.1275869Z ##[debug]  "server": "github.com"
+2026-12-26T14:41:38.1276089Z ##[debug]}
+2026-12-26T14:41:38.1278542Z ::add-mask::***
+2026-12-26T14:41:38.1280990Z ::add-mask::***
+2026-12-26T14:41:38.1289215Z ##[debug]Body: {
+2026-12-26T14:41:38.1289431Z ##[debug]  "ok": true,
+2026-12-26T14:41:38.1291076Z ##[debug]  "signed_download_url": "https://productionresultssa0.blob.core.windows.net/actions-cache/b89-12785388274?se=2026-12-26T14%3A51%3A38Z&sig=***&ske=2026-12-26T18%3A00%3A00Z&skoid=ca7593d4-ee42-46cd-af88-8b886a2f84eb&sks=b&skt=2026-12-26T14%3A00%3A00Z&sktid=398a6654-997b-47e9-b12b-9515b896b4de&skv=2025-11-05&sp=r&spr=https&sr=b&st=2026-12-26T14%3A41%3A33Z&sv=2025-11-05",
+2026-12-26T14:41:38.1292527Z ##[debug]  "matched_key": "gradle-groovy-dsl-v1-01517a1e03b4c46656dd16d89d5a1654"
+2026-12-26T14:41:38.1292921Z ##[debug]}
+2026-12-26T14:41:38.1295490Z Cache hit for: gradle-groovy-dsl-v1-01517a1e03b4c46656dd16d89d5a1654
+2026-12-26T14:41:38.1300575Z ##[debug][Response] - 200
+2026-12-26T14:41:38.1301360Z ##[debug]Headers: {
+2026-12-26T14:41:38.1301592Z ##[debug]  "content-length": "507",
+2026-12-26T14:41:38.1301900Z ##[debug]  "content-type": "application/json",
+2026-12-26T14:41:38.1302222Z ##[debug]  "date": "Sat, 26 Dec 2026 14:41:38 GMT",
+2026-12-26T14:41:38.1302519Z ##[debug]  "x-github-backend": "Kubernetes",
+2026-12-26T14:41:38.1302884Z ##[debug]  "x-github-request-id": "D541:687EA:48879EB:4E23FF1:6B2FD222",
+2026-12-26T14:41:38.1303250Z ##[debug]  "x-github-edge-region": "iad",
+2026-12-26T14:41:38.1303520Z ##[debug]  "server": "github.com"
+2026-12-26T14:41:38.1303746Z ##[debug]}
+2026-12-26T14:41:38.1305376Z ::add-mask::***
+2026-12-26T14:41:38.1307339Z ::add-mask::***
+2026-12-26T14:41:38.1326360Z ##[debug]Body: {
+2026-12-26T14:41:38.1326576Z ##[debug]  "ok": true,
+2026-12-26T14:41:38.1328250Z ##[debug]  "signed_download_url": "https://productionresultssa8.blob.core.windows.net/actions-cache/ddf-12785388259?se=2026-12-26T14%3A51%3A38Z&sig=***&ske=2026-12-26T15%3A59%3A02Z&skoid=ca7593d4-ee42-46cd-af88-8b886a2f84eb&sks=b&skt=2026-12-26T11%3A59%3A02Z&sktid=398a6654-997b-47e9-b12b-9515b896b4de&skv=2025-11-05&sp=r&spr=https&sr=b&st=2026-12-26T14%3A41%3A33Z&sv=2025-11-05",
+2026-12-26T14:41:38.1329643Z ##[debug]  "matched_key": "gradle-instrumented-jars-v1-3433d2983150d9fba4705e41c99233d8"
+2026-12-26T14:41:38.1329926Z ##[debug]}
+2026-12-26T14:41:38.1330977Z Cache hit for: gradle-instrumented-jars-v1-3433d2983150d9fba4705e41c99233d8
+2026-12-26T14:41:38.1331818Z ##[debug]Archive path: /home/runner/work/_temp/bf838931-e144-43ef-8b8b-c08da97d44eb/cache.tzst
+2026-12-26T14:41:38.1332744Z ##[debug]Starting download of archive to: /home/runner/work/_temp/bf838931-e144-43ef-8b8b-c08da97d44eb/cache.tzst
+2026-12-26T14:41:38.1333401Z ##[debug]Use Azure SDK: true
+2026-12-26T14:41:38.1333768Z ##[debug]Download concurrency: 8
+2026-12-26T14:41:38.1334160Z ##[debug]Request timeout (ms): 30000
+2026-12-26T14:41:38.1334640Z ##[debug]Cache segment download timeout mins env var: undefined
+2026-12-26T14:41:38.1335103Z ##[debug]Segment download timeout (ms): 600000
+2026-12-26T14:41:38.1335681Z ##[debug]Lookup only: false
+2026-12-26T14:41:38.1336417Z ##[debug]Archive path: /home/runner/work/_temp/2781b1b3-aee3-481f-94dc-7532474ae3dc/cache.tzst
+2026-12-26T14:41:38.1337181Z ##[debug]Starting download of archive to: /home/runner/work/_temp/2781b1b3-aee3-481f-94dc-7532474ae3dc/cache.tzst
+2026-12-26T14:41:38.1337790Z ##[debug]Use Azure SDK: true
+2026-12-26T14:41:38.1338198Z ##[debug]Download concurrency: 8
+2026-12-26T14:41:38.1338608Z ##[debug]Request timeout (ms): 30000
+2026-12-26T14:41:38.1339130Z ##[debug]Cache segment download timeout mins env var: undefined
+2026-12-26T14:41:38.1339959Z ##[debug]Segment download timeout (ms): 600000
+2026-12-26T14:41:38.1340409Z ##[debug]Lookup only: false
+2026-12-26T14:41:38.1734934Z ##[debug]Downloading segment at offset 0 with length 110833...
+2026-12-26T14:41:38.3185137Z Received 110833 of 110833 (100.0%), 0.7 MBs/sec
+2026-12-26T14:41:38.3188353Z Cache Size: ~0 MB (110833 B)
+2026-12-26T14:41:38.3229817Z [command]/usr/bin/tar -tf /home/runner/work/_temp/bf838931-e144-43ef-8b8b-c08da97d44eb/cache.tzst -P --use-compress-program unzstd
+2026-12-26T14:41:38.3341501Z ##[debug]Downloading segment at offset 0 with length 71283...
+2026-12-26T14:41:38.3395677Z ../../../.gradle/caches/8.11/groovy-dsl/034ccea3234afb88b07dd9c2905e86ba/
+2026-12-26T14:41:38.3396580Z ../../../.gradle/caches/8.11/groovy-dsl/034ccea3234afb88b07dd9c2905e86ba/reports/
+2026-12-26T14:41:38.3404594Z ../../../.gradle/caches/8.11/groovy-dsl/034ccea3234afb88b07dd9c2905e86ba/metadata/
+2026-12-26T14:41:38.3405420Z ../../../.gradle/caches/8.11/groovy-dsl/034ccea3234afb88b07dd9c2905e86ba/metadata/metadata.bin
+2026-12-26T14:41:38.3406322Z ../../../.gradle/caches/8.11/groovy-dsl/034ccea3234afb88b07dd9c2905e86ba/classes/
+2026-12-26T14:41:38.3406973Z ../../../.gradle/caches/8.11/groovy-dsl/034ccea3234afb88b07dd9c2905e86ba/classes/cp_proj/
+2026-12-26T14:41:38.3407668Z ../../../.gradle/caches/8.11/groovy-dsl/034ccea3234afb88b07dd9c2905e86ba/instrumented/
+2026-12-26T14:41:38.3408380Z ../../../.gradle/caches/8.11/groovy-dsl/034ccea3234afb88b07dd9c2905e86ba/instrumented/cp_proj/
+2026-12-26T14:41:38.3409127Z ../../../.gradle/caches/8.11/groovy-dsl/034ccea3234afb88b07dd9c2905e86ba/metadata.bin
+2026-12-26T14:41:38.3409769Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/
+2026-12-26T14:41:38.3410382Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/reports/
+2026-12-26T14:41:38.3411016Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/metadata/
+2026-12-26T14:41:38.3411692Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/metadata/metadata.bin
+2026-12-26T14:41:38.3412369Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/classes/
+2026-12-26T14:41:38.3413767Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/classes/init/
+2026-12-26T14:41:38.3414770Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/classes/init/_BuildScript_$_enableBuildScanLinkCapture_closure12$_closure34.class
+2026-12-26T14:41:38.3416155Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/classes/init/_BuildScript_$_enableBuildScanLinkCapture_closure12.class
+2026-12-26T14:41:38.3418102Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/classes/init/_BuildScript_$_eachDevelocitySettingsExtension_closure8.class
+2026-12-26T14:41:38.3419364Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/classes/init/_BuildScript_$_enableDevelocityInjection_closure4$_closure15$_closure16.class
+2026-12-26T14:41:38.3420894Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/classes/init/_BuildScript_$_enableDevelocityInjection_closure4$_closure15$_closure22$_closure26.class
+2026-12-26T14:41:38.3422500Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/classes/init/_BuildScript_.class
+2026-12-26T14:41:38.3423839Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/classes/init/_BuildScript_$_eachDevelocitySettingsExtension_closure9.class
+2026-12-26T14:41:38.3425310Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/classes/init/_BuildScript_$_eachDevelocityProjectExtension_closure11.class
+2026-12-26T14:41:38.3427098Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/classes/init/_BuildScript_$_enableDevelocityInjection_closure4$_closure15.class
+2026-12-26T14:41:38.3428327Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/classes/init/_BuildScript_$_enableBuildScanLinkCapture_closure13$_closure36.class
+2026-12-26T14:41:38.3432460Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/classes/init/_BuildScript_$_enableDevelocityInjection_closure4$_closure15$_closure23.class
+2026-12-26T14:41:38.3434224Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/classes/init/_BuildScript_$_enableDevelocityInjection_closure5$_closure32.class
+2026-12-26T14:41:38.3435664Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/classes/init/_BuildScript_$_eachDevelocityProjectExtension_closure10.class
+2026-12-26T14:41:38.3437405Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/classes/init/_BuildScript_$_enableDevelocityInjection_closure4$_closure15$_closure18.class
+2026-12-26T14:41:38.3438896Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/classes/init/_BuildScript_$_enableDevelocityInjection_closure4$_closure15$_closure20.class
+2026-12-26T14:41:38.3439960Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/classes/init/_BuildScript_$_enableDevelocityInjection_closure5$_closure28.class
+2026-12-26T14:41:38.3440987Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/classes/init/_BuildScript_$_enableDevelocityInjection_closure5$_closure33.class
+2026-12-26T14:41:38.3441964Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/classes/init/_BuildScript_$_enableDevelocityInjection_closure1.class
+2026-12-26T14:41:38.3442908Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/classes/init/_BuildScript_$_eachDevelocitySettingsExtension_closure6.class
+2026-12-26T14:41:38.3443893Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/classes/init/_BuildScript_$_enableDevelocityInjection_closure5.class
+2026-12-26T14:41:38.3444982Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/classes/init/_BuildScript_$_enableDevelocityInjection_closure2.class
+2026-12-26T14:41:38.3446102Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/classes/init/_BuildScript_$_buildScanPublishedAction_closure14.class
+2026-12-26T14:41:38.3447055Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/classes/init/_BuildScript_$_eachDevelocitySettingsExtension_closure7.class
+2026-12-26T14:41:38.3448373Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/classes/init/_BuildScript_$_enableDevelocityInjection_closure5$_closure31.class
+2026-12-26T14:41:38.3449460Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/classes/init/_BuildScript_$_enableDevelocityInjection_closure3.class
+2026-12-26T14:41:38.3450633Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/classes/init/_BuildScript_$_enableDevelocityInjection_closure4.class
+2026-12-26T14:41:38.3451705Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/classes/init/_BuildScript_$_enableDevelocityInjection_closure5$_closure30.class
+2026-12-26T14:41:38.3452736Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/classes/init/_BuildScript_$_enableDevelocityInjection_closure5$_closure29.class
+2026-12-26T14:41:38.3454092Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/classes/init/_BuildScript_$_enableBuildScanLinkCapture_closure12$_closure35.class
+2026-12-26T14:41:38.3455250Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/classes/init/_BuildScript_$_enableDevelocityInjection_closure4$_closure15$_closure17.class
+2026-12-26T14:41:38.3456619Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/classes/init/_BuildScript_$_enableDevelocityInjection_closure4$_closure15$_closure22.class
+2026-12-26T14:41:38.3457741Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/classes/init/BuildScanCollector.class
+2026-12-26T14:41:38.3458794Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/classes/init/_BuildScript_$_enableBuildScanLinkCapture_closure13.class
+2026-12-26T14:41:38.3460153Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/classes/init/_BuildScript_$_enableDevelocityInjection_closure4$_closure15$_closure16$_closure24.class
+2026-12-26T14:41:38.3461372Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/classes/init/_BuildScript_$_enableDevelocityInjection_closure4$_closure15$_closure21.class
+2026-12-26T14:41:38.3462538Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/classes/init/_BuildScript_$_enableDevelocityInjection_closure4$_closure15$_closure23$_closure27.class
+2026-12-26T14:41:38.3465296Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/classes/init/_BuildScript_$_enableDevelocityInjection_closure4$_closure15$_closure21$_closure25.class
+2026-12-26T14:41:38.3466588Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/classes/init/_BuildScript_$_enableDevelocityInjection_closure4$_closure15$_closure19.class
+2026-12-26T14:41:38.3467410Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/instrumented/
+2026-12-26T14:41:38.3467978Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/instrumented/init/
+2026-12-26T14:41:38.3468761Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/instrumented/init/_BuildScript_$_enableBuildScanLinkCapture_closure12$_closure34.class
+2026-12-26T14:41:38.3469701Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/instrumented/init/_BuildScript_$_enableBuildScanLinkCapture_closure12.class
+2026-12-26T14:41:38.3470618Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/instrumented/init/_BuildScript_$_eachDevelocitySettingsExtension_closure8.class
+2026-12-26T14:41:38.3474410Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/instrumented/init/_BuildScript_$_enableDevelocityInjection_closure4$_closure15$_closure16.class
+2026-12-26T14:41:38.3475704Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/instrumented/init/_BuildScript_$_enableDevelocityInjection_closure4$_closure15$_closure22$_closure26.class
+2026-12-26T14:41:38.3476842Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/instrumented/init/_BuildScript_.class
+2026-12-26T14:41:38.3477753Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/instrumented/init/_BuildScript_$_eachDevelocitySettingsExtension_closure9.class
+2026-12-26T14:41:38.3479326Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/instrumented/init/_BuildScript_$_eachDevelocityProjectExtension_closure11.class
+2026-12-26T14:41:38.3480460Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/instrumented/init/_BuildScript_$_enableDevelocityInjection_closure4$_closure15.class
+2026-12-26T14:41:38.3481603Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/instrumented/init/_BuildScript_$_enableBuildScanLinkCapture_closure13$_closure36.class
+2026-12-26T14:41:38.3498230Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/instrumented/init/_BuildScript_$_enableDevelocityInjection_closure4$_closure15$_closure23.class
+2026-12-26T14:41:38.3502964Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/instrumented/init/_BuildScript_$_enableDevelocityInjection_closure5$_closure32.class
+2026-12-26T14:41:38.3504076Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/instrumented/init/_BuildScript_$_eachDevelocityProjectExtension_closure10.class
+2026-12-26T14:41:38.3505157Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/instrumented/init/_BuildScript_$_enableDevelocityInjection_closure4$_closure15$_closure18.class
+2026-12-26T14:41:38.3506369Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/instrumented/init/_BuildScript_$_enableDevelocityInjection_closure4$_closure15$_closure20.class
+2026-12-26T14:41:38.3507749Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/instrumented/init/_BuildScript_$_enableDevelocityInjection_closure5$_closure28.class
+2026-12-26T14:41:38.3508940Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/instrumented/init/_BuildScript_$_enableDevelocityInjection_closure5$_closure33.class
+2026-12-26T14:41:38.3509959Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/instrumented/init/_BuildScript_$_enableDevelocityInjection_closure1.class
+2026-12-26T14:41:38.3511134Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/instrumented/init/_BuildScript_$_eachDevelocitySettingsExtension_closure6.class
+2026-12-26T14:41:38.3512212Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/instrumented/init/_BuildScript_$_enableDevelocityInjection_closure5.class
+2026-12-26T14:41:38.3513212Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/instrumented/init/_BuildScript_$_enableDevelocityInjection_closure2.class
+2026-12-26T14:41:38.3514211Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/instrumented/init/_BuildScript_$_buildScanPublishedAction_closure14.class
+2026-12-26T14:41:38.3515171Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/instrumented/init/_BuildScript_$_eachDevelocitySettingsExtension_closure7.class
+2026-12-26T14:41:38.3516332Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/instrumented/init/_BuildScript_$_enableDevelocityInjection_closure5$_closure31.class
+2026-12-26T14:41:38.3517348Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/instrumented/init/_BuildScript_$_enableDevelocityInjection_closure3.class
+2026-12-26T14:41:38.3518327Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/instrumented/init/_BuildScript_$_enableDevelocityInjection_closure4.class
+2026-12-26T14:41:38.3519368Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/instrumented/init/_BuildScript_$_enableDevelocityInjection_closure5$_closure30.class
+2026-12-26T14:41:38.3520421Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/instrumented/init/_BuildScript_$_enableDevelocityInjection_closure5$_closure29.class
+2026-12-26T14:41:38.3526522Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/instrumented/init/_BuildScript_$_enableBuildScanLinkCapture_closure12$_closure35.class
+2026-12-26T14:41:38.3527709Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/instrumented/init/_BuildScript_$_enableDevelocityInjection_closure4$_closure15$_closure17.class
+2026-12-26T14:41:38.3528970Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/instrumented/init/_BuildScript_$_enableDevelocityInjection_closure4$_closure15$_closure22.class
+2026-12-26T14:41:38.3530151Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/instrumented/init/BuildScanCollector.class
+2026-12-26T14:41:38.3531126Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/instrumented/init/_BuildScript_$_enableBuildScanLinkCapture_closure13.class
+2026-12-26T14:41:38.3532403Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/instrumented/init/_BuildScript_$_enableDevelocityInjection_closure4$_closure15$_closure16$_closure24.class
+2026-12-26T14:41:38.3533858Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/instrumented/init/_BuildScript_$_enableDevelocityInjection_closure4$_closure15$_closure21.class
+2026-12-26T14:41:38.3535093Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/instrumented/init/_BuildScript_$_enableDevelocityInjection_closure4$_closure15$_closure23$_closure27.class
+2026-12-26T14:41:38.3536842Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/instrumented/init/_BuildScript_$_enableDevelocityInjection_closure4$_closure15$_closure21$_closure25.class
+2026-12-26T14:41:38.3538416Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/instrumented/init/_BuildScript_$_enableDevelocityInjection_closure4$_closure15$_closure19.class
+2026-12-26T14:41:38.3539445Z ../../../.gradle/caches/8.11/groovy-dsl/2fc63d5ecf4505e54e57dba0d9628247/metadata.bin
+2026-12-26T14:41:38.3540096Z ../../../.gradle/caches/8.11/groovy-dsl/315fdb457d26dce8fa3f2ae843c8004c/
+2026-12-26T14:41:38.3540798Z ../../../.gradle/caches/8.11/groovy-dsl/315fdb457d26dce8fa3f2ae843c8004c/reports/
+2026-12-26T14:41:38.3541406Z ../../../.gradle/caches/8.11/groovy-dsl/315fdb457d26dce8fa3f2ae843c8004c/metadata/
+2026-12-26T14:41:38.3542291Z ../../../.gradle/caches/8.11/groovy-dsl/315fdb457d26dce8fa3f2ae843c8004c/metadata/metadata.bin
+2026-12-26T14:41:38.3542983Z ../../../.gradle/caches/8.11/groovy-dsl/315fdb457d26dce8fa3f2ae843c8004c/classes/
+2026-12-26T14:41:38.3543710Z ../../../.gradle/caches/8.11/groovy-dsl/315fdb457d26dce8fa3f2ae843c8004c/classes/cp_settings/
+2026-12-26T14:41:38.3544401Z ../../../.gradle/caches/8.11/groovy-dsl/315fdb457d26dce8fa3f2ae843c8004c/instrumented/
+2026-12-26T14:41:38.3545199Z ../../../.gradle/caches/8.11/groovy-dsl/315fdb457d26dce8fa3f2ae843c8004c/instrumented/cp_settings/
+2026-12-26T14:41:38.3546228Z ../../../.gradle/caches/8.11/groovy-dsl/315fdb457d26dce8fa3f2ae843c8004c/metadata.bin
+2026-12-26T14:41:38.3546926Z ../../../.gradle/caches/8.11/groovy-dsl/3d073b7da277c5b9aa6431b94ad61f8f/
+2026-12-26T14:41:38.3547469Z ../../../.gradle/caches/8.11/groovy-dsl/3d073b7da277c5b9aa6431b94ad61f8f/reports/
+2026-12-26T14:41:38.3548200Z ../../../.gradle/caches/8.11/groovy-dsl/3d073b7da277c5b9aa6431b94ad61f8f/metadata/
+2026-12-26T14:41:38.3548796Z ../../../.gradle/caches/8.11/groovy-dsl/3d073b7da277c5b9aa6431b94ad61f8f/metadata/metadata.bin
+2026-12-26T14:41:38.3549597Z ../../../.gradle/caches/8.11/groovy-dsl/3d073b7da277c5b9aa6431b94ad61f8f/classes/
+2026-12-26T14:41:38.3550153Z ../../../.gradle/caches/8.11/groovy-dsl/3d073b7da277c5b9aa6431b94ad61f8f/classes/settings/
+2026-12-26T14:41:38.3556134Z ../../../.gradle/caches/8.11/groovy-dsl/3d073b7da277c5b9aa6431b94ad61f8f/classes/settings/_BuildScript_.class
+2026-12-26T14:41:38.3556862Z ../../../.gradle/caches/8.11/groovy-dsl/3d073b7da277c5b9aa6431b94ad61f8f/instrumented/
+2026-12-26T14:41:38.3557519Z ../../../.gradle/caches/8.11/groovy-dsl/3d073b7da277c5b9aa6431b94ad61f8f/instrumented/settings/
+2026-12-26T14:41:38.3558218Z ../../../.gradle/caches/8.11/groovy-dsl/3d073b7da277c5b9aa6431b94ad61f8f/instrumented/settings/_BuildScript_.class
+2026-12-26T14:41:38.3558920Z ../../../.gradle/caches/8.11/groovy-dsl/3d073b7da277c5b9aa6431b94ad61f8f/metadata.bin
+2026-12-26T14:41:38.3559450Z ../../../.gradle/caches/8.11/groovy-dsl/878ba6855f08b18048bcd66ace3ddf88/
+2026-12-26T14:41:38.3560070Z ../../../.gradle/caches/8.11/groovy-dsl/878ba6855f08b18048bcd66ace3ddf88/reports/
+2026-12-26T14:41:38.3560620Z ../../../.gradle/caches/8.11/groovy-dsl/878ba6855f08b18048bcd66ace3ddf88/metadata/
+2026-12-26T14:41:38.3561226Z ../../../.gradle/caches/8.11/groovy-dsl/878ba6855f08b18048bcd66ace3ddf88/metadata/metadata.bin
+2026-12-26T14:41:38.3561806Z ../../../.gradle/caches/8.11/groovy-dsl/878ba6855f08b18048bcd66ace3ddf88/classes/
+2026-12-26T14:41:38.3562534Z ../../../.gradle/caches/8.11/groovy-dsl/878ba6855f08b18048bcd66ace3ddf88/classes/cp_init/
+2026-12-26T14:41:38.3563199Z ../../../.gradle/caches/8.11/groovy-dsl/878ba6855f08b18048bcd66ace3ddf88/classes/cp_init/_BuildScript_.class
+2026-12-26T14:41:38.3563899Z ../../../.gradle/caches/8.11/groovy-dsl/878ba6855f08b18048bcd66ace3ddf88/instrumented/
+2026-12-26T14:41:38.3564572Z ../../../.gradle/caches/8.11/groovy-dsl/878ba6855f08b18048bcd66ace3ddf88/instrumented/cp_init/
+2026-12-26T14:41:38.3565878Z ../../../.gradle/caches/8.11/groovy-dsl/878ba6855f08b18048bcd66ace3ddf88/instrumented/cp_init/_BuildScript_.class
+2026-12-26T14:41:38.3566537Z ../../../.gradle/caches/8.11/groovy-dsl/878ba6855f08b18048bcd66ace3ddf88/metadata.bin
+2026-12-26T14:41:38.3567374Z ../../../.gradle/caches/8.11/groovy-dsl/97a2a38ed284ace6b09eebd4537b7ac0/
+2026-12-26T14:41:38.3568066Z ../../../.gradle/caches/8.11/groovy-dsl/97a2a38ed284ace6b09eebd4537b7ac0/reports/
+2026-12-26T14:41:38.3568748Z ../../../.gradle/caches/8.11/groovy-dsl/97a2a38ed284ace6b09eebd4537b7ac0/metadata/
+2026-12-26T14:41:38.3569806Z ../../../.gradle/caches/8.11/groovy-dsl/97a2a38ed284ace6b09eebd4537b7ac0/metadata/metadata.bin
+2026-12-26T14:41:38.3570946Z ../../../.gradle/caches/8.11/groovy-dsl/97a2a38ed284ace6b09eebd4537b7ac0/classes/
+2026-12-26T14:41:38.3572010Z ../../../.gradle/caches/8.11/groovy-dsl/97a2a38ed284ace6b09eebd4537b7ac0/classes/proj/
+2026-12-26T14:41:38.3573032Z ../../../.gradle/caches/8.11/groovy-dsl/97a2a38ed284ace6b09eebd4537b7ac0/classes/proj/_BuildScript_.class
+2026-12-26T14:41:38.3574297Z ../../../.gradle/caches/8.11/groovy-dsl/97a2a38ed284ace6b09eebd4537b7ac0/classes/proj/_BuildScript_$_run_closure1.class
+2026-12-26T14:41:38.3575104Z ../../../.gradle/caches/8.11/groovy-dsl/97a2a38ed284ace6b09eebd4537b7ac0/instrumented/
+2026-12-26T14:41:38.3576131Z ../../../.gradle/caches/8.11/groovy-dsl/97a2a38ed284ace6b09eebd4537b7ac0/instrumented/proj/
+2026-12-26T14:41:38.3577037Z ../../../.gradle/caches/8.11/groovy-dsl/97a2a38ed284ace6b09eebd4537b7ac0/instrumented/proj/_BuildScript_.class
+2026-12-26T14:41:38.3578782Z ../../../.gradle/caches/8.11/groovy-dsl/97a2a38ed284ace6b09eebd4537b7ac0/instrumented/proj/_BuildScript_$_run_closure1.class
+2026-12-26T14:41:38.3579734Z ../../../.gradle/caches/8.11/groovy-dsl/97a2a38ed284ace6b09eebd4537b7ac0/metadata.bin
+2026-12-26T14:41:38.3580392Z ../../../.gradle/caches/8.11/groovy-dsl/a8cab8baee7527f1e4942f5156ce97bb/
+2026-12-26T14:41:38.3581166Z ../../../.gradle/caches/8.11/groovy-dsl/a8cab8baee7527f1e4942f5156ce97bb/reports/
+2026-12-26T14:41:38.3581880Z ../../../.gradle/caches/8.11/groovy-dsl/a8cab8baee7527f1e4942f5156ce97bb/metadata/
+2026-12-26T14:41:38.3589093Z ../../../.gradle/caches/8.11/groovy-dsl/a8cab8baee7527f1e4942f5156ce97bb/metadata/metadata.bin
+2026-12-26T14:41:38.3589754Z ../../../.gradle/caches/8.11/groovy-dsl/a8cab8baee7527f1e4942f5156ce97bb/classes/
+2026-12-26T14:41:38.3590445Z ../../../.gradle/caches/8.11/groovy-dsl/a8cab8baee7527f1e4942f5156ce97bb/classes/init/
+2026-12-26T14:41:38.3591155Z ../../../.gradle/caches/8.11/groovy-dsl/a8cab8baee7527f1e4942f5156ce97bb/classes/init/_BuildScript_.class
+2026-12-26T14:41:38.3592032Z ../../../.gradle/caches/8.11/groovy-dsl/a8cab8baee7527f1e4942f5156ce97bb/classes/init/_BuildScript_$_run_closure1$_closure2.class
+2026-12-26T14:41:38.3592893Z ../../../.gradle/caches/8.11/groovy-dsl/a8cab8baee7527f1e4942f5156ce97bb/classes/init/_BuildScript_$_run_closure1.class
+2026-12-26T14:41:38.3593738Z ../../../.gradle/caches/8.11/groovy-dsl/a8cab8baee7527f1e4942f5156ce97bb/instrumented/
+2026-12-26T14:41:38.3594486Z ../../../.gradle/caches/8.11/groovy-dsl/a8cab8baee7527f1e4942f5156ce97bb/instrumented/init/
+2026-12-26T14:41:38.3595237Z ../../../.gradle/caches/8.11/groovy-dsl/a8cab8baee7527f1e4942f5156ce97bb/instrumented/init/_BuildScript_.class
+2026-12-26T14:41:38.3596429Z ../../../.gradle/caches/8.11/groovy-dsl/a8cab8baee7527f1e4942f5156ce97bb/instrumented/init/_BuildScript_$_run_closure1$_closure2.class
+2026-12-26T14:41:38.3597450Z ../../../.gradle/caches/8.11/groovy-dsl/a8cab8baee7527f1e4942f5156ce97bb/instrumented/init/_BuildScript_$_run_closure1.class
+2026-12-26T14:41:38.3598268Z ../../../.gradle/caches/8.11/groovy-dsl/a8cab8baee7527f1e4942f5156ce97bb/metadata.bin
+2026-12-26T14:41:38.3598998Z ../../../.gradle/caches/8.11/groovy-dsl/b29244190ef9879573731bb9746dd569/
+2026-12-26T14:41:38.3599633Z ../../../.gradle/caches/8.11/groovy-dsl/b29244190ef9879573731bb9746dd569/reports/
+2026-12-26T14:41:38.3600456Z ../../../.gradle/caches/8.11/groovy-dsl/b29244190ef9879573731bb9746dd569/metadata/
+2026-12-26T14:41:38.3601408Z ../../../.gradle/caches/8.11/groovy-dsl/b29244190ef9879573731bb9746dd569/metadata/metadata.bin
+2026-12-26T14:41:38.3602293Z ../../../.gradle/caches/8.11/groovy-dsl/b29244190ef9879573731bb9746dd569/classes/
+2026-12-26T14:41:38.3603083Z ../../../.gradle/caches/8.11/groovy-dsl/b29244190ef9879573731bb9746dd569/classes/cp_init/
+2026-12-26T14:41:38.3604282Z ../../../.gradle/caches/8.11/groovy-dsl/b29244190ef9879573731bb9746dd569/classes/cp_init/_BuildScript_.class
+2026-12-26T14:41:38.3605174Z ../../../.gradle/caches/8.11/groovy-dsl/b29244190ef9879573731bb9746dd569/instrumented/
+2026-12-26T14:41:38.3606110Z ../../../.gradle/caches/8.11/groovy-dsl/b29244190ef9879573731bb9746dd569/instrumented/cp_init/
+2026-12-26T14:41:38.3607008Z ../../../.gradle/caches/8.11/groovy-dsl/b29244190ef9879573731bb9746dd569/instrumented/cp_init/_BuildScript_.class
+2026-12-26T14:41:38.3607951Z ../../../.gradle/caches/8.11/groovy-dsl/b29244190ef9879573731bb9746dd569/metadata.bin
+2026-12-26T14:41:38.3608606Z ../../../.gradle/caches/8.11/groovy-dsl/ba9c11ff8796201d06138eaed5c1481d/
+2026-12-26T14:41:38.3609285Z ../../../.gradle/caches/8.11/groovy-dsl/ba9c11ff8796201d06138eaed5c1481d/reports/
+2026-12-26T14:41:38.3609914Z ../../../.gradle/caches/8.11/groovy-dsl/ba9c11ff8796201d06138eaed5c1481d/metadata/
+2026-12-26T14:41:38.3610631Z ../../../.gradle/caches/8.11/groovy-dsl/ba9c11ff8796201d06138eaed5c1481d/metadata/metadata.bin
+2026-12-26T14:41:38.3611246Z ../../../.gradle/caches/8.11/groovy-dsl/ba9c11ff8796201d06138eaed5c1481d/classes/
+2026-12-26T14:41:38.3611855Z ../../../.gradle/caches/8.11/groovy-dsl/ba9c11ff8796201d06138eaed5c1481d/classes/init/
+2026-12-26T14:41:38.3612865Z ../../../.gradle/caches/8.11/groovy-dsl/ba9c11ff8796201d06138eaed5c1481d/classes/init/_BuildScript_$_run_closure2$_closure8.class
+2026-12-26T14:41:38.3613959Z ../../../.gradle/caches/8.11/groovy-dsl/ba9c11ff8796201d06138eaed5c1481d/classes/init/_BuildScript_$_run_closure1$_closure5.class
+2026-12-26T14:41:38.3614915Z ../../../.gradle/caches/8.11/groovy-dsl/ba9c11ff8796201d06138eaed5c1481d/classes/init/_BuildScript_$_captureUsingBuildScanPublished_closure4.class
+2026-12-26T14:41:38.3617361Z ../../../.gradle/caches/8.11/groovy-dsl/ba9c11ff8796201d06138eaed5c1481d/classes/init/_BuildScript_$_run_closure2$_closure7.class
+2026-12-26T14:41:38.3618449Z ../../../.gradle/caches/8.11/groovy-dsl/ba9c11ff8796201d06138eaed5c1481d/classes/init/_BuildScript_.class
+2026-12-26T14:41:38.3620498Z ../../../.gradle/caches/8.11/groovy-dsl/ba9c11ff8796201d06138eaed5c1481d/classes/init/_BuildScript_$_captureUsingBuildScanPublished_closure4$_closure9.class
+2026-12-26T14:41:38.3621926Z ../../../.gradle/caches/8.11/groovy-dsl/ba9c11ff8796201d06138eaed5c1481d/classes/init/_BuildScript_$_run_closure2.class
+2026-12-26T14:41:38.3622979Z ../../../.gradle/caches/8.11/groovy-dsl/ba9c11ff8796201d06138eaed5c1481d/classes/init/_BuildScript_$_run_closure1.class
+2026-12-26T14:41:38.3623884Z ../../../.gradle/caches/8.11/groovy-dsl/ba9c11ff8796201d06138eaed5c1481d/classes/init/ResultsWriter.class
+2026-12-26T14:41:38.3624862Z ../../../.gradle/caches/8.11/groovy-dsl/ba9c11ff8796201d06138eaed5c1481d/classes/init/_BuildScript_$_run_closure1$_closure6.class
+2026-12-26T14:41:38.3625930Z ../../../.gradle/caches/8.11/groovy-dsl/ba9c11ff8796201d06138eaed5c1481d/classes/init/_BuildScript_$_captureUsingBuildFinished_closure3.class
+2026-12-26T14:41:38.3627203Z ../../../.gradle/caches/8.11/groovy-dsl/ba9c11ff8796201d06138eaed5c1481d/classes/init/_BuildScript_$_captureUsingBuildScanPublished_closure4$_closure10.class
+2026-12-26T14:41:38.3628229Z ../../../.gradle/caches/8.11/groovy-dsl/ba9c11ff8796201d06138eaed5c1481d/instrumented/
+2026-12-26T14:41:38.3629043Z ../../../.gradle/caches/8.11/groovy-dsl/ba9c11ff8796201d06138eaed5c1481d/instrumented/init/
+2026-12-26T14:41:38.3630282Z ../../../.gradle/caches/8.11/groovy-dsl/ba9c11ff8796201d06138eaed5c1481d/instrumented/init/_BuildScript_$_run_closure2$_closure8.class
+2026-12-26T14:41:38.3631673Z ../../../.gradle/caches/8.11/groovy-dsl/ba9c11ff8796201d06138eaed5c1481d/instrumented/init/_BuildScript_$_run_closure1$_closure5.class
+2026-12-26T14:41:38.3633058Z ../../../.gradle/caches/8.11/groovy-dsl/ba9c11ff8796201d06138eaed5c1481d/instrumented/init/_BuildScript_$_captureUsingBuildScanPublished_closure4.class
+2026-12-26T14:41:38.3634229Z ../../../.gradle/caches/8.11/groovy-dsl/ba9c11ff8796201d06138eaed5c1481d/instrumented/init/_BuildScript_$_run_closure2$_closure7.class
+2026-12-26T14:41:38.3635522Z ../../../.gradle/caches/8.11/groovy-dsl/ba9c11ff8796201d06138eaed5c1481d/instrumented/init/_BuildScript_.class
+2026-12-26T14:41:38.3636754Z ../../../.gradle/caches/8.11/groovy-dsl/ba9c11ff8796201d06138eaed5c1481d/instrumented/init/_BuildScript_$_captureUsingBuildScanPublished_closure4$_closure9.class
+2026-12-26T14:41:38.3638678Z ../../../.gradle/caches/8.11/groovy-dsl/ba9c11ff8796201d06138eaed5c1481d/instrumented/init/_BuildScript_$_run_closure2.class
+2026-12-26T14:41:38.3640482Z ../../../.gradle/caches/8.11/groovy-dsl/ba9c11ff8796201d06138eaed5c1481d/instrumented/init/_BuildScript_$_run_closure1.class
+2026-12-26T14:41:38.3641802Z ../../../.gradle/caches/8.11/groovy-dsl/ba9c11ff8796201d06138eaed5c1481d/instrumented/init/ResultsWriter.class
+2026-12-26T14:41:38.3642919Z ../../../.gradle/caches/8.11/groovy-dsl/ba9c11ff8796201d06138eaed5c1481d/instrumented/init/_BuildScript_$_run_closure1$_closure6.class
+2026-12-26T14:41:38.3643958Z ../../../.gradle/caches/8.11/groovy-dsl/ba9c11ff8796201d06138eaed5c1481d/instrumented/init/_BuildScript_$_captureUsingBuildFinished_closure3.class
+2026-12-26T14:41:38.3645349Z ../../../.gradle/caches/8.11/groovy-dsl/ba9c11ff8796201d06138eaed5c1481d/instrumented/init/_BuildScript_$_captureUsingBuildScanPublished_closure4$_closure10.class
+2026-12-26T14:41:38.3646982Z ../../../.gradle/caches/8.11/groovy-dsl/ba9c11ff8796201d06138eaed5c1481d/metadata.bin
+2026-12-26T14:41:38.3647629Z ../../../.gradle/caches/8.11/groovy-dsl/db127e73394fc411cb423086613ef031/
+2026-12-26T14:41:38.3648604Z ../../../.gradle/caches/8.11/groovy-dsl/db127e73394fc411cb423086613ef031/reports/
+2026-12-26T14:41:38.3649406Z ../../../.gradle/caches/8.11/groovy-dsl/db127e73394fc411cb423086613ef031/metadata/
+2026-12-26T14:41:38.3653276Z ../../../.gradle/caches/8.11/groovy-dsl/db127e73394fc411cb423086613ef031/metadata/metadata.bin
+2026-12-26T14:41:38.3659851Z ../../../.gradle/caches/8.11/groovy-dsl/db127e73394fc411cb423086613ef031/classes/
+2026-12-26T14:41:38.3667444Z ../../../.gradle/caches/8.11/groovy-dsl/db127e73394fc411cb423086613ef031/classes/cp_init/
+2026-12-26T14:41:38.3668152Z ../../../.gradle/caches/8.11/groovy-dsl/db127e73394fc411cb423086613ef031/instrumented/
+2026-12-26T14:41:38.3673334Z ../../../.gradle/caches/8.11/groovy-dsl/db127e73394fc411cb423086613ef031/instrumented/cp_init/
+2026-12-26T14:41:38.3674489Z ../../../.gradle/caches/8.11/groovy-dsl/db127e73394fc411cb423086613ef031/metadata.bin
+2026-12-26T14:41:38.3675117Z ../../../.gradle/caches/8.11/groovy-dsl/ee1642308f36432af87b3de9e961aded/
+2026-12-26T14:41:38.3676308Z ../../../.gradle/caches/8.11/groovy-dsl/ee1642308f36432af87b3de9e961aded/reports/
+2026-12-26T14:41:38.3677237Z ../../../.gradle/caches/8.11/groovy-dsl/ee1642308f36432af87b3de9e961aded/metadata/
+2026-12-26T14:41:38.3677884Z ../../../.gradle/caches/8.11/groovy-dsl/ee1642308f36432af87b3de9e961aded/metadata/metadata.bin
+2026-12-26T14:41:38.3679755Z ../../../.gradle/caches/8.11/groovy-dsl/ee1642308f36432af87b3de9e961aded/classes/
+2026-12-26T14:41:38.3680616Z ../../../.gradle/caches/8.11/groovy-dsl/ee1642308f36432af87b3de9e961aded/classes/init/
+2026-12-26T14:41:38.3681782Z ../../../.gradle/caches/8.11/groovy-dsl/ee1642308f36432af87b3de9e961aded/classes/init/_BuildScript_.class
+2026-12-26T14:41:38.3684340Z ../../../.gradle/caches/8.11/groovy-dsl/ee1642308f36432af87b3de9e961aded/instrumented/
+2026-12-26T14:41:38.3686139Z ../../../.gradle/caches/8.11/groovy-dsl/ee1642308f36432af87b3de9e961aded/instrumented/init/
+2026-12-26T14:41:38.3687366Z ../../../.gradle/caches/8.11/groovy-dsl/ee1642308f36432af87b3de9e961aded/instrumented/init/_BuildScript_.class
+2026-12-26T14:41:38.3688267Z ../../../.gradle/caches/8.11/groovy-dsl/ee1642308f36432af87b3de9e961aded/metadata.bin
+2026-12-26T14:41:38.3689033Z ../../../.gradle/caches/8.11/groovy-dsl/f3c47d5a0d7fd6e11264c8a0b6de4c3d/
+2026-12-26T14:41:38.3690830Z ../../../.gradle/caches/8.11/groovy-dsl/f3c47d5a0d7fd6e11264c8a0b6de4c3d/reports/
+2026-12-26T14:41:38.3691932Z ../../../.gradle/caches/8.11/groovy-dsl/f3c47d5a0d7fd6e11264c8a0b6de4c3d/metadata/
+2026-12-26T14:41:38.3693730Z ../../../.gradle/caches/8.11/groovy-dsl/f3c47d5a0d7fd6e11264c8a0b6de4c3d/metadata/metadata.bin
+2026-12-26T14:41:38.3694160Z ../../../.gradle/caches/8.11/groovy-dsl/f3c47d5a0d7fd6e11264c8a0b6de4c3d/classes/
+2026-12-26T14:41:38.3694574Z ../../../.gradle/caches/8.11/groovy-dsl/f3c47d5a0d7fd6e11264c8a0b6de4c3d/classes/cp_init/
+2026-12-26T14:41:38.3695806Z ../../../.gradle/caches/8.11/groovy-dsl/f3c47d5a0d7fd6e11264c8a0b6de4c3d/classes/cp_init/_BuildScript_$_run_closure1$_closure3$_closure5.class
+2026-12-26T14:41:38.3698164Z ../../../.gradle/caches/8.11/groovy-dsl/f3c47d5a0d7fd6e11264c8a0b6de4c3d/classes/cp_init/_BuildScript_$_run_closure1$_closure4.class
+2026-12-26T14:41:38.3699583Z ../../../.gradle/caches/8.11/groovy-dsl/f3c47d5a0d7fd6e11264c8a0b6de4c3d/classes/cp_init/_BuildScript_.class
+2026-12-26T14:41:38.3701603Z ../../../.gradle/caches/8.11/groovy-dsl/f3c47d5a0d7fd6e11264c8a0b6de4c3d/classes/cp_init/_BuildScript_$_run_closure1$_closure3$_closure5$_closure7.class
+2026-12-26T14:41:38.3703534Z ../../../.gradle/caches/8.11/groovy-dsl/f3c47d5a0d7fd6e11264c8a0b6de4c3d/classes/cp_init/_BuildScript_$_run_closure1$_closure3$_closure5$_closure6.class
+2026-12-26T14:41:38.3705309Z ../../../.gradle/caches/8.11/groovy-dsl/f3c47d5a0d7fd6e11264c8a0b6de4c3d/classes/cp_init/_BuildScript_$_run_closure1$_closure2.class
+2026-12-26T14:41:38.3708458Z ../../../.gradle/caches/8.11/groovy-dsl/f3c47d5a0d7fd6e11264c8a0b6de4c3d/classes/cp_init/_BuildScript_$_run_closure1.class
+2026-12-26T14:41:38.3709238Z ../../../.gradle/caches/8.11/groovy-dsl/f3c47d5a0d7fd6e11264c8a0b6de4c3d/classes/cp_init/_BuildScript_$_run_closure1$_closure3.class
+2026-12-26T14:41:38.3709917Z ../../../.gradle/caches/8.11/groovy-dsl/f3c47d5a0d7fd6e11264c8a0b6de4c3d/instrumented/
+2026-12-26T14:41:38.3711991Z ../../../.gradle/caches/8.11/groovy-dsl/f3c47d5a0d7fd6e11264c8a0b6de4c3d/instrumented/cp_init/
+2026-12-26T14:41:38.3713783Z ../../../.gradle/caches/8.11/groovy-dsl/f3c47d5a0d7fd6e11264c8a0b6de4c3d/instrumented/cp_init/_BuildScript_$_run_closure1$_closure3$_closure5.class
+2026-12-26T14:41:38.3716108Z ../../../.gradle/caches/8.11/groovy-dsl/f3c47d5a0d7fd6e11264c8a0b6de4c3d/instrumented/cp_init/_BuildScript_$_run_closure1$_closure4.class
+2026-12-26T14:41:38.3718047Z ../../../.gradle/caches/8.11/groovy-dsl/f3c47d5a0d7fd6e11264c8a0b6de4c3d/instrumented/cp_init/_BuildScript_.class
+2026-12-26T14:41:38.3718895Z ../../../.gradle/caches/8.11/groovy-dsl/f3c47d5a0d7fd6e11264c8a0b6de4c3d/instrumented/cp_init/_BuildScript_$_run_closure1$_closure3$_closure5$_closure7.class
+2026-12-26T14:41:38.3719922Z ../../../.gradle/caches/8.11/groovy-dsl/f3c47d5a0d7fd6e11264c8a0b6de4c3d/instrumented/cp_init/_BuildScript_$_run_closure1$_closure3$_closure5$_closure6.class
+2026-12-26T14:41:38.3721372Z ../../../.gradle/caches/8.11/groovy-dsl/f3c47d5a0d7fd6e11264c8a0b6de4c3d/instrumented/cp_init/_BuildScript_$_run_closure1$_closure2.class
+2026-12-26T14:41:38.3722124Z ../../../.gradle/caches/8.11/groovy-dsl/f3c47d5a0d7fd6e11264c8a0b6de4c3d/instrumented/cp_init/_BuildScript_$_run_closure1.class
+2026-12-26T14:41:38.3722803Z ../../../.gradle/caches/8.11/groovy-dsl/f3c47d5a0d7fd6e11264c8a0b6de4c3d/instrumented/cp_init/_BuildScript_$_run_closure1$_closure3.class
+2026-12-26T14:41:38.3724133Z ../../../.gradle/caches/8.11/groovy-dsl/f3c47d5a0d7fd6e11264c8a0b6de4c3d/metadata.bin
+2026-12-26T14:41:38.3727158Z [command]/usr/bin/tar -xf /home/runner/work/_temp/bf838931-e144-43ef-8b8b-c08da97d44eb/cache.tzst -P -C /home/runner/work/F1-/F1- --use-compress-program unzstd
+2026-12-26T14:41:38.3728974Z Cache restored successfully
+2026-12-26T14:41:38.3730940Z Restored cache entry with key gradle-groovy-dsl-v1-01517a1e03b4c46656dd16d89d5a1654 to /home/runner/.gradle/caches/*/groovy-dsl/*/ in 417ms
+2026-12-26T14:41:38.6403213Z Received 71283 of 71283 (100.0%), 0.2 MBs/sec
+2026-12-26T14:41:38.6403922Z Cache Size: ~0 MB (71283 B)
+2026-12-26T14:41:38.6414399Z [command]/usr/bin/tar -tf /home/runner/work/_temp/2781b1b3-aee3-481f-94dc-7532474ae3dc/cache.tzst -P --use-compress-program unzstd
+2026-12-26T14:41:38.6466897Z ../../../.gradle/caches/jars-9/03b42d0f751f1c9f21d51211bd3f7a99/
+2026-12-26T14:41:38.6479901Z ../../../.gradle/caches/jars-9/03b42d0f751f1c9f21d51211bd3f7a99/cp_init.lock.lock
+2026-12-26T14:41:38.6480487Z ../../../.gradle/caches/jars-9/03b42d0f751f1c9f21d51211bd3f7a99/cp_init/
+2026-12-26T14:41:38.6486580Z ../../../.gradle/caches/jars-9/03b42d0f751f1c9f21d51211bd3f7a99/cp_init/gradle_actions_build_result_ca_3tlh8qiok45jmqms9s6c03tcc.class
+2026-12-26T14:41:38.6487361Z ../../../.gradle/caches/jars-9/03b42d0f751f1c9f21d51211bd3f7a99/cp_init.receipt
+2026-12-26T14:41:38.6488653Z ../../../.gradle/caches/jars-9/08999c7eadbd6bca9f0dcb99d8998f66/
+2026-12-26T14:41:38.6489254Z ../../../.gradle/caches/jars-9/08999c7eadbd6bca9f0dcb99d8998f66/cp_proj.receipt
+2026-12-26T14:41:38.6489884Z ../../../.gradle/caches/jars-9/08999c7eadbd6bca9f0dcb99d8998f66/cp_proj/
+2026-12-26T14:41:38.6490496Z ../../../.gradle/caches/jars-9/08999c7eadbd6bca9f0dcb99d8998f66/cp_proj.lock.lock
+2026-12-26T14:41:38.6490997Z ../../../.gradle/caches/jars-9/223ecf2243df97db4d9b8d5a228502bb/
+2026-12-26T14:41:38.6491438Z ../../../.gradle/caches/jars-9/223ecf2243df97db4d9b8d5a228502bb/init/
+2026-12-26T14:41:38.6492190Z ../../../.gradle/caches/jars-9/223ecf2243df97db4d9b8d5a228502bb/init/gradle_actions_build_result_ca_3tlh8qiok45jmqms9s6c03tcc$_run_closure1$_closure5.class
+2026-12-26T14:41:38.6493154Z ../../../.gradle/caches/jars-9/223ecf2243df97db4d9b8d5a228502bb/init/gradle_actions_build_result_ca_3tlh8qiok45jmqms9s6c03tcc$_run_closure1.class
+2026-12-26T14:41:38.6494179Z ../../../.gradle/caches/jars-9/223ecf2243df97db4d9b8d5a228502bb/init/gradle_actions_build_result_ca_3tlh8qiok45jmqms9s6c03tcc$_captureUsingBuildFinished_closure3.class
+2026-12-26T14:41:38.6495275Z ../../../.gradle/caches/jars-9/223ecf2243df97db4d9b8d5a228502bb/init/gradle_actions_build_result_ca_3tlh8qiok45jmqms9s6c03tcc$_captureUsingBuildScanPublished_closure4.class
+2026-12-26T14:41:38.6496748Z ../../../.gradle/caches/jars-9/223ecf2243df97db4d9b8d5a228502bb/init/gradle_actions_build_result_ca_3tlh8qiok45jmqms9s6c03tcc$_run_closure2$_closure7.class
+2026-12-26T14:41:38.6498695Z ../../../.gradle/caches/jars-9/223ecf2243df97db4d9b8d5a228502bb/init/gradle_actions_build_result_ca_3tlh8qiok45jmqms9s6c03tcc$_run_closure2$_closure8.class
+2026-12-26T14:41:38.6499452Z ../../../.gradle/caches/jars-9/223ecf2243df97db4d9b8d5a228502bb/init/gradle_actions_build_result_ca_3tlh8qiok45jmqms9s6c03tcc.class
+2026-12-26T14:41:38.6500020Z ../../../.gradle/caches/jars-9/223ecf2243df97db4d9b8d5a228502bb/init/ResultsWriter.class
+2026-12-26T14:41:38.6500795Z ../../../.gradle/caches/jars-9/223ecf2243df97db4d9b8d5a228502bb/init/gradle_actions_build_result_ca_3tlh8qiok45jmqms9s6c03tcc$_captureUsingBuildScanPublished_closure4$_closure9.class
+2026-12-26T14:41:38.6501851Z ../../../.gradle/caches/jars-9/223ecf2243df97db4d9b8d5a228502bb/init/gradle_actions_build_result_ca_3tlh8qiok45jmqms9s6c03tcc$_run_closure1$_closure6.class
+2026-12-26T14:41:38.6502744Z ../../../.gradle/caches/jars-9/223ecf2243df97db4d9b8d5a228502bb/init/gradle_actions_build_result_ca_3tlh8qiok45jmqms9s6c03tcc$_run_closure2.class
+2026-12-26T14:41:38.6506298Z ../../../.gradle/caches/jars-9/223ecf2243df97db4d9b8d5a228502bb/init/gradle_actions_build_result_ca_3tlh8qiok45jmqms9s6c03tcc$_captureUsingBuildScanPublished_closure4$_closure10.class
+2026-12-26T14:41:38.6506929Z ../../../.gradle/caches/jars-9/223ecf2243df97db4d9b8d5a228502bb/init.receipt
+2026-12-26T14:41:38.6507371Z ../../../.gradle/caches/jars-9/223ecf2243df97db4d9b8d5a228502bb/init.lock.lock
+2026-12-26T14:41:38.6507832Z ../../../.gradle/caches/jars-9/426fbbcd031dfcec8f6b909a343724d3/
+2026-12-26T14:41:38.6508280Z ../../../.gradle/caches/jars-9/426fbbcd031dfcec8f6b909a343724d3/settings.lock.lock
+2026-12-26T14:41:38.6509965Z ../../../.gradle/caches/jars-9/426fbbcd031dfcec8f6b909a343724d3/settings.receipt
+2026-12-26T14:41:38.6510389Z ../../../.gradle/caches/jars-9/426fbbcd031dfcec8f6b909a343724d3/settings/
+2026-12-26T14:41:38.6510941Z ../../../.gradle/caches/jars-9/426fbbcd031dfcec8f6b909a343724d3/settings/settings_f5gsmv9kundgh0ayzvqk9i8tf.class
+2026-12-26T14:41:38.6511564Z ../../../.gradle/caches/jars-9/43f591c6ee6a1b60ae71205d85061ff0/
+2026-12-26T14:41:38.6512040Z ../../../.gradle/caches/jars-9/43f591c6ee6a1b60ae71205d85061ff0/cp_settings.lock.lock
+2026-12-26T14:41:38.6512524Z ../../../.gradle/caches/jars-9/43f591c6ee6a1b60ae71205d85061ff0/cp_settings/
+2026-12-26T14:41:38.6513010Z ../../../.gradle/caches/jars-9/43f591c6ee6a1b60ae71205d85061ff0/cp_settings.receipt
+2026-12-26T14:41:38.6513507Z ../../../.gradle/caches/jars-9/46efa7d3cb875e1c024009898d4e9862/
+2026-12-26T14:41:38.6513898Z ../../../.gradle/caches/jars-9/46efa7d3cb875e1c024009898d4e9862/init/
+2026-12-26T14:41:38.6514520Z ../../../.gradle/caches/jars-9/46efa7d3cb875e1c024009898d4e9862/init/init_cjmoteskrsxnquo53n851ck4n$_run_closure1$_closure2.class
+2026-12-26T14:41:38.6515141Z ../../../.gradle/caches/jars-9/46efa7d3cb875e1c024009898d4e9862/init/init_cjmoteskrsxnquo53n851ck4n$_run_closure1.class
+2026-12-26T14:41:38.6515926Z ../../../.gradle/caches/jars-9/46efa7d3cb875e1c024009898d4e9862/init/init_cjmoteskrsxnquo53n851ck4n.class
+2026-12-26T14:41:38.6516375Z ../../../.gradle/caches/jars-9/46efa7d3cb875e1c024009898d4e9862/init.receipt
+2026-12-26T14:41:38.6516796Z ../../../.gradle/caches/jars-9/46efa7d3cb875e1c024009898d4e9862/init.lock.lock
+2026-12-26T14:41:38.6517189Z ../../../.gradle/caches/jars-9/4f82b25673bd476d918d26e40f0ab712/
+2026-12-26T14:41:38.6517621Z ../../../.gradle/caches/jars-9/4f82b25673bd476d918d26e40f0ab712/cp_init.lock.lock
+2026-12-26T14:41:38.6518034Z ../../../.gradle/caches/jars-9/4f82b25673bd476d918d26e40f0ab712/cp_init/
+2026-12-26T14:41:38.6518616Z ../../../.gradle/caches/jars-9/4f82b25673bd476d918d26e40f0ab712/cp_init/gradle_actions_github_dependen_6tsbd0rrkm2rw7c0ku7n1h9i0.class
+2026-12-26T14:41:38.6519121Z ../../../.gradle/caches/jars-9/4f82b25673bd476d918d26e40f0ab712/cp_init.receipt
+2026-12-26T14:41:38.6519515Z ../../../.gradle/caches/jars-9/53291beb9190b0297e9025263444ac96/
+2026-12-26T14:41:38.6519938Z ../../../.gradle/caches/jars-9/53291beb9190b0297e9025263444ac96/cp_init.lock.lock
+2026-12-26T14:41:38.6520341Z ../../../.gradle/caches/jars-9/53291beb9190b0297e9025263444ac96/cp_init/
+2026-12-26T14:41:38.6520771Z ../../../.gradle/caches/jars-9/53291beb9190b0297e9025263444ac96/cp_init.receipt
+2026-12-26T14:41:38.6521172Z ../../../.gradle/caches/jars-9/9390c57f2e42852848421af05ce0519d/
+2026-12-26T14:41:38.6521559Z ../../../.gradle/caches/jars-9/9390c57f2e42852848421af05ce0519d/init/
+2026-12-26T14:41:38.6522203Z ../../../.gradle/caches/jars-9/9390c57f2e42852848421af05ce0519d/init/gradle_actions_inject_develoci_4iwkgkr759v287jcyo3nk9bbt$_eachDevelocityProjectExtension_closure10.class
+2026-12-26T14:41:38.6522992Z ../../../.gradle/caches/jars-9/9390c57f2e42852848421af05ce0519d/init/gradle_actions_inject_develoci_4iwkgkr759v287jcyo3nk9bbt$_enableDevelocityInjection_closure5.class
+2026-12-26T14:41:38.6523826Z ../../../.gradle/caches/jars-9/9390c57f2e42852848421af05ce0519d/init/gradle_actions_inject_develoci_4iwkgkr759v287jcyo3nk9bbt$_enableDevelocityInjection_closure4$_closure15$_closure23$_closure27.class
+2026-12-26T14:41:38.6524720Z ../../../.gradle/caches/jars-9/9390c57f2e42852848421af05ce0519d/init/gradle_actions_inject_develoci_4iwkgkr759v287jcyo3nk9bbt$_enableDevelocityInjection_closure4$_closure15$_closure16$_closure24.class
+2026-12-26T14:41:38.6525902Z ../../../.gradle/caches/jars-9/9390c57f2e42852848421af05ce0519d/init/gradle_actions_inject_develoci_4iwkgkr759v287jcyo3nk9bbt$_enableDevelocityInjection_closure5$_closure29.class
+2026-12-26T14:41:38.6527170Z ../../../.gradle/caches/jars-9/9390c57f2e42852848421af05ce0519d/init/gradle_actions_inject_develoci_4iwkgkr759v287jcyo3nk9bbt$_buildScanPublishedAction_closure14.class
+2026-12-26T14:41:38.6528335Z ../../../.gradle/caches/jars-9/9390c57f2e42852848421af05ce0519d/init/gradle_actions_inject_develoci_4iwkgkr759v287jcyo3nk9bbt$_enableDevelocityInjection_closure4.class
+2026-12-26T14:41:38.6529583Z ../../../.gradle/caches/jars-9/9390c57f2e42852848421af05ce0519d/init/gradle_actions_inject_develoci_4iwkgkr759v287jcyo3nk9bbt$_enableDevelocityInjection_closure4$_closure15$_closure16.class
+2026-12-26T14:41:38.6531048Z ../../../.gradle/caches/jars-9/9390c57f2e42852848421af05ce0519d/init/gradle_actions_inject_develoci_4iwkgkr759v287jcyo3nk9bbt$_enableDevelocityInjection_closure2.class
+2026-12-26T14:41:38.6532226Z ../../../.gradle/caches/jars-9/9390c57f2e42852848421af05ce0519d/init/gradle_actions_inject_develoci_4iwkgkr759v287jcyo3nk9bbt$_enableBuildScanLinkCapture_closure13.class
+2026-12-26T14:41:38.6533609Z ../../../.gradle/caches/jars-9/9390c57f2e42852848421af05ce0519d/init/gradle_actions_inject_develoci_4iwkgkr759v287jcyo3nk9bbt$_enableDevelocityInjection_closure4$_closure15$_closure22$_closure26.class
+2026-12-26T14:41:38.6534691Z ../../../.gradle/caches/jars-9/9390c57f2e42852848421af05ce0519d/init/gradle_actions_inject_develoci_4iwkgkr759v287jcyo3nk9bbt.class
+2026-12-26T14:41:38.6535775Z ../../../.gradle/caches/jars-9/9390c57f2e42852848421af05ce0519d/init/gradle_actions_inject_develoci_4iwkgkr759v287jcyo3nk9bbt$_eachDevelocitySettingsExtension_closure8.class
+2026-12-26T14:41:38.6536870Z ../../../.gradle/caches/jars-9/9390c57f2e42852848421af05ce0519d/init/gradle_actions_inject_develoci_4iwkgkr759v287jcyo3nk9bbt$_enableDevelocityInjection_closure5$_closure33.class
+2026-12-26T14:41:38.6537969Z ../../../.gradle/caches/jars-9/9390c57f2e42852848421af05ce0519d/init/gradle_actions_inject_develoci_4iwkgkr759v287jcyo3nk9bbt$_enableBuildScanLinkCapture_closure12.class
+2026-12-26T14:41:38.6539032Z ../../../.gradle/caches/jars-9/9390c57f2e42852848421af05ce0519d/init/gradle_actions_inject_develoci_4iwkgkr759v287jcyo3nk9bbt$_eachDevelocitySettingsExtension_closure9.class
+2026-12-26T14:41:38.6540188Z ../../../.gradle/caches/jars-9/9390c57f2e42852848421af05ce0519d/init/gradle_actions_inject_develoci_4iwkgkr759v287jcyo3nk9bbt$_enableDevelocityInjection_closure4$_closure15$_closure21.class
+2026-12-26T14:41:38.6541384Z ../../../.gradle/caches/jars-9/9390c57f2e42852848421af05ce0519d/init/gradle_actions_inject_develoci_4iwkgkr759v287jcyo3nk9bbt$_enableDevelocityInjection_closure4$_closure15$_closure22.class
+2026-12-26T14:41:38.6542656Z ../../../.gradle/caches/jars-9/9390c57f2e42852848421af05ce0519d/init/gradle_actions_inject_develoci_4iwkgkr759v287jcyo3nk9bbt$_enableDevelocityInjection_closure4$_closure15$_closure20.class
+2026-12-26T14:41:38.6543800Z ../../../.gradle/caches/jars-9/9390c57f2e42852848421af05ce0519d/init/gradle_actions_inject_develoci_4iwkgkr759v287jcyo3nk9bbt$_eachDevelocitySettingsExtension_closure7.class
+2026-12-26T14:41:38.6545207Z ../../../.gradle/caches/jars-9/9390c57f2e42852848421af05ce0519d/init/gradle_actions_inject_develoci_4iwkgkr759v287jcyo3nk9bbt$_eachDevelocityProjectExtension_closure11.class
+2026-12-26T14:41:38.6546541Z ../../../.gradle/caches/jars-9/9390c57f2e42852848421af05ce0519d/init/gradle_actions_inject_develoci_4iwkgkr759v287jcyo3nk9bbt$_enableDevelocityInjection_closure4$_closure15$_closure23.class
+2026-12-26T14:41:38.6547708Z ../../../.gradle/caches/jars-9/9390c57f2e42852848421af05ce0519d/init/gradle_actions_inject_develoci_4iwkgkr759v287jcyo3nk9bbt$_enableDevelocityInjection_closure5$_closure32.class
+2026-12-26T14:41:38.6548838Z ../../../.gradle/caches/jars-9/9390c57f2e42852848421af05ce0519d/init/gradle_actions_inject_develoci_4iwkgkr759v287jcyo3nk9bbt$_enableDevelocityInjection_closure4$_closure15$_closure18.class
+2026-12-26T14:41:38.6550015Z ../../../.gradle/caches/jars-9/9390c57f2e42852848421af05ce0519d/init/gradle_actions_inject_develoci_4iwkgkr759v287jcyo3nk9bbt$_enableBuildScanLinkCapture_closure12$_closure35.class
+2026-12-26T14:41:38.6551122Z ../../../.gradle/caches/jars-9/9390c57f2e42852848421af05ce0519d/init/gradle_actions_inject_develoci_4iwkgkr759v287jcyo3nk9bbt$_enableDevelocityInjection_closure5$_closure30.class
+2026-12-26T14:41:38.6552253Z ../../../.gradle/caches/jars-9/9390c57f2e42852848421af05ce0519d/init/gradle_actions_inject_develoci_4iwkgkr759v287jcyo3nk9bbt$_enableDevelocityInjection_closure5$_closure28.class
+2026-12-26T14:41:38.6553475Z ../../../.gradle/caches/jars-9/9390c57f2e42852848421af05ce0519d/init/gradle_actions_inject_develoci_4iwkgkr759v287jcyo3nk9bbt$_enableDevelocityInjection_closure1.class
+2026-12-26T14:41:38.6554375Z ../../../.gradle/caches/jars-9/9390c57f2e42852848421af05ce0519d/init/BuildScanCollector.class
+2026-12-26T14:41:38.6555241Z ../../../.gradle/caches/jars-9/9390c57f2e42852848421af05ce0519d/init/gradle_actions_inject_develoci_4iwkgkr759v287jcyo3nk9bbt$_eachDevelocitySettingsExtension_closure6.class
+2026-12-26T14:41:38.6556513Z ../../../.gradle/caches/jars-9/9390c57f2e42852848421af05ce0519d/init/gradle_actions_inject_develoci_4iwkgkr759v287jcyo3nk9bbt$_enableBuildScanLinkCapture_closure13$_closure36.class
+2026-12-26T14:41:38.6557768Z ../../../.gradle/caches/jars-9/9390c57f2e42852848421af05ce0519d/init/gradle_actions_inject_develoci_4iwkgkr759v287jcyo3nk9bbt$_enableDevelocityInjection_closure4$_closure15.class
+2026-12-26T14:41:38.6559077Z ../../../.gradle/caches/jars-9/9390c57f2e42852848421af05ce0519d/init/gradle_actions_inject_develoci_4iwkgkr759v287jcyo3nk9bbt$_enableDevelocityInjection_closure4$_closure15$_closure19.class
+2026-12-26T14:41:38.6560376Z ../../../.gradle/caches/jars-9/9390c57f2e42852848421af05ce0519d/init/gradle_actions_inject_develoci_4iwkgkr759v287jcyo3nk9bbt$_enableDevelocityInjection_closure4$_closure15$_closure21$_closure25.class
+2026-12-26T14:41:38.6561610Z ../../../.gradle/caches/jars-9/9390c57f2e42852848421af05ce0519d/init/gradle_actions_inject_develoci_4iwkgkr759v287jcyo3nk9bbt$_enableBuildScanLinkCapture_closure12$_closure34.class
+2026-12-26T14:41:38.6562852Z ../../../.gradle/caches/jars-9/9390c57f2e42852848421af05ce0519d/init/gradle_actions_inject_develoci_4iwkgkr759v287jcyo3nk9bbt$_enableDevelocityInjection_closure4$_closure15$_closure17.class
+2026-12-26T14:41:38.6564006Z ../../../.gradle/caches/jars-9/9390c57f2e42852848421af05ce0519d/init/gradle_actions_inject_develoci_4iwkgkr759v287jcyo3nk9bbt$_enableDevelocityInjection_closure5$_closure31.class
+2026-12-26T14:41:38.6565146Z ../../../.gradle/caches/jars-9/9390c57f2e42852848421af05ce0519d/init/gradle_actions_inject_develoci_4iwkgkr759v287jcyo3nk9bbt$_enableDevelocityInjection_closure3.class
+2026-12-26T14:41:38.6566101Z ../../../.gradle/caches/jars-9/9390c57f2e42852848421af05ce0519d/init.receipt
+2026-12-26T14:41:38.6566633Z ../../../.gradle/caches/jars-9/9390c57f2e42852848421af05ce0519d/init.lock.lock
+2026-12-26T14:41:38.6568530Z ../../../.gradle/caches/jars-9/b2a1c610cb5ed78ef0fd7b8a8055a6a2/
+2026-12-26T14:41:38.6569055Z ../../../.gradle/caches/jars-9/b2a1c610cb5ed78ef0fd7b8a8055a6a2/cp_init.lock.lock
+2026-12-26T14:41:38.6569584Z ../../../.gradle/caches/jars-9/b2a1c610cb5ed78ef0fd7b8a8055a6a2/cp_init/
+2026-12-26T14:41:38.6570336Z ../../../.gradle/caches/jars-9/b2a1c610cb5ed78ef0fd7b8a8055a6a2/cp_init/gradle_actions_inject_develoci_4iwkgkr759v287jcyo3nk9bbt$_run_closure1$_closure2.class
+2026-12-26T14:41:38.6571264Z ../../../.gradle/caches/jars-9/b2a1c610cb5ed78ef0fd7b8a8055a6a2/cp_init/gradle_actions_inject_develoci_4iwkgkr759v287jcyo3nk9bbt.class
+2026-12-26T14:41:38.6572271Z ../../../.gradle/caches/jars-9/b2a1c610cb5ed78ef0fd7b8a8055a6a2/cp_init/gradle_actions_inject_develoci_4iwkgkr759v287jcyo3nk9bbt$_run_closure1$_closure3$_closure5$_closure6.class
+2026-12-26T14:41:38.6573406Z ../../../.gradle/caches/jars-9/b2a1c610cb5ed78ef0fd7b8a8055a6a2/cp_init/gradle_actions_inject_develoci_4iwkgkr759v287jcyo3nk9bbt$_run_closure1$_closure3$_closure5$_closure7.class
+2026-12-26T14:41:38.6574619Z ../../../.gradle/caches/jars-9/b2a1c610cb5ed78ef0fd7b8a8055a6a2/cp_init/gradle_actions_inject_develoci_4iwkgkr759v287jcyo3nk9bbt$_run_closure1.class
+2026-12-26T14:41:38.6575810Z ../../../.gradle/caches/jars-9/b2a1c610cb5ed78ef0fd7b8a8055a6a2/cp_init/gradle_actions_inject_develoci_4iwkgkr759v287jcyo3nk9bbt$_run_closure1$_closure4.class
+2026-12-26T14:41:38.6576899Z ../../../.gradle/caches/jars-9/b2a1c610cb5ed78ef0fd7b8a8055a6a2/cp_init/gradle_actions_inject_develoci_4iwkgkr759v287jcyo3nk9bbt$_run_closure1$_closure3$_closure5.class
+2026-12-26T14:41:38.6577968Z ../../../.gradle/caches/jars-9/b2a1c610cb5ed78ef0fd7b8a8055a6a2/cp_init/gradle_actions_inject_develoci_4iwkgkr759v287jcyo3nk9bbt$_run_closure1$_closure3.class
+2026-12-26T14:41:38.6579289Z ../../../.gradle/caches/jars-9/b2a1c610cb5ed78ef0fd7b8a8055a6a2/cp_init.receipt
+2026-12-26T14:41:38.6579780Z ../../../.gradle/caches/jars-9/e6687ba9a590e2de7f2378ad2580eff4/
+2026-12-26T14:41:38.6580261Z ../../../.gradle/caches/jars-9/e6687ba9a590e2de7f2378ad2580eff4/proj.lock.lock
+2026-12-26T14:41:38.6580781Z ../../../.gradle/caches/jars-9/e6687ba9a590e2de7f2378ad2580eff4/proj.receipt
+2026-12-26T14:41:38.6581406Z ../../../.gradle/caches/jars-9/e6687ba9a590e2de7f2378ad2580eff4/proj/
+2026-12-26T14:41:38.6581999Z ../../../.gradle/caches/jars-9/e6687ba9a590e2de7f2378ad2580eff4/proj/build_39zzxmvwlwouviimyhh3whpu2.class
+2026-12-26T14:41:38.6582776Z ../../../.gradle/caches/jars-9/e6687ba9a590e2de7f2378ad2580eff4/proj/build_39zzxmvwlwouviimyhh3whpu2$_run_closure1.class
+2026-12-26T14:41:38.6583420Z ../../../.gradle/caches/jars-9/f005c7cf7c5d6443662338dde4cea992/
+2026-12-26T14:41:38.6583924Z ../../../.gradle/caches/jars-9/f005c7cf7c5d6443662338dde4cea992/init/
+2026-12-26T14:41:38.6584610Z ../../../.gradle/caches/jars-9/f005c7cf7c5d6443662338dde4cea992/init/gradle_actions_github_dependen_6tsbd0rrkm2rw7c0ku7n1h9i0.class
+2026-12-26T14:41:38.6585317Z ../../../.gradle/caches/jars-9/f005c7cf7c5d6443662338dde4cea992/init.receipt
+2026-12-26T14:41:38.6585977Z ../../../.gradle/caches/jars-9/f005c7cf7c5d6443662338dde4cea992/init.lock.lock
+2026-12-26T14:41:38.6586769Z [command]/usr/bin/tar -xf /home/runner/work/_temp/2781b1b3-aee3-481f-94dc-7532474ae3dc/cache.tzst -P -C /home/runner/work/F1-/F1- --use-compress-program unzstd
+2026-12-26T14:41:38.6623610Z Cache restored successfully
+2026-12-26T14:41:38.6626324Z Restored cache entry with key gradle-instrumented-jars-v1-3433d2983150d9fba4705e41c99233d8 to /home/runner/.gradle/caches/jars-*/*/ in 711ms
+2026-12-26T14:41:38.6628019Z Saving cache metadata for gradle-home: {"entries":[{"artifactType":"instrumented-jars","pattern":"/home/runner/.gradle/caches/jars-*/*/","cacheKey":"gradle-instrumented-jars-v1-3433d2983150d9fba4705e41c99233d8"},{"artifactType":"groovy-dsl","pattern":"/home/runner/.gradle/caches/*/groovy-dsl/*/","cacheKey":"gradle-groovy-dsl-v1-01517a1e03b4c46656dd16d89d5a1654"}]}
+2026-12-26T14:41:38.6631348Z Removing excluded path: /home/runner/.gradle/caches/*/cc-keystore
+2026-12-26T14:41:38.6633735Z ##[debug]implicitDescendants 'false'
+2026-12-26T14:41:38.6649311Z ##[debug]followSymbolicLinks 'true'
+2026-12-26T14:41:38.6649858Z ##[debug]implicitDescendants 'false'
+2026-12-26T14:41:38.6650375Z ##[debug]matchDirectories 'true'
+2026-12-26T14:41:38.6650862Z ##[debug]omitBrokenSymbolicLinks 'true'
+2026-12-26T14:41:38.6651365Z ##[debug]excludeHiddenFiles 'false'
+2026-12-26T14:41:38.6651878Z ##[debug]Search path '/home/runner/.gradle/caches'
+2026-12-26T14:41:38.6750809Z Gradle User Home (directories >5M): after restoring common artifacts
+2026-12-26T14:41:38.6751377Z   2.3M    total
+2026-12-26T14:41:38.6751686Z -----------------------
+2026-12-26T14:41:38.6752276Z ::endgroup::
+2026-12-26T14:41:38.6752494Z ##[endgroup]
+2026-12-26T14:41:38.6813700Z ::group::All Gradle Wrapper jars are valid
+2026-12-26T14:41:38.6814159Z ##[group]All Gradle Wrapper jars are valid
+2026-12-26T14:41:38.6814775Z ##[debug]Loaded previously validated checksums from cache: 
+2026-12-26T14:41:38.6815077Z 
+2026-12-26T14:41:38.6815365Z ::endgroup::
+2026-12-26T14:41:38.6815716Z ##[endgroup]
+2026-12-26T14:41:38.8786975Z ::group::Provision Gradle 8.7
+2026-12-26T14:41:38.8787251Z ##[group]Provision Gradle 8.7
+2026-12-26T14:41:41.3638424Z ##[debug]Cache service version: v2
+2026-12-26T14:41:41.3639426Z ##[debug]Resolved Keys:
+2026-12-26T14:41:41.3639897Z ##[debug]["gradle-8.7"]
+2026-12-26T14:41:41.3640273Z ##[debug]Checking zstd --quiet --version
+2026-12-26T14:41:41.3697081Z ##[debug]1.6.0
+2026-12-26T14:41:41.3697932Z ##[debug]zstd version: 1.6.0
+2026-12-26T14:41:41.3699104Z ##[debug][Request] GetCacheEntryDownloadURL https://results-receiver.actions.githubusercontent.com/twirp/github.actions.results.api.v1.CacheService/GetCacheEntryDownloadURL
+2026-12-26T14:41:41.5164672Z ##[debug][Response] - 200
+2026-12-26T14:41:41.5167624Z ##[debug]Headers: {
+2026-12-26T14:41:41.5167922Z ##[debug]  "content-length": "454",
+2026-12-26T14:41:41.5168244Z ##[debug]  "content-type": "application/json",
+2026-12-26T14:41:41.5168461Z ##[debug]  "date": "Sat, 26 Dec 2026 14:41:41 GMT",
+2026-12-26T14:41:41.5168671Z ##[debug]  "x-github-backend": "Kubernetes",
+2026-12-26T14:41:41.5168944Z ##[debug]  "x-github-request-id": "D543:94732:486B8C4:4E09D5D:6B2FD225",
+2026-12-26T14:41:41.5169693Z ##[debug]  "x-github-edge-region": "iad",
+2026-12-26T14:41:41.5169873Z ##[debug]  "server": "github.com"
+2026-12-26T14:41:41.5170027Z ##[debug]}
+2026-12-26T14:41:41.5170311Z ::add-mask::***
+2026-12-26T14:41:41.5171884Z ::add-mask::***
+2026-12-26T14:41:41.5172472Z ##[debug]Body: {
+2026-12-26T14:41:41.5172677Z ##[debug]  "ok": true,
+2026-12-26T14:41:41.5174260Z ##[debug]  "signed_download_url": "https://productionresultssa13.blob.core.windows.net/actions-cache/d36-12785348339?se=2026-12-26T14%3A51%3A41Z&sig=***&ske=2026-12-26T18%3A00%3A40Z&skoid=ca7593d4-ee42-46cd-af88-8b886a2f84eb&sks=b&skt=2026-12-26T14%3A00%3A40Z&sktid=398a6654-997b-47e9-b12b-9515b896b4de&skv=2025-11-05&sp=r&spr=https&sr=b&st=2026-12-26T14%3A41%3A36Z&sv=2025-11-05",
+2026-12-26T14:41:41.5175781Z ##[debug]  "matched_key": "gradle-8.7"
+2026-12-26T14:41:41.5176053Z ##[debug]}
+2026-12-26T14:41:41.5176314Z Cache hit for: gradle-8.7
+2026-12-26T14:41:41.5186611Z ##[debug]Archive path: /home/runner/work/_temp/488a7543-39b9-4aaf-b66c-baf055693541/cache.tzst
+2026-12-26T14:41:41.5187658Z ##[debug]Starting download of archive to: /home/runner/work/_temp/488a7543-39b9-4aaf-b66c-baf055693541/cache.tzst
+2026-12-26T14:41:41.5188437Z ##[debug]Use Azure SDK: true
+2026-12-26T14:41:41.5189071Z ##[debug]Download concurrency: 8
+2026-12-26T14:41:41.5189669Z ##[debug]Request timeout (ms): 30000
+2026-12-26T14:41:41.5190384Z ##[debug]Cache segment download timeout mins env var: undefined
+2026-12-26T14:41:41.5191126Z ##[debug]Segment download timeout (ms): 600000
+2026-12-26T14:41:41.5191755Z ##[debug]Lookup only: false
+2026-12-26T14:41:41.7066409Z ##[debug]Downloading segment at offset 0 with length 133909426...
+2026-12-26T14:41:42.7056466Z Received 88080384 of 133909426 (65.8%), 84.1 MBs/sec
+2026-12-26T14:41:43.4996860Z Received 133909426 of 133909426 (100.0%), 71.3 MBs/sec
+2026-12-26T14:41:43.4997321Z Cache Size: ~128 MB (133909426 B)
+2026-12-26T14:41:43.5087220Z [command]/usr/bin/tar -tf /home/runner/work/_temp/488a7543-39b9-4aaf-b66c-baf055693541/cache.tzst -P --use-compress-program unzstd
+2026-12-26T14:41:43.5238996Z ../../_temp/.gradle-actions/gradle-installations/downloads/gradle-8.7-bin.zip
+2026-12-26T14:41:43.5810564Z [command]/usr/bin/tar -xf /home/runner/work/_temp/488a7543-39b9-4aaf-b66c-baf055693541/cache.tzst -P -C /home/runner/work/F1-/F1- --use-compress-program unzstd
+2026-12-26T14:41:43.7553411Z Cache restored successfully
+2026-12-26T14:41:43.7614852Z Restored Gradle distribution gradle-8.7 from cache to /home/runner/work/_temp/.gradle-actions/gradle-installations/downloads/gradle-8.7-bin.zip
+2026-12-26T14:41:43.7630222Z [command]/usr/bin/unzip -o /home/runner/work/_temp/.gradle-actions/gradle-installations/downloads/gradle-8.7-bin.zip
+2026-12-26T14:41:43.7767097Z Archive:  /home/runner/work/_temp/.gradle-actions/gradle-installations/downloads/gradle-8.7-bin.zip
+2026-12-26T14:41:43.7767706Z    creating: gradle-8.7/
+2026-12-26T14:41:43.7767989Z   inflating: gradle-8.7/LICENSE      
+2026-12-26T14:41:43.7787256Z   inflating: gradle-8.7/NOTICE       
+2026-12-26T14:41:43.7787766Z   inflating: gradle-8.7/README       
+2026-12-26T14:41:43.7788328Z    creating: gradle-8.7/init.d/
+2026-12-26T14:41:43.7788796Z   inflating: gradle-8.7/init.d/readme.txt  
+2026-12-26T14:41:43.7789252Z    creating: gradle-8.7/bin/
+2026-12-26T14:41:43.7789692Z   inflating: gradle-8.7/bin/gradle   
+2026-12-26T14:41:43.7790115Z   inflating: gradle-8.7/bin/gradle.bat  
+2026-12-26T14:41:43.7790783Z    creating: gradle-8.7/lib/
+2026-12-26T14:41:43.7791247Z   inflating: gradle-8.7/lib/gradle-runtime-api-info-8.7.jar  
+2026-12-26T14:41:43.7791875Z   inflating: gradle-8.7/lib/gradle-kotlin-dsl-extensions-8.7.jar  
+2026-12-26T14:41:43.7792498Z   inflating: gradle-8.7/lib/gradle-installation-beacon-8.7.jar  
+2026-12-26T14:41:43.7793080Z   inflating: gradle-8.7/lib/gradle-api-metadata-8.7.jar  
+2026-12-26T14:41:43.7812788Z   inflating: gradle-8.7/lib/gradle-launcher-8.7.jar  
+2026-12-26T14:41:43.7888865Z   inflating: gradle-8.7/lib/gradle-kotlin-dsl-8.7.jar  
+2026-12-26T14:41:43.7892359Z   inflating: gradle-8.7/lib/gradle-build-events-8.7.jar  
+2026-12-26T14:41:43.7915718Z   inflating: gradle-8.7/lib/gradle-tooling-api-8.7.jar  
+2026-12-26T14:41:43.7916804Z   inflating: gradle-8.7/lib/gradle-problems-8.7.jar  
+2026-12-26T14:41:43.8071280Z   inflating: gradle-8.7/lib/gradle-core-8.7.jar  
+2026-12-26T14:41:43.8074593Z   inflating: gradle-8.7/lib/gradle-jvm-services-8.7.jar  
+2026-12-26T14:41:43.8089174Z   inflating: gradle-8.7/lib/gradle-file-collections-8.7.jar  
+2026-12-26T14:41:43.8108567Z   inflating: gradle-8.7/lib/gradle-execution-8.7.jar  
+2026-12-26T14:41:43.8109969Z   inflating: gradle-8.7/lib/gradle-model-groovy-8.7.jar  
+2026-12-26T14:41:43.8178114Z   inflating: gradle-8.7/lib/gradle-model-core-8.7.jar  
+2026-12-26T14:41:43.8186563Z   inflating: gradle-8.7/lib/gradle-build-cache-local-8.7.jar  
+2026-12-26T14:41:43.8218141Z   inflating: gradle-8.7/lib/gradle-core-api-8.7.jar  
+2026-12-26T14:41:43.8226161Z   inflating: gradle-8.7/lib/gradle-persistent-cache-8.7.jar  
+2026-12-26T14:41:43.8226779Z   inflating: gradle-8.7/lib/gradle-resources-8.7.jar  
+2026-12-26T14:41:43.8247076Z   inflating: gradle-8.7/lib/gradle-worker-processes-8.7.jar  
+2026-12-26T14:41:43.8247538Z   inflating: gradle-8.7/lib/gradle-logging-8.7.jar  
+2026-12-26T14:41:43.8250099Z   inflating: gradle-8.7/lib/groovy-ant-3.0.17.jar  
+2026-12-26T14:41:43.8257680Z   inflating: gradle-8.7/lib/ant-junit-1.10.13.jar  
+2026-12-26T14:41:43.8369604Z   inflating: gradle-8.7/lib/ant-1.10.13.jar  
+2026-12-26T14:41:43.8376799Z   inflating: gradle-8.7/lib/ant-launcher-1.10.13.jar  
+2026-12-26T14:41:43.8377355Z   inflating: gradle-8.7/lib/gradle-build-option-8.7.jar  
+2026-12-26T14:41:43.8379079Z   inflating: gradle-8.7/lib/gradle-process-services-8.7.jar  
+2026-12-26T14:41:43.8388652Z   inflating: gradle-8.7/lib/gradle-messaging-8.7.jar  
+2026-12-26T14:41:43.8392471Z   inflating: gradle-8.7/lib/gradle-native-8.7.jar  
+2026-12-26T14:41:43.8395327Z   inflating: gradle-8.7/lib/gradle-problems-api-8.7.jar  
+2026-12-26T14:41:43.8397405Z   inflating: gradle-8.7/lib/gradle-base-services-groovy-8.7.jar  
+2026-12-26T14:41:43.8399747Z   inflating: gradle-8.7/lib/gradle-file-temp-8.7.jar  
+2026-12-26T14:41:43.8423678Z   inflating: gradle-8.7/lib/gradle-base-services-8.7.jar  
+2026-12-26T14:41:43.8428827Z   inflating: gradle-8.7/lib/gradle-normalization-java-8.7.jar  
+2026-12-26T14:41:43.8431103Z   inflating: gradle-8.7/lib/gradle-internal-instrumentation-api-8.7.jar  
+2026-12-26T14:41:43.8435000Z   inflating: gradle-8.7/lib/asm-commons-9.6.jar  
+2026-12-26T14:41:43.8438340Z   inflating: gradle-8.7/lib/asm-tree-9.6.jar  
+2026-12-26T14:41:43.8444730Z   inflating: gradle-8.7/lib/asm-9.6.jar  
+2026-12-26T14:41:43.8448475Z   inflating: gradle-8.7/lib/gradle-build-cache-8.7.jar  
+2026-12-26T14:41:43.8450813Z   inflating: gradle-8.7/lib/gradle-build-cache-packaging-8.7.jar  
+2026-12-26T14:41:43.8503124Z   inflating: gradle-8.7/lib/commons-compress-1.25.0.jar  
+2026-12-26T14:41:43.8519569Z   inflating: gradle-8.7/lib/commons-io-2.11.0.jar  
+2026-12-26T14:41:43.8534239Z   inflating: gradle-8.7/lib/commons-lang-2.6.jar  
+2026-12-26T14:41:43.8540483Z   inflating: gradle-8.7/lib/gradle-file-watching-8.7.jar  
+2026-12-26T14:41:43.8550259Z   inflating: gradle-8.7/lib/gradle-snapshots-8.7.jar  
+2026-12-26T14:41:43.8552752Z   inflating: gradle-8.7/lib/gradle-wrapper-shared-8.7.jar  
+2026-12-26T14:41:43.8553420Z   inflating: gradle-8.7/lib/gradle-build-cache-base-8.7.jar  
+2026-12-26T14:41:43.8558132Z   inflating: gradle-8.7/lib/gradle-files-8.7.jar  
+2026-12-26T14:41:43.8559943Z   inflating: gradle-8.7/lib/gradle-hashing-8.7.jar  
+2026-12-26T14:41:43.8561884Z   inflating: gradle-8.7/lib/gradle-input-tracking-8.7.jar  
+2026-12-26T14:41:43.8714719Z   inflating: gradle-8.7/lib/guava-32.1.2-jre.jar  
+2026-12-26T14:41:43.8719758Z   inflating: gradle-8.7/lib/groovy-json-3.0.17.jar  
+2026-12-26T14:41:43.8798041Z   inflating: gradle-8.7/lib/groovy-console-3.0.17.jar  
+2026-12-26T14:41:43.8806080Z   inflating: gradle-8.7/lib/groovy-groovydoc-3.0.17.jar  
+2026-12-26T14:41:43.8812730Z   inflating: gradle-8.7/lib/groovy-docgenerator-3.0.17.jar  
+2026-12-26T14:41:43.8818091Z   inflating: gradle-8.7/lib/groovy-templates-3.0.17.jar  
+2026-12-26T14:41:43.8833241Z   inflating: gradle-8.7/lib/groovy-xml-3.0.17.jar  
+2026-12-26T14:41:43.8833854Z   inflating: gradle-8.7/lib/groovy-astbuilder-3.0.17.jar  
+2026-12-26T14:41:43.8835400Z   inflating: gradle-8.7/lib/groovy-dateutil-3.0.17.jar  
+2026-12-26T14:41:43.8846515Z   inflating: gradle-8.7/lib/groovy-datetime-3.0.17.jar  
+2026-12-26T14:41:43.8847045Z   inflating: gradle-8.7/lib/groovy-nio-3.0.17.jar  
+2026-12-26T14:41:43.8847775Z   inflating: gradle-8.7/lib/groovy-sql-3.0.17.jar  
+2026-12-26T14:41:43.8849816Z   inflating: gradle-8.7/lib/groovy-test-3.0.17.jar  
+2026-12-26T14:41:43.8871668Z   inflating: gradle-8.7/lib/groovy-swing-3.0.17.jar  
+2026-12-26T14:41:43.9255957Z   inflating: gradle-8.7/lib/groovy-3.0.17.jar  
+2026-12-26T14:41:43.9268747Z   inflating: gradle-8.7/lib/gson-2.10.jar  
+2026-12-26T14:41:43.9391321Z   inflating: gradle-8.7/lib/h2-2.2.220.jar  
+2026-12-26T14:41:43.9410133Z   inflating: gradle-8.7/lib/junit-4.13.2.jar  
+2026-12-26T14:41:43.9412626Z   inflating: gradle-8.7/lib/hamcrest-core-1.3.jar  
+2026-12-26T14:41:43.9420962Z   inflating: gradle-8.7/lib/HikariCP-4.0.3.jar  
+2026-12-26T14:41:43.9421500Z   inflating: gradle-8.7/lib/javax.inject-1.jar  
+2026-12-26T14:41:43.9436875Z   inflating: gradle-8.7/lib/jansi-1.18.jar  
+2026-12-26T14:41:43.9438846Z   inflating: gradle-8.7/lib/jcl-over-slf4j-1.7.36.jar  
+2026-12-26T14:41:44.2295329Z   inflating: gradle-8.7/lib/kotlin-compiler-embeddable-1.9.22.jar  
+2026-12-26T14:41:44.2449085Z   inflating: gradle-8.7/lib/kotlin-reflect-1.9.22.jar  
+2026-12-26T14:41:44.2537455Z   inflating: gradle-8.7/lib/kotlin-stdlib-1.9.22.jar  
+2026-12-26T14:41:44.2538422Z   inflating: gradle-8.7/lib/annotations-24.0.1.jar  
+2026-12-26T14:41:44.2540175Z   inflating: gradle-8.7/lib/gradle-functional-8.7.jar  
+2026-12-26T14:41:44.2545454Z   inflating: gradle-8.7/lib/gradle-enterprise-operations-8.7.jar  
+2026-12-26T14:41:44.2546405Z   inflating: gradle-8.7/lib/gradle-enterprise-workers-8.7.jar  
+2026-12-26T14:41:44.2547288Z   inflating: gradle-8.7/lib/gradle-kotlin-dsl-tooling-models-8.7.jar  
+2026-12-26T14:41:44.2547899Z   inflating: gradle-8.7/lib/gradle-bootstrap-8.7.jar  
+2026-12-26T14:41:44.2549425Z   inflating: gradle-8.7/lib/gradle-enterprise-logging-8.7.jar  
+2026-12-26T14:41:44.2556754Z   inflating: gradle-8.7/lib/gradle-build-operations-8.7.jar  
+2026-12-26T14:41:44.2557414Z   inflating: gradle-8.7/lib/gradle-logging-api-8.7.jar  
+2026-12-26T14:41:44.2558212Z   inflating: gradle-8.7/lib/gradle-build-cache-spi-8.7.jar  
+2026-12-26T14:41:44.2559556Z   inflating: gradle-8.7/lib/gradle-worker-services-8.7.jar  
+2026-12-26T14:41:44.2560211Z   inflating: gradle-8.7/lib/gradle-base-annotations-8.7.jar  
+2026-12-26T14:41:44.2563766Z   inflating: gradle-8.7/lib/tomlj-1.0.0.jar  
+2026-12-26T14:41:44.2565932Z   inflating: gradle-8.7/lib/jsr305-3.0.2.jar  
+2026-12-26T14:41:44.2576962Z   inflating: gradle-8.7/lib/jul-to-slf4j-1.7.36.jar  
+2026-12-26T14:41:44.2588675Z   inflating: gradle-8.7/lib/kryo-2.24.0.jar  
+2026-12-26T14:41:44.2590510Z   inflating: gradle-8.7/lib/log4j-over-slf4j-1.7.36.jar  
+2026-12-26T14:41:44.2593635Z   inflating: gradle-8.7/lib/minlog-1.2.jar  
+2026-12-26T14:41:44.2601365Z   inflating: gradle-8.7/lib/native-platform-0.22-milestone-25.jar  
+2026-12-26T14:41:44.2603546Z   inflating: gradle-8.7/lib/file-events-0.22-milestone-25.jar  
+2026-12-26T14:41:44.2607289Z   inflating: gradle-8.7/lib/objenesis-2.6.jar  
+2026-12-26T14:41:44.2609879Z   inflating: gradle-8.7/lib/slf4j-api-1.7.36.jar  
+2026-12-26T14:41:44.2638462Z   inflating: gradle-8.7/lib/trove4j-1.0.20200330.jar  
+2026-12-26T14:41:44.2649686Z   inflating: gradle-8.7/lib/xml-apis-1.4.01.jar  
+2026-12-26T14:41:44.2708472Z   inflating: gradle-8.7/lib/javaparser-core-3.17.0.jar  
+2026-12-26T14:41:44.2710666Z   inflating: gradle-8.7/lib/gradle-cli-8.7.jar  
+2026-12-26T14:41:44.2719770Z   inflating: gradle-8.7/lib/gradle-kotlin-dsl-shared-runtime-8.7.jar  
+2026-12-26T14:41:44.2722391Z   inflating: gradle-8.7/lib/kotlin-script-runtime-1.9.22.jar  
+2026-12-26T14:41:44.2742170Z   inflating: gradle-8.7/lib/kotlin-daemon-embeddable-1.9.22.jar  
+2026-12-26T14:41:44.2753947Z   inflating: gradle-8.7/lib/kotlin-scripting-common-1.9.22.jar  
+2026-12-26T14:41:44.2764217Z   inflating: gradle-8.7/lib/kotlin-scripting-jvm-1.9.22.jar  
+2026-12-26T14:41:44.2771242Z   inflating: gradle-8.7/lib/kotlin-scripting-jvm-host-1.9.22.jar  
+2026-12-26T14:41:44.2798923Z   inflating: gradle-8.7/lib/kotlin-scripting-compiler-embeddable-1.9.22.jar  
+2026-12-26T14:41:44.2814752Z   inflating: gradle-8.7/lib/kotlin-scripting-compiler-impl-embeddable-1.9.22.jar  
+2026-12-26T14:41:44.2815710Z   inflating: gradle-8.7/lib/kotlin-sam-with-receiver-compiler-plugin-1.9.22.jar  
+2026-12-26T14:41:44.2819732Z   inflating: gradle-8.7/lib/kotlin-assignment-compiler-plugin-embeddable-1.9.22.jar  
+2026-12-26T14:41:44.2871690Z   inflating: gradle-8.7/lib/kotlinx-metadata-jvm-0.5.0.jar  
+2026-12-26T14:41:44.2961441Z   inflating: gradle-8.7/lib/fastutil-8.5.2-min.jar  
+2026-12-26T14:41:44.2962129Z   inflating: gradle-8.7/lib/failureaccess-1.0.1.jar  
+2026-12-26T14:41:44.2963088Z   inflating: gradle-8.7/lib/native-platform-freebsd-amd64-libcpp-0.22-milestone-25.jar  
+2026-12-26T14:41:44.2965306Z   inflating: gradle-8.7/lib/native-platform-linux-aarch64-0.22-milestone-25.jar  
+2026-12-26T14:41:44.2966570Z   inflating: gradle-8.7/lib/native-platform-linux-amd64-0.22-milestone-25.jar  
+2026-12-26T14:41:44.2967327Z   inflating: gradle-8.7/lib/native-platform-osx-aarch64-0.22-milestone-25.jar  
+2026-12-26T14:41:44.2969572Z   inflating: gradle-8.7/lib/native-platform-osx-amd64-0.22-milestone-25.jar  
+2026-12-26T14:41:44.2973446Z   inflating: gradle-8.7/lib/native-platform-windows-amd64-0.22-milestone-25.jar  
+2026-12-26T14:41:44.2977535Z   inflating: gradle-8.7/lib/native-platform-windows-amd64-min-0.22-milestone-25.jar  
+2026-12-26T14:41:44.2981383Z   inflating: gradle-8.7/lib/native-platform-windows-i386-0.22-milestone-25.jar  
+2026-12-26T14:41:44.2985231Z   inflating: gradle-8.7/lib/native-platform-windows-i386-min-0.22-milestone-25.jar  
+2026-12-26T14:41:44.2996829Z   inflating: gradle-8.7/lib/native-platform-linux-aarch64-ncurses5-0.22-milestone-25.jar  
+2026-12-26T14:41:44.2997519Z   inflating: gradle-8.7/lib/native-platform-linux-aarch64-ncurses6-0.22-milestone-25.jar  
+2026-12-26T14:41:44.2998685Z   inflating: gradle-8.7/lib/native-platform-linux-amd64-ncurses5-0.22-milestone-25.jar  
+2026-12-26T14:41:44.2999351Z   inflating: gradle-8.7/lib/native-platform-linux-amd64-ncurses6-0.22-milestone-25.jar  
+2026-12-26T14:41:44.3011311Z   inflating: gradle-8.7/lib/file-events-linux-aarch64-0.22-milestone-25.jar  
+2026-12-26T14:41:44.3028060Z   inflating: gradle-8.7/lib/file-events-linux-amd64-0.22-milestone-25.jar  
+2026-12-26T14:41:44.3032916Z   inflating: gradle-8.7/lib/file-events-osx-aarch64-0.22-milestone-25.jar  
+2026-12-26T14:41:44.3038452Z   inflating: gradle-8.7/lib/file-events-osx-amd64-0.22-milestone-25.jar  
+2026-12-26T14:41:44.3054513Z   inflating: gradle-8.7/lib/file-events-windows-amd64-0.22-milestone-25.jar  
+2026-12-26T14:41:44.3070567Z   inflating: gradle-8.7/lib/file-events-windows-amd64-min-0.22-milestone-25.jar  
+2026-12-26T14:41:44.3084941Z   inflating: gradle-8.7/lib/file-events-windows-i386-0.22-milestone-25.jar  
+2026-12-26T14:41:44.3099391Z   inflating: gradle-8.7/lib/file-events-windows-i386-min-0.22-milestone-25.jar  
+2026-12-26T14:41:44.3100408Z   inflating: gradle-8.7/lib/ant-antlr-1.10.12.jar  
+2026-12-26T14:41:44.3118491Z   inflating: gradle-8.7/lib/antlr4-runtime-4.7.2.jar  
+2026-12-26T14:41:44.3127124Z   inflating: gradle-8.7/lib/qdox-1.12.1.jar  
+2026-12-26T14:41:44.3127993Z    creating: gradle-8.7/lib/plugins/
+2026-12-26T14:41:44.3146262Z   inflating: gradle-8.7/lib/plugins/gradle-kotlin-dsl-provider-plugins-8.7.jar  
+2026-12-26T14:41:44.3148466Z   inflating: gradle-8.7/lib/plugins/gradle-plugin-development-8.7.jar  
+2026-12-26T14:41:44.3164087Z   inflating: gradle-8.7/lib/plugins/gradle-build-init-8.7.jar  
+2026-12-26T14:41:44.3166495Z   inflating: gradle-8.7/lib/plugins/gradle-build-profile-8.7.jar  
+2026-12-26T14:41:44.3168872Z   inflating: gradle-8.7/lib/plugins/gradle-antlr-8.7.jar  
+2026-12-26T14:41:44.3172873Z   inflating: gradle-8.7/lib/plugins/gradle-enterprise-8.7.jar  
+2026-12-26T14:41:44.3178597Z   inflating: gradle-8.7/lib/plugins/gradle-tooling-api-builders-8.7.jar  
+2026-12-26T14:41:44.3188177Z   inflating: gradle-8.7/lib/plugins/gradle-kotlin-dsl-tooling-builders-8.7.jar  
+2026-12-26T14:41:44.3190258Z   inflating: gradle-8.7/lib/plugins/gradle-testing-junit-platform-8.7.jar  
+2026-12-26T14:41:44.3198385Z   inflating: gradle-8.7/lib/plugins/junit-platform-launcher-1.8.2.jar  
+2026-12-26T14:41:44.3207760Z   inflating: gradle-8.7/lib/plugins/junit-platform-engine-1.8.2.jar  
+2026-12-26T14:41:44.3213595Z   inflating: gradle-8.7/lib/plugins/junit-platform-commons-1.8.2.jar  
+2026-12-26T14:41:44.3223462Z   inflating: gradle-8.7/lib/plugins/gradle-ide-plugins-8.7.jar  
+2026-12-26T14:41:44.3227501Z   inflating: gradle-8.7/lib/plugins/gradle-jacoco-8.7.jar  
+2026-12-26T14:41:44.3239669Z   inflating: gradle-8.7/lib/plugins/gradle-ide-native-8.7.jar  
+2026-12-26T14:41:44.3241873Z   inflating: gradle-8.7/lib/plugins/gradle-base-ide-plugins-8.7.jar  
+2026-12-26T14:41:44.3242762Z   inflating: gradle-8.7/lib/plugins/gradle-tooling-native-8.7.jar  
+2026-12-26T14:41:44.3258020Z   inflating: gradle-8.7/lib/plugins/gradle-ide-8.7.jar  
+2026-12-26T14:41:44.3259900Z   inflating: gradle-8.7/lib/plugins/gradle-ear-8.7.jar  
+2026-12-26T14:41:44.3267489Z   inflating: gradle-8.7/lib/plugins/gradle-code-quality-8.7.jar  
+2026-12-26T14:41:44.3272776Z   inflating: gradle-8.7/lib/plugins/gradle-scala-8.7.jar  
+2026-12-26T14:41:44.3273403Z   inflating: gradle-8.7/lib/plugins/gradle-war-8.7.jar  
+2026-12-26T14:41:44.3280953Z   inflating: gradle-8.7/lib/plugins/gradle-testing-native-8.7.jar  
+2026-12-26T14:41:44.3300006Z   inflating: gradle-8.7/lib/plugins/gradle-language-native-8.7.jar  
+2026-12-26T14:41:44.3303804Z   inflating: gradle-8.7/lib/plugins/gradle-plugins-8.7.jar  
+2026-12-26T14:41:44.3306292Z   inflating: gradle-8.7/lib/plugins/gradle-plugins-groovy-8.7.jar  
+2026-12-26T14:41:44.3306777Z   inflating: gradle-8.7/lib/plugins/gradle-plugins-java-library-8.7.jar  
+2026-12-26T14:41:44.3307757Z   inflating: gradle-8.7/lib/plugins/gradle-plugins-jvm-test-fixtures-8.7.jar  
+2026-12-26T14:41:44.3309885Z   inflating: gradle-8.7/lib/plugins/gradle-plugins-java-8.7.jar  
+2026-12-26T14:41:44.3310428Z   inflating: gradle-8.7/lib/plugins/gradle-plugins-test-report-aggregation-8.7.jar  
+2026-12-26T14:41:44.3312937Z   inflating: gradle-8.7/lib/plugins/gradle-plugins-jvm-test-suite-8.7.jar  
+2026-12-26T14:41:44.3314936Z   inflating: gradle-8.7/lib/plugins/gradle-signing-8.7.jar  
+2026-12-26T14:41:44.3326111Z   inflating: gradle-8.7/lib/plugins/gradle-plugins-java-base-8.7.jar  
+2026-12-26T14:41:44.3326795Z   inflating: gradle-8.7/lib/plugins/gradle-plugins-version-catalog-8.7.jar  
+2026-12-26T14:41:44.3328464Z   inflating: gradle-8.7/lib/plugins/gradle-java-platform-8.7.jar  
+2026-12-26T14:41:44.3329800Z   inflating: gradle-8.7/lib/plugins/gradle-maven-8.7.jar  
+2026-12-26T14:41:44.3336620Z   inflating: gradle-8.7/lib/plugins/gradle-ivy-8.7.jar  
+2026-12-26T14:41:44.3341221Z   inflating: gradle-8.7/lib/plugins/gradle-language-groovy-8.7.jar  
+2026-12-26T14:41:44.3358183Z   inflating: gradle-8.7/lib/plugins/gradle-language-java-8.7.jar  
+2026-12-26T14:41:44.3368322Z   inflating: gradle-8.7/lib/plugins/gradle-language-jvm-8.7.jar  
+2026-12-26T14:41:44.3369049Z   inflating: gradle-8.7/lib/plugins/gradle-testing-jvm-8.7.jar  
+2026-12-26T14:41:44.3385398Z   inflating: gradle-8.7/lib/plugins/gradle-toolchains-jvm-8.7.jar  
+2026-12-26T14:41:44.3491140Z   inflating: gradle-8.7/lib/plugins/gradle-configuration-cache-8.7.jar  
+2026-12-26T14:41:44.3492713Z   inflating: gradle-8.7/lib/plugins/gradle-platform-jvm-8.7.jar  
+2026-12-26T14:41:44.3493629Z   inflating: gradle-8.7/lib/plugins/gradle-composite-builds-8.7.jar  
+2026-12-26T14:41:44.3496124Z   inflating: gradle-8.7/lib/plugins/gradle-plugin-use-8.7.jar  
+2026-12-26T14:41:44.3507900Z   inflating: gradle-8.7/lib/plugins/gradle-publish-8.7.jar  
+2026-12-26T14:41:44.3508815Z   inflating: gradle-8.7/lib/plugins/gradle-test-suites-base-8.7.jar  
+2026-12-26T14:41:44.3509747Z   inflating: gradle-8.7/lib/plugins/gradle-testing-jvm-infrastructure-8.7.jar  
+2026-12-26T14:41:44.3523793Z   inflating: gradle-8.7/lib/plugins/gradle-testing-base-8.7.jar  
+2026-12-26T14:41:44.3551488Z   inflating: gradle-8.7/lib/plugins/gradle-platform-native-8.7.jar  
+2026-12-26T14:41:44.3567692Z   inflating: gradle-8.7/lib/plugins/gradle-diagnostics-8.7.jar  
+2026-12-26T14:41:44.3568408Z   inflating: gradle-8.7/lib/plugins/gradle-plugins-distribution-8.7.jar  
+2026-12-26T14:41:44.3578995Z   inflating: gradle-8.7/lib/plugins/gradle-platform-base-8.7.jar  
+2026-12-26T14:41:44.3583097Z   inflating: gradle-8.7/lib/plugins/gradle-version-control-8.7.jar  
+2026-12-26T14:41:44.3729240Z   inflating: gradle-8.7/lib/plugins/gradle-dependency-management-8.7.jar  
+2026-12-26T14:41:44.3732225Z   inflating: gradle-8.7/lib/plugins/gradle-reporting-8.7.jar  
+2026-12-26T14:41:44.3739368Z   inflating: gradle-8.7/lib/plugins/gradle-workers-8.7.jar  
+2026-12-26T14:41:44.3741914Z   inflating: gradle-8.7/lib/plugins/gradle-test-kit-8.7.jar  
+2026-12-26T14:41:44.3743806Z   inflating: gradle-8.7/lib/plugins/gradle-resources-s3-8.7.jar  
+2026-12-26T14:41:44.3745854Z   inflating: gradle-8.7/lib/plugins/gradle-resources-gcs-8.7.jar  
+2026-12-26T14:41:44.3747554Z   inflating: gradle-8.7/lib/plugins/gradle-build-cache-http-8.7.jar  
+2026-12-26T14:41:44.3751087Z   inflating: gradle-8.7/lib/plugins/gradle-security-8.7.jar  
+2026-12-26T14:41:44.3755338Z   inflating: gradle-8.7/lib/plugins/gradle-resources-http-8.7.jar  
+2026-12-26T14:41:44.3757335Z   inflating: gradle-8.7/lib/plugins/gradle-resources-sftp-8.7.jar  
+2026-12-26T14:41:44.3818808Z   inflating: gradle-8.7/lib/plugins/aws-java-sdk-s3-1.12.651.jar  
+2026-12-26T14:41:44.3853719Z   inflating: gradle-8.7/lib/plugins/aws-java-sdk-kms-1.12.651.jar  
+2026-12-26T14:41:44.3862083Z   inflating: gradle-8.7/lib/plugins/aws-java-sdk-sts-1.12.651.jar  
+2026-12-26T14:41:44.3912802Z   inflating: gradle-8.7/lib/plugins/aws-java-sdk-core-1.12.651.jar  
+2026-12-26T14:41:44.3929208Z   inflating: gradle-8.7/lib/plugins/bcpg-jdk15on-1.68.jar  
+2026-12-26T14:41:44.4201743Z   inflating: gradle-8.7/lib/plugins/bcprov-jdk15on-1.68.jar  
+2026-12-26T14:41:44.4230513Z   inflating: gradle-8.7/lib/plugins/testng-6.3.1.jar  
+2026-12-26T14:41:44.4250203Z   inflating: gradle-8.7/lib/plugins/bsh-2.0b6.jar  
+2026-12-26T14:41:44.4264379Z   inflating: gradle-8.7/lib/plugins/capsule-0.6.3.jar  
+2026-12-26T14:41:44.4274237Z   inflating: gradle-8.7/lib/plugins/google-api-services-storage-v1-rev20220705-1.32.1.jar  
+2026-12-26T14:41:44.4288497Z   inflating: gradle-8.7/lib/plugins/google-api-client-1.34.0.jar  
+2026-12-26T14:41:44.4289219Z   inflating: gradle-8.7/lib/plugins/google-http-client-apache-v2-1.42.2.jar  
+2026-12-26T14:41:44.4294244Z   inflating: gradle-8.7/lib/plugins/google-oauth-client-1.34.1.jar  
+2026-12-26T14:41:44.4294914Z   inflating: gradle-8.7/lib/plugins/google-http-client-gson-1.42.2.jar  
+2026-12-26T14:41:44.4310564Z   inflating: gradle-8.7/lib/plugins/google-http-client-1.42.2.jar  
+2026-12-26T14:41:44.4348250Z   inflating: gradle-8.7/lib/plugins/httpclient-4.5.14.jar  
+2026-12-26T14:41:44.4365728Z   inflating: gradle-8.7/lib/plugins/commons-codec-1.15.jar  
+2026-12-26T14:41:44.4368270Z   inflating: gradle-8.7/lib/plugins/gradle-wrapper-8.7.jar  
+2026-12-26T14:41:44.4370218Z   inflating: gradle-8.7/lib/plugins/opencensus-contrib-http-util-0.31.1.jar  
+2026-12-26T14:41:44.4387828Z   inflating: gradle-8.7/lib/plugins/httpcore-4.4.14.jar  
+2026-12-26T14:41:44.4390382Z   inflating: gradle-8.7/lib/plugins/maven-settings-builder-3.9.5.jar  
+2026-12-26T14:41:44.4392258Z   inflating: gradle-8.7/lib/plugins/plexus-sec-dispatcher-2.0.jar  
+2026-12-26T14:41:44.4394596Z   inflating: gradle-8.7/lib/plugins/plexus-cipher-2.0.jar  
+2026-12-26T14:41:44.4462788Z   inflating: gradle-8.7/lib/plugins/ivy-2.5.2.jar  
+2026-12-26T14:41:44.4463510Z   inflating: gradle-8.7/lib/plugins/jmespath-java-1.12.651.jar  
+2026-12-26T14:41:44.4494003Z   inflating: gradle-8.7/lib/plugins/jackson-core-2.16.1.jar  
+2026-12-26T14:41:44.4573390Z   inflating: gradle-8.7/lib/plugins/jackson-databind-2.16.1.jar  
+2026-12-26T14:41:44.4576675Z   inflating: gradle-8.7/lib/plugins/jackson-annotations-2.16.1.jar  
+2026-12-26T14:41:44.4623211Z   inflating: gradle-8.7/lib/plugins/jaxb-impl-3.0.0.jar  
+2026-12-26T14:41:44.4634970Z   inflating: gradle-8.7/lib/plugins/jaxb-core-3.0.0.jar  
+2026-12-26T14:41:44.4641772Z   inflating: gradle-8.7/lib/plugins/jakarta.xml.bind-api-3.0.0.jar  
+2026-12-26T14:41:44.4645314Z   inflating: gradle-8.7/lib/plugins/jakarta.activation-2.0.1.jar  
+2026-12-26T14:41:44.4647728Z   inflating: gradle-8.7/lib/plugins/jatl-0.2.3.jar  
+2026-12-26T14:41:44.4668207Z   inflating: gradle-8.7/lib/plugins/jcifs-1.3.17.jar  
+2026-12-26T14:41:44.4678023Z   inflating: gradle-8.7/lib/plugins/org.eclipse.jgit.ssh.apache-5.13.3.202401111512-r.jar  
+2026-12-26T14:41:44.4696761Z   inflating: gradle-8.7/lib/plugins/sshd-sftp-2.10.0.jar  
+2026-12-26T14:41:44.4741788Z   inflating: gradle-8.7/lib/plugins/sshd-core-2.10.0.jar  
+2026-12-26T14:41:44.4787731Z   inflating: gradle-8.7/lib/plugins/sshd-common-2.10.0.jar  
+2026-12-26T14:41:44.4791647Z   inflating: gradle-8.7/lib/plugins/jcommander-1.78.jar  
+2026-12-26T14:41:44.4928137Z   inflating: gradle-8.7/lib/plugins/org.eclipse.jgit-5.13.3.202401111512-r.jar  
+2026-12-26T14:41:44.4959258Z   inflating: gradle-8.7/lib/plugins/joda-time-2.12.2.jar  
+2026-12-26T14:41:44.4986627Z   inflating: gradle-8.7/lib/plugins/jsch-0.2.16.jar  
+2026-12-26T14:41:44.5008724Z   inflating: gradle-8.7/lib/plugins/jsoup-1.15.3.jar  
+2026-12-26T14:41:44.5009623Z   inflating: gradle-8.7/lib/plugins/maven-builder-support-3.9.5.jar  
+2026-12-26T14:41:44.5022556Z   inflating: gradle-8.7/lib/plugins/maven-model-3.9.5.jar  
+2026-12-26T14:41:44.5024922Z   inflating: gradle-8.7/lib/plugins/maven-repository-metadata-3.9.5.jar  
+2026-12-26T14:41:44.5028042Z   inflating: gradle-8.7/lib/plugins/maven-settings-3.9.5.jar  
+2026-12-26T14:41:44.5032872Z   inflating: gradle-8.7/lib/plugins/plexus-interpolation-1.26.jar  
+2026-12-26T14:41:44.5046828Z   inflating: gradle-8.7/lib/plugins/plexus-utils-3.5.1.jar  
+2026-12-26T14:41:44.5051805Z   inflating: gradle-8.7/lib/plugins/dd-plist-1.27.jar  
+2026-12-26T14:41:44.5068790Z   inflating: gradle-8.7/lib/plugins/snakeyaml-2.0.jar  
+2026-12-26T14:41:44.5070957Z   inflating: gradle-8.7/lib/plugins/gradle-java-compiler-plugin-8.7.jar  
+2026-12-26T14:41:44.5071613Z   inflating: gradle-8.7/lib/plugins/gradle-instrumentation-declarations-8.7.jar  
+2026-12-26T14:41:44.5075668Z   inflating: gradle-8.7/lib/plugins/eddsa-0.3.0.jar  
+2026-12-26T14:41:44.5076289Z   inflating: gradle-8.7/lib/plugins/opentest4j-1.2.0.jar  
+2026-12-26T14:41:44.5095453Z   inflating: gradle-8.7/lib/plugins/opencensus-api-0.31.1.jar  
+2026-12-26T14:41:44.5097332Z   inflating: gradle-8.7/lib/plugins/grpc-context-1.27.2.jar  
+2026-12-26T14:41:44.5099130Z    creating: gradle-8.7/lib/agents/
+2026-12-26T14:41:44.5099512Z   inflating: gradle-8.7/lib/agents/gradle-instrumentation-agent-8.7.jar  
+2026-12-26T14:41:44.5106823Z Extracted Gradle 8.7 to /home/runner/work/_temp/.gradle-actions/gradle-installations/installs/gradle-8.7
+2026-12-26T14:41:44.5113968Z Provisioned Gradle executable /home/runner/work/_temp/.gradle-actions/gradle-installations/installs/gradle-8.7/bin/gradle
+2026-12-26T14:41:44.5115016Z ::endgroup::
+2026-12-26T14:41:44.5115239Z ##[endgroup]
+2026-12-26T14:41:44.5378822Z ##[debug]Node Action run completed with exit code 0
+2026-12-26T14:41:44.5383894Z ##[debug]GRADLE_ACTION_ID='gradle/actions/setup-gradle'
+2026-12-26T14:41:44.5384313Z ##[debug]GRADLE_USER_HOME='/home/runner/.gradle'
+2026-12-26T14:41:44.5384655Z ##[debug]GRADLE_BUILD_ACTION_SETUP_COMPLETED='true'
+2026-12-26T14:41:44.5385319Z ##[debug]GRADLE_BUILD_ACTION_CACHE_RESTORED='true'
+2026-12-26T14:41:44.5386032Z ##[debug]DEVELOCITY_INJECTION_INIT_SCRIPT_NAME='gradle-actions.inject-develocity.init.gradle'
+2026-12-26T14:41:44.5386547Z ##[debug]DEVELOCITY_INJECTION_CUSTOM_VALUE='gradle-actions'
+2026-12-26T14:41:44.5386915Z ##[debug]GITHUB_DEPENDENCY_GRAPH_ENABLED='false'
+2026-12-26T14:41:44.5388397Z ##[debug]Save intra-action state GRADLE_BUILD_ACTION_SETUP_COMPLETED = true
+2026-12-26T14:41:44.5388842Z ##[debug]Save intra-action state USER_HOME = /home/runner
+2026-12-26T14:41:44.5389249Z ##[debug]Save intra-action state GRADLE_USER_HOME = /home/runner/.gradle
+2026-12-26T14:41:44.5390140Z ##[debug]Save intra-action state GRADLE_BUILD_ACTION_CACHE_RESTORED = true
+2026-12-26T14:41:44.5390565Z ##[debug]Save intra-action state clean-timestamp = 1798296097284
+2026-12-26T14:41:44.5391039Z ##[debug]Save intra-action state restored-cache-key = gradle-home-v1|Linux-X64|build-and-release[b4d18a95ec48eb5dec0611394604f2bf]-8707d629142a0c12c708a542f9b562a9f5c22b87
+2026-12-26T14:41:44.5394516Z ##[debug]Save intra-action state CACHE_LISTENER = {"cacheEntries":[{"entryName":"Gradle User Home","requestedKey":"gradle-home-v1|Linux-X64|build-and-release[b4d18a95ec48eb5dec0611394604f2bf]-8707d629142a0c12c708a542f9b562a9f5c22b87","requestedRestoreKeys":["gradle-home-v1|Linux-X64|build-and-release[b4d18a95ec48eb5dec0611394604f2bf]","gradle-home-v1|Linux-X64|build-and-release","gradle-home-v1|Linux-X64"],"restoredKey":"gradle-home-v1|Linux-X64|build-and-release[b4d18a95ec48eb5dec0611394604f2bf]-8707d629142a0c12c708a542f9b562a9f5c22b87","restoredSize":9246,"restoredTime":658},{"entryName":"/home/runner/.gradle/caches/jars-*/*/","requestedKey":"gradle-instrumented-jars-v1-3433d2983150d9fba4705e41c99233d8","requestedRestoreKeys":[],"restoredKey":"gradle-instrumented-jars-v1-3433d2983150d9fba4705e41c99233d8","restoredSize":71283,"restoredTime":711},{"entryName":"/home/runner/.gradle/caches/*/groovy-dsl/*/","requestedKey":"gradle-groovy-dsl-v1-01517a1e03b4c46656dd16d89d5a1654","requestedRestoreKeys":[],"restoredKey":"gradle-groovy-dsl-v1-01517a1e03b4c46656dd16d89d5a1654","restoredSize":110833,"restoredTime":417}],"cacheReadOnly":false,"cacheWriteOnly":false,"cacheDisabled":false,"cacheStatusReason":"[Cache was enabled](https://github.com/gradle/actions/blob/main/docs/setup-gradle.md#caching-build-state-between-jobs). Action attempted to both restore and save the Gradle User Home.","cacheCleanupMessage":"[Cache cleanup](https://github.com/gradle/actions/blob/main/docs/setup-gradle.md#configuring-cache-cleanup) was disabled via action parameter. No cleanup of Gradle User Home was performed."}
+2026-12-26T14:41:44.5398211Z ##[debug]Save intra-action state deprecation-collector_deprecations = []
+2026-12-26T14:41:44.5398514Z ##[debug]Save intra-action state deprecation-collector_errors = []
+2026-12-26T14:41:44.5399029Z ##[debug]Set output gradle-version = 8.7
+2026-12-26T14:41:44.5400050Z ##[debug]Finishing: Set up Gradle 8.7

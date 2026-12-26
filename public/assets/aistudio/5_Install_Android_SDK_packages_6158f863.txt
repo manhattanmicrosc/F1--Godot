@@ -1,0 +1,144 @@
+2026-12-26T14:40:54.7761334Z ##[debug]Evaluating condition for step: 'Install Android SDK packages'
+2026-12-26T14:40:54.7763206Z ##[debug]Evaluating: success()
+2026-12-26T14:40:54.7763448Z ##[debug]Evaluating success:
+2026-12-26T14:40:54.7763784Z ##[debug]=> true
+2026-12-26T14:40:54.7764011Z ##[debug]Result: true
+2026-12-26T14:40:54.7764596Z ##[debug]Starting: Install Android SDK packages
+2026-12-26T14:40:54.7777876Z ##[debug]Loading inputs
+2026-12-26T14:40:54.7794212Z ##[debug]Loading env
+2026-12-26T14:40:54.7800378Z ##[group]Run export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+2026-12-26T14:40:54.7800828Z [36;1mexport PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"[0m
+2026-12-26T14:40:54.7801131Z [36;1myes | sdkmanager --licenses >/dev/null || true[0m
+2026-12-26T14:40:54.7801420Z [36;1msdkmanager "platforms;android-34" "build-tools;34.0.0" "ndk;26.3.11579264" "cmake;3.22.1"[0m
+2026-12-26T14:40:54.7869630Z shell: /usr/bin/bash -e {0}
+2026-12-26T14:40:54.7870034Z env:
+2026-12-26T14:40:54.7870887Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+2026-12-26T14:40:54.7871350Z   JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+2026-12-26T14:40:54.7871739Z   MAVEN_ARGS: -ntp
+2026-12-26T14:40:54.7871939Z ##[endgroup]
+2026-12-26T14:40:54.7938707Z ##[debug]/usr/bin/bash -e /home/runner/work/_temp/7b6411bd-d4d0-49ef-bda7-ad86c78c5207.sh
+2026-12-26T14:41:00.7616248Z yes: standard output: Broken pipe
+2026-12-26T14:41:01.6689461Z Loading package information...                                                  
+2026-12-26T14:41:01.7846927Z Loading local repository...                                                     
+2026-12-26T14:41:01.7862422Z [                                       ] 3% Loading local repository...        
+2026-12-26T14:41:01.7957377Z [                                       ] 3% Fetch remote repository...         
+2026-12-26T14:41:02.0337290Z [=                                      ] 3% Fetch remote repository...         
+2026-12-26T14:41:02.1057238Z [=                                      ] 4% Fetch remote repository...         
+2026-12-26T14:41:02.1317051Z [=                                      ] 5% Fetch remote repository...         
+2026-12-26T14:41:02.1836338Z [==                                     ] 5% Fetch remote repository...         
+2026-12-26T14:41:02.2334847Z [==                                     ] 6% Fetch remote repository...         
+2026-12-26T14:41:02.3091620Z [==                                     ] 7% Fetch remote repository...         
+2026-12-26T14:41:02.3146469Z [==                                     ] 7% Computing updates...               
+2026-12-26T14:41:02.3246656Z [===                                    ] 8% Computing updates...               
+2026-12-26T14:41:02.3360152Z [===                                    ] 10% Computing updates...              
+2026-12-26T14:41:02.7581880Z [===                                    ] 10% Installing CMake 3.22.1           
+2026-12-26T14:41:02.7963379Z [===                                    ] 10% Downloading cmake-3.22.1-linux.zip
+2026-12-26T14:41:02.8486828Z [====                                   ] 10% Downloading cmake-3.22.1-linux.zip
+2026-12-26T14:41:02.8965992Z [====                                   ] 11% Downloading cmake-3.22.1-linux.zip
+2026-12-26T14:41:02.9434287Z [====                                   ] 12% Downloading cmake-3.22.1-linux.zip
+2026-12-26T14:41:02.9886954Z [=====                                  ] 13% Downloading cmake-3.22.1-linux.zip
+2026-12-26T14:41:03.0243959Z [=====                                  ] 14% Downloading cmake-3.22.1-linux.zip
+2026-12-26T14:41:03.0457336Z [=====                                  ] 15% Downloading cmake-3.22.1-linux.zip
+2026-12-26T14:41:03.0629604Z [======                                 ] 15% Downloading cmake-3.22.1-linux.zip
+2026-12-26T14:41:03.0988932Z [======                                 ] 16% Downloading cmake-3.22.1-linux.zip
+2026-12-26T14:41:03.1325113Z [======                                 ] 17% Downloading cmake-3.22.1-linux.zip
+2026-12-26T14:41:03.1632181Z [=======                                ] 18% Downloading cmake-3.22.1-linux.zip
+2026-12-26T14:41:03.1936591Z [=======                                ] 19% Downloading cmake-3.22.1-linux.zip
+2026-12-26T14:41:03.2056212Z [=======                                ] 20% Downloading cmake-3.22.1-linux.zip
+2026-12-26T14:41:03.2222072Z [========                               ] 20% Downloading cmake-3.22.1-linux.zip
+2026-12-26T14:41:03.2439884Z [========                               ] 21% Downloading cmake-3.22.1-linux.zip
+2026-12-26T14:41:03.5284807Z [========                               ] 21% Unzipping...                      
+2026-12-26T14:41:03.5447337Z [========                               ] 21% Unzipping... bin/cmake            
+2026-12-26T14:41:03.5796790Z [========                               ] 22% Unzipping... bin/cmake            
+2026-12-26T14:41:03.6096617Z [=========                              ] 23% Unzipping... bin/cmake            
+2026-12-26T14:41:03.7216987Z [=========                              ] 24% Unzipping... bin/cmake            
+2026-12-26T14:41:03.7258885Z [=========                              ] 24% Unzipping... bin/ctest            
+2026-12-26T14:41:03.7432722Z [=========                              ] 25% Unzipping... bin/ctest            
+2026-12-26T14:41:03.7586718Z [==========                             ] 25% Unzipping... bin/ctest            
+2026-12-26T14:41:03.7819600Z [==========                             ] 26% Unzipping... bin/ctest            
+2026-12-26T14:41:03.8024370Z [==========                             ] 27% Unzipping... bin/ctest            
+2026-12-26T14:41:03.9128635Z [===========                            ] 28% Unzipping... bin/ctest            
+2026-12-26T14:41:03.9290564Z [===========                            ] 28% Unzipping... bin/cpack            
+2026-12-26T14:41:03.9519652Z [===========                            ] 29% Unzipping... bin/cpack            
+2026-12-26T14:41:03.9635877Z [===========                            ] 30% Unzipping... bin/cpack            
+2026-12-26T14:41:03.9725352Z [============                           ] 30% Unzipping... bin/cpack            
+2026-12-26T14:41:03.9835079Z [============                           ] 31% Unzipping... bin/cpack            
+2026-12-26T14:41:03.9845044Z [============                           ] 31% Unzipping... share/vim/vimfiles/in
+2026-12-26T14:41:03.9866670Z [============                           ] 31% Unzipping... share/vim/vimfiles/sy
+2026-12-26T14:41:04.0467052Z [============                           ] 31% Unzipping... share/aclocal/cmake.m
+2026-12-26T14:41:04.0467936Z [============                           ] 31% Unzipping... share/emacs/site-lisp
+2026-12-26T14:41:04.0486711Z [============                           ] 31% Unzipping... share/cmake-3.22/incl
+2026-12-26T14:41:04.6078581Z [============                           ] 31% Unzipping... share/cmake-3.22/Help
+2026-12-26T14:41:04.6376826Z [============                           ] 31% Unzipping... share/cmake-3.22/Temp
+2026-12-26T14:41:04.6386742Z [============                           ] 32% Unzipping... share/cmake-3.22/Temp
+2026-12-26T14:41:05.0387289Z [============                           ] 32% Unzipping... share/cmake-3.22/Modu
+2026-12-26T14:41:05.0398997Z [============                           ] 32% Unzipping... share/bash-completion
+2026-12-26T14:41:05.0416539Z [============                           ] 32% Unzipping... doc/cmake-3.22/Copyri
+2026-12-26T14:41:05.0420498Z [============                           ] 32% Unzipping... doc/cmake-3.22/cmzlib
+2026-12-26T14:41:05.0421065Z [============                           ] 32% Unzipping... doc/cmake-3.22/cmzstd
+2026-12-26T14:41:05.0421784Z [============                           ] 32% Unzipping... doc/cmake-3.22/cmnght
+2026-12-26T14:41:05.0422345Z [============                           ] 32% Unzipping... doc/cmake-3.22/cmsys/
+2026-12-26T14:41:05.0422924Z [============                           ] 32% Unzipping... doc/cmake-3.22/cmcurl
+2026-12-26T14:41:05.0423696Z [============                           ] 32% Unzipping... doc/cmake-3.22/cmlibr
+2026-12-26T14:41:05.0424189Z [============                           ] 32% Unzipping... doc/cmake-3.22/cmliba
+2026-12-26T14:41:05.0424694Z [============                           ] 32% Unzipping... doc/cmake-3.22/cmlibl
+2026-12-26T14:41:05.0425170Z [============                           ] 32% Unzipping... doc/cmake-3.22/cmlibu
+2026-12-26T14:41:05.0596405Z [============                           ] 32% Unzipping... doc/openssl-1.1.1l/LI
+2026-12-26T14:41:05.0598830Z [============                           ] 32% Unzipping... source.properties    
+2026-12-26T14:41:05.0618242Z [============                           ] 32% Unzipping... bin/ninja            
+2026-12-26T14:41:05.0620044Z [============                           ] 32% Unzipping... doc/ninja/LICENSE    
+2026-12-26T14:41:05.0622632Z [============                           ] 32% Unzipping... share/cmake-3.22/Modu
+2026-12-26T14:41:05.0698674Z [=============                          ] 33% Unzipping... share/cmake-3.22/Modu
+2026-12-26T14:41:05.3675693Z [=====================                  ] 55% Unzipping... share/cmake-3.22/Modu
+2026-12-26T14:41:05.4147106Z [=====================                  ] 55% Installing NDK (Side by side) 26.3
+2026-12-26T14:41:05.5046789Z [=====================                  ] 55% Downloading android-ndk-r26d-linux
+2026-12-26T14:41:05.8247215Z [======================                 ] 55% Downloading android-ndk-r26d-linux
+2026-12-26T14:41:05.9926842Z [======================                 ] 56% Downloading android-ndk-r26d-linux
+2026-12-26T14:41:06.0999944Z [======================                 ] 57% Downloading android-ndk-r26d-linux
+2026-12-26T14:41:06.2082618Z [=======================                ] 58% Downloading android-ndk-r26d-linux
+2026-12-26T14:41:06.3132446Z [=======================                ] 59% Downloading android-ndk-r26d-linux
+2026-12-26T14:41:06.3940495Z [=======================                ] 60% Downloading android-ndk-r26d-linux
+2026-12-26T14:41:06.4553563Z [========================               ] 60% Downloading android-ndk-r26d-linux
+2026-12-26T14:41:06.6041618Z [========================               ] 61% Downloading android-ndk-r26d-linux
+2026-12-26T14:41:06.7238021Z [========================               ] 62% Downloading android-ndk-r26d-linux
+2026-12-26T14:41:06.8917270Z [=========================              ] 63% Downloading android-ndk-r26d-linux
+2026-12-26T14:41:07.0031074Z [=========================              ] 64% Downloading android-ndk-r26d-linux
+2026-12-26T14:41:07.0520804Z [=========================              ] 65% Downloading android-ndk-r26d-linux
+2026-12-26T14:41:07.1183128Z [==========================             ] 65% Downloading android-ndk-r26d-linux
+2026-12-26T14:41:07.1950652Z [==========================             ] 66% Downloading android-ndk-r26d-linux
+2026-12-26T14:41:07.3743560Z [==========================             ] 66% Unzipping... share/cmake-3.22/Modu
+2026-12-26T14:41:07.3745938Z [==========================             ] 66% Unzipping... android-ndk-r26d/    
+2026-12-26T14:41:07.3746961Z [==========================             ] 66% Unzipping... android-ndk-r26d/CHAN
+2026-12-26T14:41:07.5720578Z [==========================             ] 66% Unzipping... android-ndk-r26d/wrap
+2026-12-26T14:41:08.9366086Z [==========================             ] 66% Unzipping... android-ndk-r26d/preb
+2026-12-26T14:41:09.7136953Z [==========================             ] 66% Unzipping... android-ndk-r26d/buil
+2026-12-26T14:41:09.7160681Z [==========================             ] 66% Unzipping... android-ndk-r26d/NOTI
+2026-12-26T14:41:09.7176540Z [==========================             ] 66% Unzipping... android-ndk-r26d/ndk-
+2026-12-26T14:41:09.7196484Z [==========================             ] 66% Unzipping... android-ndk-r26d/NOTI
+2026-12-26T14:41:09.7216275Z [==========================             ] 66% Unzipping... android-ndk-r26d/meta
+2026-12-26T14:41:09.7217340Z [==========================             ] 66% Unzipping... android-ndk-r26d/ndk-
+2026-12-26T14:41:09.7236361Z [==========================             ] 66% Unzipping... android-ndk-r26d/pyth
+2026-12-26T14:41:10.3426924Z [==========================             ] 66% Unzipping... android-ndk-r26d/sour
+2026-12-26T14:41:10.4024511Z [==========================             ] 66% Unzipping... android-ndk-r26d/simp
+2026-12-26T14:41:10.7191499Z [==========================             ] 67% Unzipping... android-ndk-r26d/simp
+2026-12-26T14:41:10.7192380Z [==========================             ] 67% Unzipping... android-ndk-r26d/ndk-
+2026-12-26T14:41:10.7193063Z [==========================             ] 67% Unzipping... android-ndk-r26d/READ
+2026-12-26T14:41:12.1343686Z [==========================             ] 67% Unzipping... android-ndk-r26d/tool
+2026-12-26T14:41:13.6667136Z [===========================            ] 68% Unzipping... android-ndk-r26d/tool
+2026-12-26T14:41:16.8731434Z [===========================            ] 69% Unzipping... android-ndk-r26d/tool
+2026-12-26T14:41:17.5964508Z [===========================            ] 70% Unzipping... android-ndk-r26d/tool
+2026-12-26T14:41:18.4195119Z [============================           ] 70% Unzipping... android-ndk-r26d/tool
+2026-12-26T14:41:22.2783414Z [============================           ] 71% Unzipping... android-ndk-r26d/tool
+2026-12-26T14:41:24.9719562Z [============================           ] 72% Unzipping... android-ndk-r26d/tool
+2026-12-26T14:41:26.7377255Z [=============================          ] 73% Unzipping... android-ndk-r26d/tool
+2026-12-26T14:41:28.8880620Z [=============================          ] 74% Unzipping... android-ndk-r26d/tool
+2026-12-26T14:41:30.1841353Z [=============================          ] 75% Unzipping... android-ndk-r26d/tool
+2026-12-26T14:41:31.4397280Z [==============================         ] 75% Unzipping... android-ndk-r26d/tool
+2026-12-26T14:41:33.8055058Z [==============================         ] 76% Unzipping... android-ndk-r26d/tool
+2026-12-26T14:41:36.4938617Z [==============================         ] 77% Unzipping... android-ndk-r26d/tool
+2026-12-26T14:41:36.4940719Z [==============================         ] 77% Unzipping... android-ndk-r26d/ndk-
+2026-12-26T14:41:36.7218806Z [==============================         ] 77% Unzipping... android-ndk-r26d/shad
+2026-12-26T14:41:36.8399805Z [==============================         ] 78% Unzipping... android-ndk-r26d/shad
+2026-12-26T14:41:36.8400490Z [=======================================] 100% Unzipping... android-ndk-r26d/sha
+2026-12-26T14:41:36.8444370Z 
+2026-12-26T14:41:36.8759654Z ##[debug]Finishing: Install Android SDK packages

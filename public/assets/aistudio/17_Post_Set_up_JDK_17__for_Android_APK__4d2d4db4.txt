@@ -1,0 +1,42 @@
+2026-12-26T14:42:56.2968352Z ##[debug]Evaluating condition for step: 'Post Set up JDK 17 (for Android APK)'
+2026-12-26T14:42:56.2970722Z ##[debug]Evaluating: always()
+2026-12-26T14:42:56.2971001Z ##[debug]Evaluating always:
+2026-12-26T14:42:56.2971537Z ##[debug]=> true
+2026-12-26T14:42:56.2971803Z ##[debug]Result: true
+2026-12-26T14:42:56.2972277Z ##[debug]Starting: Post Set up JDK 17 (for Android APK)
+2026-12-26T14:42:56.2999779Z ##[debug]Loading inputs
+2026-12-26T14:42:56.3006460Z ##[debug]Evaluating: job.status
+2026-12-26T14:42:56.3006660Z ##[debug]Evaluating Index:
+2026-12-26T14:42:56.3006828Z ##[debug]..Evaluating job:
+2026-12-26T14:42:56.3007006Z ##[debug]..=> Object
+2026-12-26T14:42:56.3007171Z ##[debug]..Evaluating String:
+2026-12-26T14:42:56.3007341Z ##[debug]..=> 'status'
+2026-12-26T14:42:56.3007557Z ##[debug]=> 'failure'
+2026-12-26T14:42:56.3007722Z ##[debug]Result: 'failure'
+2026-12-26T14:42:56.3008624Z ##[debug]Evaluating: (((github.server_url == 'https://github.com') && github.token) || '')
+2026-12-26T14:42:56.3008894Z ##[debug]Evaluating Or:
+2026-12-26T14:42:56.3009099Z ##[debug]..Evaluating And:
+2026-12-26T14:42:56.3009260Z ##[debug]....Evaluating Equal:
+2026-12-26T14:42:56.3009565Z ##[debug]......Evaluating Index:
+2026-12-26T14:42:56.3009738Z ##[debug]........Evaluating github:
+2026-12-26T14:42:56.3009918Z ##[debug]........=> Object
+2026-12-26T14:42:56.3010078Z ##[debug]........Evaluating String:
+2026-12-26T14:42:56.3010251Z ##[debug]........=> 'server_url'
+2026-12-26T14:42:56.3010437Z ##[debug]......=> 'https://github.com'
+2026-12-26T14:42:56.3010619Z ##[debug]......Evaluating String:
+2026-12-26T14:42:56.3010791Z ##[debug]......=> 'https://github.com'
+2026-12-26T14:42:56.3010971Z ##[debug]....=> true
+2026-12-26T14:42:56.3011126Z ##[debug]....Evaluating Index:
+2026-12-26T14:42:56.3011287Z ##[debug]......Evaluating github:
+2026-12-26T14:42:56.3011454Z ##[debug]......=> Object
+2026-12-26T14:42:56.3011609Z ##[debug]......Evaluating String:
+2026-12-26T14:42:56.3011768Z ##[debug]......=> 'token'
+2026-12-26T14:42:56.3013331Z ##[debug]....=> '***'
+2026-12-26T14:42:56.3014792Z ##[debug]..=> '***'
+2026-12-26T14:42:56.3016450Z ##[debug]=> '***'
+2026-12-26T14:42:56.3018033Z ##[debug]Expanded: ((('https://github.com' == 'https://github.com') && '***') || '')
+2026-12-26T14:42:56.3019581Z ##[debug]Result: '***'
+2026-12-26T14:42:56.3023229Z ##[debug]Loading env
+2026-12-26T14:42:56.3027656Z Post job cleanup.
+2026-12-26T14:42:56.4234378Z ##[debug]Node Action run completed with exit code 0
+2026-12-26T14:42:56.4238083Z ##[debug]Finishing: Post Set up JDK 17 (for Android APK)

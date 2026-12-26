@@ -1,0 +1,568 @@
+import { useMemo } from 'react';
+import { Camera, Eye, Flame, Pause, Settings2 } from 'lucide-react';
+import { formatLapMs } from '../game/engine';
+import {
+  CameraMode,
+  ControlSettings,
+  formatKeyCode,
+  TelemetrySnapshot,
+  TIRE_SPECS,
+  TireCompound,
+} from '../game/types';
+
+interface RaceHUDProps {
+  telemetry: TelemetrySnapshot;
+  trackOutline: Array<{ x: number; z: number }>;
+  settings: ControlSettings;
+  onCycleCamera: () => void;
+  onTogglePause: () => void;
+  onOpenSetup: () => void;
+  onSelectNextTire: (c: TireCompound) => void;
+  onTogglePit: () => void;
+  onTeleportCeilingTest?: () => void;
+  onToggleShowroomCam?: () => void;
+}
+
+const CAMERA_LABELS: Record<CameraMode, string> = {
+  fpp: 'FPP Cockpit',
+  tcam: 'Onboard T-Cam',
+  tpp_near: 'TPP Near',
+  tpp_far: 'TPP Far',
+  showroom: 'Showroom Orbit',
+};
+
+export function RaceHUD({
+  telemetry,
+  trackOutline,
+  settings,
+  onCycleCamera,
+  onTogglePause,
+  onOpenSetup,
+  onSelectNextTire,
+  onTogglePit,
+  onTeleportCeilingTest,
+  onToggleShowroomCam,
+}: RaceHUDProps) {
+  const mapBounds = useMemo(() => {
+    if (trackOutline.length === 0) return { minX: -1, maxX: 1, minZ: -1, maxZ: 1, scale: 1 };
+    let minX = Infinity,
+      maxX = -Infinity,
+      minZ = Infinity,
+      maxZ = -Infinity;
+    for (const p of trackOutline) {
+      if (p.x < minX) minX = p.x;
+      if (p.x > maxX) maxX = p.x;
+      if (p.z < minZ) minZ = p.z;
+      if (p.z > maxZ) maxZ = p.z;
+    }
+    const spanX = Math.max(1, maxX - minX);
+    const spanZ = Math.max(1, maxZ - minZ);
+    const scale = 110 / Math.max(spanX, spanZ);
+    return { minX, maxX, minZ, maxZ, scale };
+  }, [trackOutline]);
+
+  const toMapX = (x: number) => 10 + (x - mapBounds.minX) * mapBounds.scale;
+  const toMapY = (z: number) => 10 + (z - mapBounds.minZ) * mapBounds.scale;
+
+  const polyline = useMemo(() => {
+    if (trackOutline.length === 0) return '';
+    return trackOutline.map((p) => `${toMapX(p.x).toFixed(1)},${toMapY(p.z).toFixed(1)}`).join(' ');
+  }, [trackOutline, mapBounds]);
+
+  const rpmRatio = Math.max(0, Math.min(1, telemetry.rpm / telemetry.maxRpm));
+  const gearStr = telemetry.gear === -1 ? 'R' : telemetry.gear === 0 ? 'N' : String(telemetry.gear);
+
+  const aeroText =
+    telemetry.aeroState === 'slipstream'
+      ? `Slipstream +${telemetry.slipstreamGainKmh} km/h`
+      : telemetry.aeroState === 'turbulent'
+      ? `Dirty Air -${telemetry.turbulenceLossPct}% DF`
+      : 'Laminar Air';
+
+  const aeroColor =
+    telemetry.aeroState === 'slipstream'
+      ? '#06b6d4'
+      : telemetry.aeroState === 'turbulent'
+      ? '#f59e0b'
+      : '#94a3b8';
+
+  const topStandings = telemetry.standings.slice(0, 4);
+  const isTesting = telemetry.phase === 'testing';
+  const netNormalLoadKg = telemetry.gravityLoadKg + telemetry.downforceKg;
+
+  return (
+    <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-4">
+      {/* Top Row: Timing Block | Countdown/Testing Lab/Notice | Mini-Map & Controls */}
+      <div className="flex items-start justify-between gap-4">
+        {/* Top-Left Compact Timing Strip */}
+        <div className="rounded border border-white/15 bg-[#0b0e13]/88 px-3.5 py-2.5 text-white">
+          <div className="flex items-baseline gap-4">
+            {isTesting ? (
+              <div>
+                <span className="text-[11px] font-bold tracking-wider text-sky-400 uppercase">
+                  AERO &amp; CONTROL LAB
+                </span>
+                <div className="font-display text-2xl font-extrabold leading-tight text-white">
+                  PROVING GROUND
+                </div>
+              </div>
+            ) : (
+              <>
+                <div>
+                  <span className="text-[11px] font-medium text-slate-400">POS </span>
+                  <span className="font-display text-3xl font-extrabold leading-none">
+                    {telemetry.position}
+                  </span>
+                  <span className="font-mono-num text-xs text-slate-400">
+                    /{telemetry.totalCars}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[11px] font-medium text-slate-400">LAP </span>
+                  <span className="font-display text-3xl font-extrabold leading-none">
+                    {telemetry.lap}
+                  </span>
+                  <span className="font-mono-num text-xs text-slate-400">
+                    /{telemetry.totalLaps === 0 ? '∞' : telemetry.totalLaps}
+                  </span>
+                </div>
+              </>
+            )}
+          </div>
+
+          <div className="mt-1.5 flex items-center gap-3 border-t border-white/10 pt-1.5 font-mono-num text-xs">
+            <span className="text-white">{formatLapMs(telemetry.currentLapMs)}</span>
+            <span className="text-slate-400">S{telemetry.sector}</span>
+            {telemetry.bestLapMs > 0 && (
+              <span className="text-emerald-400">PB {formatLapMs(telemetry.bestLapMs)}</span>
+            )}
+          </div>
+
+          {(telemetry.penaltySec > 0 || telemetry.trackWarnings > 0) && (
+            <div className="mt-1 flex items-center gap-3 text-[11px] font-semibold">
+              {telemetry.trackWarnings > 0 && (
+                <span className="text-amber-400">Limits {telemetry.trackWarnings}/3</span>
+              )}
+              {telemetry.penaltySec > 0 && (
+                <span className="text-[#ff453a]">Penalty +{telemetry.penaltySec}s</span>
+              )}
+            </div>
+          )}
+
+          {telemetry.flag !== 'none' && !isTesting && (
+            <div className="mt-1.5 text-[11px] font-bold tracking-wide uppercase">
+              {telemetry.flag === 'green' && <span className="text-emerald-400">Green Flag</span>}
+              {telemetry.flag === 'yellow' && (
+                <span className="text-amber-400">Yellow Flag · Caution</span>
+              )}
+              {telemetry.flag === 'blue' && (
+                <span className="text-sky-400">Blue Flag · Faster Car</span>
+              )}
+              {telemetry.flag === 'bw' && (
+                <span className="text-white">Black &amp; White Flag</span>
+              )}
+              {telemetry.flag === 'chequered' && (
+                <span className="text-white">Chequered Flag</span>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Top-Center: 5-Red-Lights Launch Gantry OR Testing Lab Diagnostics OR Active FIA Notice */}
+        <div className="flex flex-col items-center gap-2">
+          {telemetry.phase === 'countdown' && (
+            <div className="flex items-center gap-2.5 rounded border border-white/20 bg-[#0b0e13]/94 px-5 py-3 shadow-xl">
+              {[0, 1, 2, 3, 4].map((i) => {
+                const lit = telemetry.countdownLights > i;
+                return (
+                  <div key={i} className="flex flex-col gap-1.5 rounded bg-[#181c22] p-1.5">
+                    <div
+                      className="h-5 w-5 rounded-full transition-colors"
+                      style={{ backgroundColor: lit ? '#ff1414' : '#2a0f0f' }}
+                    />
+                    <div
+                      className="h-5 w-5 rounded-full transition-colors"
+                      style={{ backgroundColor: lit ? '#ff1414' : '#2a0f0f' }}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Testing Ground Live Gravity, Downforce & Flap Diagnostic Panel */}
+          {isTesting && (
+            <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-3 rounded border border-sky-400/35 bg-[#0b0e13]/92 px-4 py-2 text-xs text-white shadow-xl">
+              <div className="flex items-center gap-3 font-mono-num">
+                <div>
+                  <div className="text-[10px] text-slate-400">DOWNFORCE</div>
+                  <div className="font-bold text-sky-300">+{telemetry.downforceKg} kgf</div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-slate-400">GRAVITY NORMAL</div>
+                  <div
+                    className={`font-bold ${
+                      telemetry.gravityLoadKg < 0 ? 'text-amber-300' : 'text-slate-200'
+                    }`}
+                  >
+                    {telemetry.gravityLoadKg >= 0
+                      ? `+${telemetry.gravityLoadKg}`
+                      : telemetry.gravityLoadKg}{' '}
+                    kgf
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-slate-400">ROLL / BANK</div>
+                  <div className="font-bold text-white">{telemetry.invertedAngleDeg}°</div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-slate-400">CEILING SUCTION</div>
+                  <div
+                    className={`font-bold ${
+                      telemetry.detachedFromCeiling ? 'text-[#ff453a]' : 'text-emerald-400'
+                    }`}
+                  >
+                    {telemetry.detachedFromCeiling
+                      ? 'DROPPED (<230 KM/H)'
+                      : `LOCKED (${netNormalLoadKg} kgf)`}
+                  </div>
+                </div>
+              </div>
+
+              <div className="h-6 w-px bg-white/15" />
+
+              <div className="flex items-center gap-2">
+                {onToggleShowroomCam && (
+                  <button
+                    type="button"
+                    onClick={onToggleShowroomCam}
+                    className={`flex items-center gap-1 rounded border px-2.5 py-1 text-[11px] font-bold transition-colors cursor-pointer ${
+                      telemetry.cameraMode === 'showroom'
+                        ? 'border-sky-400 bg-sky-500 text-[#05131f]'
+                        : 'border-white/20 bg-white/10 text-slate-200 hover:border-sky-400/60'
+                    }`}
+                  >
+                    <Eye className="h-3.5 w-3.5" />
+                    <span>Showroom Cam (V)</span>
+                  </button>
+                )}
+
+                {onTeleportCeilingTest && (
+                  <button
+                    type="button"
+                    onClick={onTeleportCeilingTest}
+                    className="flex items-center gap-1 rounded bg-[#e10600] px-3 py-1 text-[11px] font-bold text-white hover:bg-[#ff1b15] transition-colors cursor-pointer"
+                  >
+                    <Flame className="h-3.5 w-3.5" />
+                    <span>Launch Ceiling (295 km/h)</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {telemetry.wrongWay && !isTesting && (
+            <div className="rounded bg-[#e10600] px-5 py-1.5 font-display text-xl font-bold tracking-wider text-white">
+              Wrong Way
+            </div>
+          )}
+
+          {telemetry.pitSpeedWarning && !isTesting && (
+            <div className="rounded bg-amber-500 px-4 py-1 text-xs font-bold text-[#0a0c0f]">
+              Slow Down · Pit Limit 80 km/h
+            </div>
+          )}
+
+          {telemetry.pitStopProgress > 0 && (
+            <div className="w-56 rounded border border-amber-400/60 bg-[#0b0e13]/95 px-4 py-2.5 text-center">
+              <div className="font-display text-lg font-bold text-amber-300">
+                Pit Stop Servicing Tires
+              </div>
+              <div className="mt-1.5 h-2 w-full overflow-hidden rounded bg-white/15">
+                <div
+                  className="h-full bg-amber-400 transition-all"
+                  style={{ width: `${Math.round(telemetry.pitStopProgress * 100)}%` }}
+                />
+              </div>
+            </div>
+          )}
+
+          {telemetry.pitRequested && telemetry.pitStopProgress === 0 && (
+            <div className="pointer-events-auto flex items-center gap-2 rounded border border-amber-400/50 bg-[#0b0e13]/92 px-3 py-1.5">
+              <span className="text-[11px] font-semibold text-amber-300">Box Tire:</span>
+              {(['soft', 'medium', 'hard'] as TireCompound[]).map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => onSelectNextTire(c)}
+                  className={`rounded px-2 py-0.5 text-xs font-bold cursor-pointer ${
+                    telemetry.pitNextTire === c
+                      ? 'bg-white text-[#0a0c0f]'
+                      : 'bg-white/10 text-slate-200 hover:bg-white/20'
+                  }`}
+                >
+                  <span
+                    style={{
+                      color: telemetry.pitNextTire === c ? '#0a0c0f' : TIRE_SPECS[c].color,
+                    }}
+                  >
+                    {TIRE_SPECS[c].short}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {telemetry.notice && (
+            <div
+              className={`rounded border px-4 py-1.5 text-center ${
+                telemetry.notice.tone === 'penalty'
+                  ? 'border-[#ff453a] bg-[#2a0b0b]/95 text-white'
+                  : telemetry.notice.tone === 'warning'
+                  ? 'border-amber-400 bg-[#241a08]/95 text-amber-200'
+                  : telemetry.notice.tone === 'success'
+                  ? 'border-emerald-400 bg-[#0a2217]/95 text-emerald-200'
+                  : 'border-white/20 bg-[#0b0e13]/92 text-white'
+              }`}
+            >
+              <div className="font-display text-base font-bold tracking-wide leading-tight">
+                {telemetry.notice.title}
+              </div>
+              <div className="text-[11px] opacity-85">{telemetry.notice.detail}</div>
+            </div>
+          )}
+        </div>
+
+        {/* Top-Right: Compact Mini-Map + Top 4 Tower + Quick Controls */}
+        <div className="flex flex-col items-end gap-2">
+          <div className="pointer-events-auto flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={onCycleCamera}
+              className="flex items-center gap-1.5 rounded border border-white/15 bg-[#0b0e13]/88 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:border-white/40 cursor-pointer whitespace-nowrap"
+            >
+              <Camera className="h-3.5 w-3.5 text-slate-300" />
+              <span>{CAMERA_LABELS[telemetry.cameraMode]}</span>
+            </button>
+            <button
+              type="button"
+              onClick={onOpenSetup}
+              className="rounded border border-white/15 bg-[#0b0e13]/88 p-1.5 text-slate-200 hover:border-white/40 cursor-pointer"
+              aria-label="Open Controls Setup"
+            >
+              <Settings2 className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={onTogglePause}
+              className="rounded border border-white/15 bg-[#0b0e13]/88 p-1.5 text-slate-200 hover:border-white/40 cursor-pointer"
+              aria-label="Pause"
+            >
+              <Pause className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          <div className="rounded border border-white/15 bg-[#0b0e13]/84 p-2">
+            <svg width="130" height="130" viewBox="0 0 130 130" className="block">
+              {polyline && (
+                <polygon
+                  points={polyline}
+                  fill="none"
+                  stroke="rgba(255,255,255,0.28)"
+                  strokeWidth="4"
+                  strokeLinejoin="round"
+                />
+              )}
+              {telemetry.minimapCars.map((c, idx) => (
+                <circle
+                  key={idx}
+                  cx={toMapX(c.x)}
+                  cy={toMapY(c.z)}
+                  r={c.isPlayer ? 4.2 : 2.3}
+                  fill={c.color}
+                  stroke={c.isPlayer ? '#ffffff' : 'none'}
+                  strokeWidth={c.isPlayer ? 1.2 : 0}
+                />
+              ))}
+            </svg>
+          </div>
+
+          {topStandings.length > 0 && !isTesting && (
+            <div className="hidden sm:block w-[148px] rounded border border-white/15 bg-[#0b0e13]/84 px-2.5 py-1.5 font-mono-num text-[11px]">
+              {topStandings.map((s) => (
+                <div
+                  key={s.id}
+                  className={`flex items-center justify-between py-0.5 ${
+                    s.isPlayer ? 'text-amber-300 font-bold' : 'text-slate-200'
+                  }`}
+                >
+                  <span>
+                    {s.position}. {s.code}
+                  </span>
+                  <span className="text-slate-400">
+                    {s.position === 1 ? 'LDR' : `+${s.gapSec.toFixed(1)}`}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Bottom Compact Telemetry Bar */}
+      <div className="flex items-end justify-center">
+        <div className="flex flex-wrap items-center gap-4 rounded border border-white/15 bg-[#0b0e13]/92 px-4 py-2.5 text-white shadow-xl">
+          {/* Gear + Speed + Shift Light Bar */}
+          <div className="flex items-center gap-3">
+            <div className="flex h-12 w-10 items-center justify-center rounded bg-[#181d26] font-display text-4xl font-extrabold leading-none">
+              {gearStr}
+            </div>
+            <div>
+              <div className="flex items-baseline gap-1.5">
+                <span className="font-mono-num text-2xl font-bold leading-none">
+                  {Math.round(telemetry.speedKmh)}
+                </span>
+                <span className="text-[10px] font-medium text-slate-400">km/h</span>
+                <span className="ml-1 font-mono-num text-[10px] text-slate-400">
+                  {telemetry.distanceMeters >= 1000
+                    ? `${(telemetry.distanceMeters / 1000).toFixed(2)} km`
+                    : `${Math.round(telemetry.distanceMeters)} m`}
+                </span>
+              </div>
+              <div className="mt-1.5 flex gap-0.5">
+                {Array.from({ length: 12 }).map((_, i) => {
+                  const lit = rpmRatio > 0.45 + (i / 12) * 0.53;
+                  const c = !lit
+                    ? '#232830'
+                    : i < 5
+                    ? '#22c55e'
+                    : i < 9
+                    ? '#ef4444'
+                    : '#38bdf8';
+                  return (
+                    <span
+                      key={i}
+                      className="h-1.5 w-2 rounded-[1px]"
+                      style={{ backgroundColor: c }}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          <div className="h-9 w-px bg-white/12" />
+
+          {/* Progressive Analog Inputs Indicator */}
+          <div className="flex items-center gap-2.5">
+            <div className="flex flex-col items-center gap-0.5">
+              <div className="relative h-8 w-2.5 overflow-hidden rounded-sm bg-white/12">
+                <div
+                  className="absolute bottom-0 inset-x-0 bg-[#ef4444]"
+                  style={{ height: `${Math.round(telemetry.brake * 100)}%` }}
+                />
+              </div>
+              <span className="text-[9px] text-slate-400">BRK</span>
+            </div>
+            <div className="flex flex-col items-center gap-0.5">
+              <div className="relative h-8 w-2.5 overflow-hidden rounded-sm bg-white/12">
+                <div
+                  className="absolute bottom-0 inset-x-0 bg-[#22c55e]"
+                  style={{ height: `${Math.round(telemetry.throttle * 100)}%` }}
+                />
+              </div>
+              <span className="text-[9px] text-slate-400">THR</span>
+            </div>
+            <div className="flex flex-col items-center gap-1">
+              <div className="relative h-2 w-14 overflow-hidden rounded-sm bg-white/12">
+                <div
+                  className="absolute top-0 bottom-0 w-1.5 bg-white"
+                  style={{
+                    left: `${50 - telemetry.steer * 44}%`,
+                    transform: 'translateX(-50%)',
+                  }}
+                />
+              </div>
+              <span className="text-[9px] text-slate-400">STEER</span>
+            </div>
+          </div>
+
+          <div className="h-9 w-px bg-white/12" />
+
+          {/* Aero Flow State + DRS Flap + ERS */}
+          <div className="flex items-center gap-2.5">
+            <div className="min-w-[112px]">
+              <div className="text-[10px] text-slate-400">Aerodynamics</div>
+              <div className="text-xs font-bold leading-tight" style={{ color: aeroColor }}>
+                {aeroText}
+              </div>
+            </div>
+
+            <div
+              className={`rounded border px-2.5 py-1 text-center font-mono-num text-[11px] font-bold ${
+                telemetry.drsActive
+                  ? 'border-emerald-400 bg-emerald-500 text-[#051b0f]'
+                  : telemetry.drsAvailable
+                  ? 'border-emerald-400/70 bg-emerald-950/80 text-emerald-300'
+                  : 'border-white/15 bg-white/5 text-slate-500'
+              }`}
+            >
+              {telemetry.drsActive
+                ? `DRS OPEN (${formatKeyCode(settings.keyBindings.drs)})`
+                : `DRS (${formatKeyCode(settings.keyBindings.drs)})`}
+            </div>
+
+            <div className="w-16">
+              <div className="flex justify-between text-[10px] text-slate-400">
+                <span>ERS</span>
+                <span className="font-mono-num">{Math.round(telemetry.ersCharge * 100)}</span>
+              </div>
+              <div className="mt-0.5 h-1.5 w-full overflow-hidden rounded bg-white/15">
+                <div
+                  className={`h-full ${telemetry.ersActive ? 'bg-amber-300' : 'bg-sky-400'}`}
+                  style={{ width: `${Math.round(telemetry.ersCharge * 100)}%` }}
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="h-9 w-px bg-white/12" />
+
+          {/* Tire Compound & Wear + Pit Button */}
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2">
+              <span
+                className="flex h-7 w-7 items-center justify-center rounded-full border-2 font-mono-num text-xs font-bold"
+                style={{
+                  borderColor: TIRE_SPECS[telemetry.tireCompound].color,
+                  color: TIRE_SPECS[telemetry.tireCompound].color,
+                }}
+              >
+                {TIRE_SPECS[telemetry.tireCompound].short}
+              </span>
+              <div>
+                <div className="font-mono-num text-xs font-bold leading-none">
+                  {Math.round(telemetry.tireWear * 100)}%
+                </div>
+                <div className="text-[10px] text-slate-400">{telemetry.tireTemp}°C</div>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={onTogglePit}
+              className={`pointer-events-auto rounded border px-2.5 py-1 text-[11px] font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                telemetry.pitLimiter
+                  ? 'border-amber-400 bg-amber-500 text-[#0a0c0f]'
+                  : 'border-white/15 bg-[#151a22] text-slate-200 hover:border-amber-400/60'
+              }`}
+            >
+              Pit ({formatKeyCode(settings.keyBindings.pit)})
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+

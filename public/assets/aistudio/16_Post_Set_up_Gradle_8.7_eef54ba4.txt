@@ -1,0 +1,121 @@
+2026-12-26T14:22:33.9807171Z Post job cleanup.
+2026-12-26T14:22:34.3873183Z In post-action step
+2026-12-26T14:22:34.3875541Z ##[group]Stopping Gradle daemons
+2026-12-26T14:22:34.3878867Z ##[endgroup]
+2026-12-26T14:22:34.3908399Z ##[group]Provision Gradle >= 8.11
+2026-12-26T14:22:35.4300198Z Gradle distribution 8.11 not found in cache. Will download.
+2026-12-26T14:22:36.3226376Z Downloaded https://services.gradle.org/distributions/gradle-8.11-bin.zip to /home/runner/work/_temp/.gradle-actions/gradle-installations/downloads/gradle-8.11-bin.zip (size 136917193)
+2026-12-26T14:22:36.3494348Z [command]/usr/bin/tar --posix -cf cache.tzst --exclude cache.tzst -P -C /home/runner/work/F1-/F1- --files-from manifest.txt --use-compress-program zstdmt
+2026-12-26T14:22:37.6437682Z Sent 2367846 of 136585574 (1.7%), 2.3 MBs/sec
+2026-12-26T14:22:38.3925005Z Sent 136585574 of 136585574 (100.0%), 74.4 MBs/sec
+2026-12-26T14:22:38.4994346Z [command]/usr/bin/unzip -o -q /home/runner/work/_temp/.gradle-actions/gradle-installations/downloads/gradle-8.11-bin.zip
+2026-12-26T14:22:39.4783995Z Extracted Gradle 8.11 to /home/runner/work/_temp/.gradle-actions/gradle-installations/installs/gradle-8.11
+2026-12-26T14:22:39.4785623Z Provisioned Gradle executable /home/runner/work/_temp/.gradle-actions/gradle-installations/installs/gradle-8.11/bin/gradle
+2026-12-26T14:22:39.4787093Z ##[endgroup]
+2026-12-26T14:22:39.4793419Z ##[group]Executing Gradle to clean up caches
+2026-12-26T14:22:39.4794379Z Cleaning up caches last used before 1798294882027
+2026-12-26T14:22:39.4797861Z [command]/home/runner/work/_temp/.gradle-actions/gradle-installations/installs/gradle-8.11/bin/gradle -g /home/runner/.gradle -I init.gradle --info --no-daemon --no-scan --build-cache -DGITHUB_DEPENDENCY_GRAPH_ENABLED=false -DGRADLE_ACTIONS_SKIP_BUILD_RESULT_CAPTURE=true noop
+2026-12-26T14:22:40.2476123Z Initialized native services in: /home/runner/.gradle/native
+2026-12-26T14:22:40.2513332Z Initialized jansi services in: /home/runner/.gradle/native
+2026-12-26T14:22:40.3657150Z 
+2026-12-26T14:22:40.3693667Z Welcome to Gradle 8.11!
+2026-12-26T14:22:40.3694464Z 
+2026-12-26T14:22:40.3723235Z Here are the highlights of this release:
+2026-12-26T14:22:40.3743107Z  - Parallel load and store for Configuration Cache
+2026-12-26T14:22:40.3763088Z  - Java compilation errors at the end of the build output
+2026-12-26T14:22:40.3772099Z  - Consolidated report for warnings and deprecations
+2026-12-26T14:22:40.3773041Z 
+2026-12-26T14:22:40.3773658Z For more details see https://docs.gradle.org/8.11/release-notes.html
+2026-12-26T14:22:40.3774605Z 
+2026-12-26T14:22:40.4669806Z To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.11/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+2026-12-26T14:22:40.5695259Z Starting process 'Gradle build daemon'. Working directory: /home/runner/.gradle/daemon/8.11 Command: /usr/lib/jvm/temurin-17-jdk-amd64/bin/java --add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/java.lang.invoke=ALL-UNNAMED --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.prefs/java.util.prefs=ALL-UNNAMED --add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED --add-exports=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.prefs/java.util.prefs=ALL-UNNAMED --add-opens=java.base/java.nio.charset=ALL-UNNAMED --add-opens=java.base/java.net=ALL-UNNAMED --add-opens=java.base/java.util.concurrent.atomic=ALL-UNNAMED --add-opens=java.xml/javax.xml.namespace=ALL-UNNAMED -XX:MaxMetaspaceSize=384m -XX:+HeapDumpOnOutOfMemoryError -Xms256m -Xmx512m -Dfile.encoding=UTF-8 -Duser.country -Duser.language=en -Duser.variant -cp /home/runner/work/_temp/.gradle-actions/gradle-installations/installs/gradle-8.11/lib/gradle-daemon-main-8.11.jar -javaagent:/home/runner/work/_temp/.gradle-actions/gradle-installations/installs/gradle-8.11/lib/agents/gradle-instrumentation-agent-8.11.jar org.gradle.launcher.daemon.bootstrap.GradleDaemon 8.11
+2026-12-26T14:22:40.6693889Z Successfully started process 'Gradle build daemon'
+2026-12-26T14:22:42.1704055Z An attempt to start the daemon took 1.649 secs.
+2026-12-26T14:22:42.3647895Z The client will now receive all logging from the daemon (pid: 3850). The daemon log file: /home/runner/.gradle/daemon/8.11/daemon-3850.out.log
+2026-12-26T14:22:42.3651821Z Daemon will be stopped at the end of the build 
+2026-12-26T14:22:42.8648201Z Using 2 worker leases.
+2026-12-26T14:22:43.0665184Z Received JVM installation metadata from '/usr/lib/jvm/temurin-17-jdk-amd64': {JAVA_HOME=/usr/lib/jvm/temurin-17-jdk-amd64, JAVA_VERSION=17.0.21.1, JAVA_VENDOR=Eclipse Adoptium, RUNTIME_NAME=OpenJDK Runtime Environment, RUNTIME_VERSION=17.0.21.1+2, VM_NAME=OpenJDK 64-Bit Server VM, VM_VERSION=17.0.21.1+2, VM_VENDOR=Eclipse Adoptium, OS_ARCH=amd64}
+2026-12-26T14:22:43.4648596Z Watching the file system is configured to be enabled if available
+2026-12-26T14:22:43.5654188Z Now considering [/home/runner/work/_temp/dummy-cleanup-project] as hierarchies to watch
+2026-12-26T14:22:43.5673151Z File system watching is active
+2026-12-26T14:22:44.1661402Z Caching disabled for Groovy DSL script compilation (cp_init) because:
+2026-12-26T14:22:44.1673206Z   Build cache is disabled
+2026-12-26T14:22:44.1693197Z   Not worth caching.
+2026-12-26T14:22:44.2654836Z Compiling initialization script '/home/runner/work/_temp/dummy-cleanup-project/init.gradle' using SubsetScriptTransformer.
+2026-12-26T14:22:45.1657419Z Caching disabled for Groovy DSL script compilation (init) because:
+2026-12-26T14:22:45.1693801Z   Build cache is disabled
+2026-12-26T14:22:45.1702984Z   Not worth caching.
+2026-12-26T14:22:45.1733613Z Compiling initialization script '/home/runner/work/_temp/dummy-cleanup-project/init.gradle' using BuildScriptTransformer.
+2026-12-26T14:22:46.3664135Z Caching disabled for Groovy DSL script compilation (cp_init) because:
+2026-12-26T14:22:46.3700091Z   Build cache is disabled
+2026-12-26T14:22:46.3702829Z   Not worth caching.
+2026-12-26T14:22:46.3742770Z Compiling initialization script '/home/runner/.gradle/init.d/gradle-actions.build-result-capture.init.gradle' using SubsetScriptTransformer.
+2026-12-26T14:22:47.8761941Z Caching disabled for Groovy DSL script compilation (init) because:
+2026-12-26T14:22:47.8778672Z   Build cache is disabled
+2026-12-26T14:22:47.9088558Z   Not worth caching.
+2026-12-26T14:22:47.9117671Z Compiling initialization script '/home/runner/.gradle/init.d/gradle-actions.build-result-capture.init.gradle' using BuildScriptTransformer.
+2026-12-26T14:22:48.7714208Z gradle/actions: Not capturing build results
+2026-12-26T14:22:48.7730435Z Caching disabled for Groovy DSL script compilation (cp_init) because:
+2026-12-26T14:22:48.7766686Z   Build cache is disabled
+2026-12-26T14:22:48.7793043Z   Not worth caching.
+2026-12-26T14:22:48.7830551Z Compiling initialization script '/home/runner/.gradle/init.d/gradle-actions.github-dependency-graph.init.gradle' using SubsetScriptTransformer.
+2026-12-26T14:22:48.9734187Z Caching disabled for Groovy DSL script compilation (init) because:
+2026-12-26T14:22:48.9770537Z   Build cache is disabled
+2026-12-26T14:22:48.9939992Z   Not worth caching.
+2026-12-26T14:22:48.9959850Z Compiling initialization script '/home/runner/.gradle/init.d/gradle-actions.github-dependency-graph.init.gradle' using BuildScriptTransformer.
+2026-12-26T14:22:49.2880268Z Caching disabled for Groovy DSL script compilation (cp_init) because:
+2026-12-26T14:22:49.2880995Z   Build cache is disabled
+2026-12-26T14:22:49.2881416Z   Not worth caching.
+2026-12-26T14:22:49.2882641Z Compiling initialization script '/home/runner/.gradle/init.d/gradle-actions.inject-develocity.init.gradle' using SubsetScriptTransformer.
+2026-12-26T14:22:50.7666200Z Caching disabled for Groovy DSL script compilation (init) because:
+2026-12-26T14:22:50.7683156Z   Build cache is disabled
+2026-12-26T14:22:50.7702904Z   Not worth caching.
+2026-12-26T14:22:50.7704404Z Compiling initialization script '/home/runner/.gradle/init.d/gradle-actions.inject-develocity.init.gradle' using BuildScriptTransformer.
+2026-12-26T14:22:51.3653589Z Starting Build
+2026-12-26T14:22:51.4656474Z Caching disabled for Groovy DSL script compilation (cp_settings) because:
+2026-12-26T14:22:51.4665580Z   Build cache is disabled
+2026-12-26T14:22:51.4702854Z   Not worth caching.
+2026-12-26T14:22:51.4723293Z Compiling settings file '/home/runner/work/_temp/dummy-cleanup-project/settings.gradle' using SubsetScriptTransformer.
+2026-12-26T14:22:51.4733193Z Caching disabled for Groovy DSL script compilation (settings) because:
+2026-12-26T14:22:51.4752937Z   Build cache is disabled
+2026-12-26T14:22:51.4753716Z   Not worth caching.
+2026-12-26T14:22:51.4773670Z Compiling settings file '/home/runner/work/_temp/dummy-cleanup-project/settings.gradle' using BuildScriptTransformer.
+2026-12-26T14:22:51.4793344Z Settings evaluated using settings file '/home/runner/work/_temp/dummy-cleanup-project/settings.gradle'.
+2026-12-26T14:22:51.5666507Z Using local directory build cache for the root build (location = /home/runner/.gradle/caches/build-cache-1, remove unused entries = older than 2026-12-26 14:21:22 UTC).
+2026-12-26T14:22:51.6666236Z Projects loaded. Root project using build file '/home/runner/work/_temp/dummy-cleanup-project/build.gradle'.
+2026-12-26T14:22:51.6693379Z Included projects: [root project 'dummy-cleanup-project']
+2026-12-26T14:22:52.0702958Z 
+2026-12-26T14:22:52.0740400Z > Configure project :
+2026-12-26T14:22:52.0753471Z Evaluating root project 'dummy-cleanup-project' using build file '/home/runner/work/_temp/dummy-cleanup-project/build.gradle'.
+2026-12-26T14:22:52.0773241Z Caching disabled for Groovy DSL script compilation (cp_proj) because:
+2026-12-26T14:22:52.0782982Z   Not worth caching.
+2026-12-26T14:22:52.0793742Z Compiling build file '/home/runner/work/_temp/dummy-cleanup-project/build.gradle' using SubsetScriptTransformer.
+2026-12-26T14:22:52.0813192Z Caching disabled for Groovy DSL script compilation (proj) because:
+2026-12-26T14:22:52.0833084Z   Not worth caching.
+2026-12-26T14:22:52.0849211Z Compiling build file '/home/runner/work/_temp/dummy-cleanup-project/build.gradle' using BuildScriptTransformer.
+2026-12-26T14:22:52.0853068Z All projects evaluated.
+2026-12-26T14:22:52.0885052Z Task name matched 'noop'
+2026-12-26T14:22:52.0893204Z Selected primary task 'noop' from project :
+2026-12-26T14:22:52.1660843Z Tasks to be executed: [task ':noop']
+2026-12-26T14:22:52.1681590Z Tasks that were excluded: []
+2026-12-26T14:22:52.1713279Z Resolve mutations for :noop (Thread[included builds,5,main]) started.
+2026-12-26T14:22:52.2653754Z :noop (Thread[Execution worker,5,main]) started.
+2026-12-26T14:22:52.2654721Z 
+2026-12-26T14:22:52.2655424Z > Task :noop UP-TO-DATE
+2026-12-26T14:22:52.2658216Z Skipping task ':noop' as it has no actions.
+2026-12-26T14:22:52.2682102Z 
+2026-12-26T14:22:52.2733057Z BUILD SUCCESSFUL in 12s
+2026-12-26T14:22:52.4013123Z ##[endgroup]
+2026-12-26T14:22:52.4014169Z ##[group]Caching Gradle state
+2026-12-26T14:22:52.4487712Z [command]/usr/bin/tar --posix -cf cache.tzst --exclude cache.tzst -P -C /home/runner/work/F1-/F1- --files-from manifest.txt --use-compress-program zstdmt
+2026-12-26T14:22:52.4804293Z [command]/usr/bin/tar --posix -cf cache.tzst --exclude cache.tzst -P -C /home/runner/work/F1-/F1- --files-from manifest.txt --use-compress-program zstdmt
+2026-12-26T14:22:52.5760308Z Sent 71283 of 71283 (100.0%), 1.1 MBs/sec
+2026-12-26T14:22:52.6006646Z Sent 110833 of 110833 (100.0%), 1.7 MBs/sec
+2026-12-26T14:22:52.6486169Z Saved cache entry with key gradle-instrumented-jars-v1-3433d2983150d9fba4705e41c99233d8 from /home/runner/.gradle/caches/jars-*/*/ in 229ms
+2026-12-26T14:22:52.6598964Z Saved cache entry with key gradle-groovy-dsl-v1-01517a1e03b4c46656dd16d89d5a1654 from /home/runner/.gradle/caches/*/groovy-dsl/*/ in 214ms
+2026-12-26T14:22:52.6794722Z [command]/usr/bin/tar --posix -cf cache.tzst --exclude cache.tzst -P -C /home/runner/work/F1-/F1- --files-from manifest.txt --use-compress-program zstdmt
+2026-12-26T14:22:52.7402210Z Sent 9246 of 9246 (100.0%), 0.6 MBs/sec
+2026-12-26T14:22:52.8021383Z Saved cache entry with key gradle-home-v1|Linux-X64|build-and-release[b4d18a95ec48eb5dec0611394604f2bf]-8707d629142a0c12c708a542f9b562a9f5c22b87 from /home/runner/.gradle/caches,/home/runner/.gradle/notifications,/home/runner/.gradle/.setup-gradle in 135ms
+2026-12-26T14:22:52.8024924Z ##[endgroup]
+2026-12-26T14:22:52.8033192Z Generating Job Summary
+2026-12-26T14:22:52.8046415Z Completed post-action step

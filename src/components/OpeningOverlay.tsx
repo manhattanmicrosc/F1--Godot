@@ -1,0 +1,689 @@
+import { useMemo, useState } from 'react';
+import {
+  ChevronDown,
+  ChevronRight,
+  CloudSun,
+  Flag,
+  FlaskConical,
+  Lock,
+  Play,
+  Settings2,
+  Trophy,
+  Users,
+  Wrench,
+} from 'lucide-react';
+import { formatLapMs } from '../game/engine';
+import { CAMPAIGN_CALENDAR } from '../game/storage';
+import { F1_TEAMS } from '../game/teams';
+import { getTrackById, TRACKS } from '../game/tracks';
+import {
+  AIDifficulty,
+  CampaignState,
+  GridStartOption,
+  RaceConfig,
+  RaceLengthOption,
+  SessionMode,
+  TIRE_SPECS,
+  TireCompound,
+  WeatherPreset,
+} from '../game/types';
+import { WEATHER_OPTIONS } from '../game/weather';
+
+interface OpeningOverlayProps {
+  raceConfig: RaceConfig;
+  bestLaps: Record<string, number>;
+  campaign: CampaignState | null;
+  onChangeConfig: (next: RaceConfig) => void;
+  onStartRace: (sessionOverride?: SessionMode) => void;
+  onStartTestingGround: () => void;
+  trainingLabUnlocked: boolean;
+  onOpenCampaign: () => void;
+  onOpenSetup: () => void;
+  onOpenGarage: () => void;
+  onChangeWeather: (preset: WeatherPreset) => void;
+}
+
+type ActivePanel = 'quick' | 'multiplayer' | null;
+
+const GP_TRACKS = TRACKS.filter((t) => t.id !== 'proving_ground');
+
+export function OpeningOverlay({
+  raceConfig,
+  bestLaps,
+  campaign,
+  onChangeConfig,
+  onStartRace,
+  onStartTestingGround,
+  trainingLabUnlocked,
+  onOpenCampaign,
+  onOpenSetup,
+  onOpenGarage,
+  onChangeWeather,
+}: OpeningOverlayProps) {
+  const [activePanel, setActivePanel] = useState<ActivePanel>(null);
+  const [weatherMenuOpen, setWeatherMenuOpen] = useState(false);
+
+  const selectedTrack = useMemo(
+    () =>
+      getTrackById(
+        raceConfig.trackId === 'proving_ground' ? 'monza' : raceConfig.trackId
+      ),
+    [raceConfig.trackId]
+  );
+
+  const activeWeather: WeatherPreset = raceConfig.weather ?? 'golden';
+  const weatherMeta =
+    WEATHER_OPTIONS.find((w) => w.id === activeWeather) ?? WEATHER_OPTIONS[0];
+
+  const p1Team = F1_TEAMS.find((t) => t.id === raceConfig.teamId) ?? F1_TEAMS[0];
+  const p1Driver = p1Team.drivers[raceConfig.driverIndex];
+  const p2Team =
+    F1_TEAMS.find((t) => t.id === (raceConfig.p2TeamId ?? 'redbull')) ??
+    F1_TEAMS[1];
+  const p2Driver = p2Team.drivers[(raceConfig.p2DriverIndex ?? 0) as 0 | 1];
+
+  const sessionMode: SessionMode =
+    raceConfig.sessionMode === 'practice' || raceConfig.sessionMode === 'qualifying'
+      ? raceConfig.sessionMode
+      : 'race';
+
+  const bestLapMs = bestLaps[selectedTrack.id] ?? 0;
+  const campaignRoundMeta = campaign
+    ? CAMPAIGN_CALENDAR[campaign.currentRound] ?? CAMPAIGN_CALENDAR[0]
+    : null;
+
+  const togglePanel = (panel: 'quick' | 'multiplayer') => {
+    const nextPanel = activePanel === panel ? null : panel;
+    setActivePanel(nextPanel);
+    if (nextPanel === 'multiplayer' && !raceConfig.twoPlayer) {
+      onChangeConfig({ ...raceConfig, twoPlayer: true });
+    } else if (nextPanel === 'quick' && raceConfig.twoPlayer) {
+      onChangeConfig({ ...raceConfig, twoPlayer: false });
+    }
+  };
+
+  return (
+    <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-5 sm:p-7">
+      {/* Subtle perimeter vignette so text reads sharply while leaving the live 3D grid open */}
+      <div
+        className="pointer-events-none fixed inset-0 -z-10"
+        style={{
+          background:
+            'linear-gradient(180deg, rgba(8,10,14,0.58) 0%, rgba(8,10,14,0.0) 28%, rgba(8,10,14,0.0) 58%, rgba(8,10,14,0.78) 100%)',
+        }}
+      />
+
+      {/* TOP BAR: Brand left, Weather + Settings strictly TOP RIGHT */}
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <div className="text-[10px] font-semibold uppercase tracking-[0.26em] text-[#ff3b30]">
+            2026 Formula 1 Championship
+          </div>
+          <h1 className="font-display text-5xl font-extrabold uppercase leading-[0.9] tracking-tight text-white sm:text-6xl">
+            Redline <span className="text-[#e10600]">GP</span>
+          </h1>
+          <div className="mt-1.5 text-xs text-zinc-300">
+            {selectedTrack.name} · {p1Team.shortName} #{p1Driver.number}{' '}
+            {p1Driver.code}
+            {bestLapMs > 0 ? (
+              <span className="font-mono-num ml-2 text-emerald-300">
+                PB {formatLapMs(bestLapMs)}
+              </span>
+            ) : null}
+          </div>
+        </div>
+
+        {/* Top-Right Controls: Weather + Settings */}
+        <div className="pointer-events-auto relative flex items-center gap-2">
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setWeatherMenuOpen((v) => !v)}
+              className="flex items-center gap-2 whitespace-nowrap rounded-sm border border-white/18 bg-[#0b0e14]/92 px-3.5 py-2 text-[11px] font-bold uppercase tracking-[0.14em] text-zinc-100 transition hover:border-amber-400/60"
+            >
+              <CloudSun
+                className="h-4 w-4"
+                style={{ color: weatherMeta.accentHex }}
+              />
+              <span>{weatherMeta.shortLabel}</span>
+              <ChevronDown className="h-3.5 w-3.5 text-zinc-400" />
+            </button>
+
+            {weatherMenuOpen && (
+              <div className="absolute right-0 top-full mt-1.5 w-44 overflow-hidden rounded-sm border border-white/15 bg-[#0b0e14] shadow-2xl">
+                {WEATHER_OPTIONS.map((w) => {
+                  const active = w.id === activeWeather;
+                  return (
+                    <button
+                      key={w.id}
+                      type="button"
+                      onClick={() => {
+                        onChangeWeather(w.id);
+                        setWeatherMenuOpen(false);
+                      }}
+                      className={`flex w-full items-center justify-between px-3.5 py-2.5 text-left text-[11px] font-semibold uppercase tracking-[0.12em] transition ${
+                        active
+                          ? 'bg-amber-500/20 text-white'
+                          : 'text-zinc-300 hover:bg-white/8 hover:text-white'
+                      }`}
+                    >
+                      <span>{w.label}</span>
+                      <span
+                        className="h-2 w-2 rounded-full"
+                        style={{ backgroundColor: w.accentHex }}
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setWeatherMenuOpen(false);
+              onOpenSetup();
+            }}
+            className="flex items-center gap-2 whitespace-nowrap rounded-sm border border-white/18 bg-[#0b0e14]/92 px-3.5 py-2 text-[11px] font-bold uppercase tracking-[0.14em] text-zinc-100 transition hover:border-white/45"
+          >
+            <Settings2 className="h-4 w-4 text-zinc-200" />
+            <span>Settings</span>
+          </button>
+        </div>
+      </div>
+
+      {/* BOTTOM AREA: Expandable Quick/Multiplayer drawer + Primary Mode Rail */}
+      <div className="flex flex-col items-start gap-3 lg:flex-row lg:items-end lg:justify-between">
+        {/* Primary Mode Navigation */}
+        <div className="pointer-events-auto flex w-full max-w-xs flex-col gap-1.5">
+          {/* Quick Race */}
+          <button
+            type="button"
+            onClick={() => togglePanel('quick')}
+            className={`group flex items-center justify-between rounded-sm border px-4 py-3 text-left transition ${
+              activePanel === 'quick'
+                ? 'border-[#e10600] bg-[#e10600] text-white'
+                : 'border-white/15 bg-[#0b0e14]/92 text-white hover:border-[#e10600]/80 hover:bg-[#141821]'
+            }`}
+          >
+            <span className="flex items-center gap-3">
+              <Flag className="h-4 w-4 shrink-0" />
+              <span className="font-display text-xl font-bold uppercase tracking-[0.08em]">
+                Quick Race
+              </span>
+            </span>
+            <ChevronRight className="h-4 w-4 opacity-70 transition group-hover:translate-x-0.5" />
+          </button>
+
+          {/* Campaign */}
+          <button
+            type="button"
+            onClick={() => {
+              setActivePanel(null);
+              onOpenCampaign();
+            }}
+            className="group flex items-center justify-between rounded-sm border border-white/15 bg-[#0b0e14]/92 px-4 py-3 text-left text-white transition hover:border-amber-400/75 hover:bg-[#141821]"
+          >
+            <span className="flex items-center gap-3">
+              <Trophy className="h-4 w-4 shrink-0 text-amber-400" />
+              <span>
+                <span className="block font-display text-xl font-bold uppercase leading-none tracking-[0.08em]">
+                  Campaign
+                </span>
+                <span className="mt-0.5 block text-[10px] font-medium uppercase tracking-[0.12em] text-zinc-400">
+                  {campaign && campaignRoundMeta
+                    ? campaign.seasonComplete
+                      ? 'Season Complete'
+                      : `R${campaign.currentRound + 1}/${CAMPAIGN_CALENDAR.length} · ${campaignRoundMeta.gpName}`
+                    : `${CAMPAIGN_CALENDAR.length}-Race World Championship`}
+                </span>
+              </span>
+            </span>
+            <ChevronRight className="h-4 w-4 opacity-70 transition group-hover:translate-x-0.5" />
+          </button>
+
+          {/* Multiplayer */}
+          <button
+            type="button"
+            onClick={() => togglePanel('multiplayer')}
+            className={`group flex items-center justify-between rounded-sm border px-4 py-3 text-left transition ${
+              activePanel === 'multiplayer'
+                ? 'border-cyan-400 bg-cyan-600 text-white'
+                : 'border-white/15 bg-[#0b0e14]/92 text-white hover:border-cyan-400/75 hover:bg-[#141821]'
+            }`}
+          >
+            <span className="flex items-center gap-3">
+              <Users className="h-4 w-4 shrink-0 text-cyan-300" />
+              <span className="font-display text-xl font-bold uppercase tracking-[0.08em]">
+                Multiplayer
+              </span>
+            </span>
+            <ChevronRight className="h-4 w-4 opacity-70 transition group-hover:translate-x-0.5" />
+          </button>
+
+          {/* Testing Ground & Garage compact row */}
+          <div className="grid grid-cols-2 gap-1.5">
+            {trainingLabUnlocked ? (
+              <button
+                type="button"
+                onClick={onStartTestingGround}
+                className="flex items-center justify-center gap-2 rounded-sm border border-white/15 bg-[#0b0e14]/92 px-3 py-2.5 text-[11px] font-bold uppercase tracking-[0.12em] text-zinc-100 transition hover:border-emerald-400/70 hover:bg-[#141821]"
+              >
+                <FlaskConical className="h-3.5 w-3.5 text-emerald-400" />
+                <span>Testing</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled
+                title="Enter cheat code in Settings to unlock Training Lab"
+                className="flex cursor-not-allowed items-center justify-center gap-2 rounded-sm border border-white/10 bg-[#0b0e14]/65 px-3 py-2.5 text-[11px] font-bold uppercase tracking-[0.12em] text-zinc-500"
+              >
+                <Lock className="h-3.5 w-3.5 text-zinc-500" />
+                <span>Lab Locked</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onOpenGarage}
+              className="flex items-center justify-center gap-2 rounded-sm border border-white/15 bg-[#0b0e14]/92 px-3 py-2.5 text-[11px] font-bold uppercase tracking-[0.12em] text-zinc-100 transition hover:border-white/45 hover:bg-[#141821]"
+            >
+              <Wrench className="h-3.5 w-3.5 text-zinc-300" />
+              <span>Garage</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Context Setup Panel for Quick Race or Multiplayer */}
+        {activePanel === 'quick' && (
+          <div className="pointer-events-auto w-full max-w-xl rounded-sm border border-white/15 bg-[#0b0e14]/95 p-5 text-zinc-100 shadow-2xl">
+            <div className="mb-4 flex items-center justify-between border-b border-white/10 pb-3">
+              <div>
+                <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#ff4d45]">
+                  Single Session
+                </div>
+                <h2 className="font-display text-2xl font-bold uppercase tracking-wide text-white">
+                  Quick Race Setup
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={onOpenGarage}
+                className="rounded-sm border border-white/15 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-zinc-200 hover:border-white/40"
+              >
+                {p1Team.shortName} · #{p1Driver.number}
+              </button>
+            </div>
+
+            <div className="space-y-4">
+              {/* Circuit Picker */}
+              <div>
+                <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
+                  Circuit ({GP_TRACKS.length})
+                </div>
+                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                  {GP_TRACKS.map((t) => {
+                    const active = selectedTrack.id === t.id;
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() =>
+                          onChangeConfig({
+                            ...raceConfig,
+                            trackId: t.id,
+                            isTestingGround: false,
+                            customGridOrder: undefined,
+                          })
+                        }
+                        className={`rounded-sm border px-2 py-1.5 text-left transition ${
+                          active
+                            ? 'border-[#e10600] bg-[#e10600]/18 text-white'
+                            : 'border-white/10 bg-white/[0.02] text-zinc-300 hover:border-white/30'
+                        }`}
+                      >
+                        <div className="truncate font-display text-sm font-bold uppercase leading-tight">
+                          {t.id === 'nordschleife'
+                            ? 'Nordschleife'
+                            : t.id === 'nurburgring'
+                              ? 'Nürburgring'
+                              : t.id === 'interlagos'
+                                ? 'Interlagos'
+                                : t.id === 'silverstone'
+                                  ? 'Silverstone'
+                                  : t.id.charAt(0).toUpperCase() + t.id.slice(1)}
+                        </div>
+                        <div className="text-[9px] text-zinc-500">{t.country}</div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Session Format: Practice / Qualifying / Grand Prix */}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
+                    Session Type
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(
+                      [
+                        { id: 'practice', label: 'Practice' },
+                        { id: 'qualifying', label: 'Qualifying' },
+                        { id: 'race', label: 'Grand Prix' },
+                      ] as Array<{ id: SessionMode; label: string }>
+                    ).map((s) => (
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={() =>
+                          onChangeConfig({
+                            ...raceConfig,
+                            sessionMode: s.id,
+                            laps: s.id === 'practice' ? 0 : raceConfig.laps === 0 ? 5 : raceConfig.laps,
+                            customGridOrder: undefined,
+                          })
+                        }
+                        className={`rounded-sm border py-1.5 text-[10px] font-bold uppercase tracking-wide transition ${
+                          sessionMode === s.id
+                            ? 'border-white/60 bg-white/14 text-white'
+                            : 'border-white/10 text-zinc-400 hover:border-white/30'
+                        }`}
+                      >
+                        {s.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
+                    AI Strength
+                  </div>
+                  <div className="grid grid-cols-4 gap-1">
+                    {(['rookie', 'club', 'pro', 'legend'] as AIDifficulty[]).map(
+                      (d) => (
+                        <button
+                          key={d}
+                          type="button"
+                          onClick={() =>
+                            onChangeConfig({ ...raceConfig, aiDifficulty: d })
+                          }
+                          className={`rounded-sm border py-1.5 text-[10px] font-bold uppercase transition ${
+                            raceConfig.aiDifficulty === d
+                              ? 'border-[#e10600] bg-[#e10600]/20 text-white'
+                              : 'border-white/10 text-zinc-400 hover:border-white/30'
+                          }`}
+                        >
+                          {d}
+                        </button>
+                      )
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div>
+                  <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
+                    Laps
+                  </div>
+                  <div className="grid grid-cols-4 gap-1">
+                    {([3, 5, 10, 15] as RaceLengthOption[]).map((l) => (
+                      <button
+                        key={l}
+                        type="button"
+                        disabled={sessionMode !== 'race'}
+                        onClick={() => onChangeConfig({ ...raceConfig, laps: l })}
+                        className={`font-mono-num rounded-sm border py-1.5 text-[10px] font-bold transition disabled:opacity-35 ${
+                          raceConfig.laps === l
+                            ? 'border-white/55 bg-white/14 text-white'
+                            : 'border-white/10 text-zinc-400 hover:border-white/30'
+                        }`}
+                      >
+                        {l}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
+                    Start Tire
+                  </div>
+                  <div className="grid grid-cols-3 gap-1">
+                    {(['soft', 'medium', 'hard'] as TireCompound[]).map((c) => (
+                      <button
+                        key={c}
+                        type="button"
+                        onClick={() =>
+                          onChangeConfig({ ...raceConfig, startTire: c })
+                        }
+                        className={`rounded-sm border py-1.5 text-[10px] font-bold uppercase transition ${
+                          raceConfig.startTire === c
+                            ? 'border-white/60 bg-white/14 text-white'
+                            : 'border-white/10 text-zinc-400 hover:border-white/30'
+                        }`}
+                      >
+                        {TIRE_SPECS[c].short}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
+                    Grid Slot
+                  </div>
+                  <div className="grid grid-cols-3 gap-1">
+                    {(['front', 'mid', 'back'] as GridStartOption[]).map((g) => (
+                      <button
+                        key={g}
+                        type="button"
+                        disabled={sessionMode !== 'race'}
+                        onClick={() =>
+                          onChangeConfig({
+                            ...raceConfig,
+                            gridStart: g,
+                            customGridOrder: undefined,
+                          })
+                        }
+                        className={`rounded-sm border py-1.5 text-[10px] font-bold uppercase transition disabled:opacity-35 ${
+                          raceConfig.gridStart === g
+                            ? 'border-white/60 bg-white/14 text-white'
+                            : 'border-white/10 text-zinc-400 hover:border-white/30'
+                        }`}
+                      >
+                        {g}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => onStartRace(sessionMode)}
+                className="flex w-full items-center justify-center gap-2 rounded-sm bg-[#e10600] py-3 text-xs font-bold uppercase tracking-[0.18em] text-white transition hover:bg-[#ff1e14]"
+              >
+                <Play className="h-4 w-4 fill-current" />
+                <span>
+                  {sessionMode === 'qualifying'
+                    ? 'Start Qualifying'
+                    : sessionMode === 'practice'
+                      ? 'Start Practice'
+                      : 'Start Grand Prix'}
+                </span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {activePanel === 'multiplayer' && (
+          <div className="pointer-events-auto w-full max-w-xl rounded-sm border border-cyan-400/35 bg-[#0b0e14]/95 p-5 text-zinc-100 shadow-2xl">
+            <div className="mb-4 flex items-center justify-between border-b border-white/10 pb-3">
+              <div>
+                <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-cyan-300">
+                  2-Player Split Screen
+                </div>
+                <h2 className="font-display text-2xl font-bold uppercase tracking-wide text-white">
+                  Local Multiplayer
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={onOpenGarage}
+                className="rounded-sm border border-cyan-400/35 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-cyan-200 hover:border-cyan-300"
+              >
+                Change Cars
+              </button>
+            </div>
+
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="rounded-sm border border-[#e10600]/45 bg-[#e10600]/8 p-3">
+                  <div className="text-[9px] font-bold uppercase tracking-[0.16em] text-[#ff5a52]">
+                    Player 1 · WASD
+                  </div>
+                  <div className="font-display text-lg font-bold uppercase text-white">
+                    {p1Team.shortName}
+                  </div>
+                  <div className="text-[11px] text-zinc-300">
+                    #{p1Driver.number} {p1Driver.name}
+                  </div>
+                </div>
+                <div className="rounded-sm border border-cyan-400/45 bg-cyan-500/8 p-3">
+                  <div className="text-[9px] font-bold uppercase tracking-[0.16em] text-cyan-300">
+                    Player 2 · IJKL
+                  </div>
+                  <div className="font-display text-lg font-bold uppercase text-white">
+                    {p2Team.shortName}
+                  </div>
+                  <div className="text-[11px] text-zinc-300">
+                    #{p2Driver.number} {p2Driver.name}
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
+                  Circuit
+                </div>
+                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                  {GP_TRACKS.map((t) => {
+                    const active = selectedTrack.id === t.id;
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() =>
+                          onChangeConfig({
+                            ...raceConfig,
+                            twoPlayer: true,
+                            trackId: t.id,
+                            isTestingGround: false,
+                          })
+                        }
+                        className={`rounded-sm border px-2 py-1.5 text-left transition ${
+                          active
+                            ? 'border-cyan-400 bg-cyan-500/20 text-white'
+                            : 'border-white/10 bg-white/[0.02] text-zinc-300 hover:border-white/30'
+                        }`}
+                      >
+                        <div className="truncate font-display text-sm font-bold uppercase leading-tight">
+                          {t.id === 'nordschleife'
+                            ? 'Nordschleife'
+                            : t.id === 'nurburgring'
+                              ? 'Nürburgring'
+                              : t.id === 'interlagos'
+                                ? 'Interlagos'
+                                : t.id === 'silverstone'
+                                  ? 'Silverstone'
+                                  : t.id.charAt(0).toUpperCase() + t.id.slice(1)}
+                        </div>
+                        <div className="text-[9px] text-zinc-500">{t.country}</div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
+                    Laps
+                  </div>
+                  <div className="grid grid-cols-4 gap-1">
+                    {([3, 5, 10, 15] as RaceLengthOption[]).map((l) => (
+                      <button
+                        key={l}
+                        type="button"
+                        onClick={() =>
+                          onChangeConfig({ ...raceConfig, twoPlayer: true, laps: l })
+                        }
+                        className={`font-mono-num rounded-sm border py-1.5 text-[10px] font-bold transition ${
+                          raceConfig.laps === l
+                            ? 'border-cyan-400 bg-cyan-500/20 text-white'
+                            : 'border-white/10 text-zinc-400 hover:border-white/30'
+                        }`}
+                      >
+                        {l}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
+                    AI Strength
+                  </div>
+                  <div className="grid grid-cols-4 gap-1">
+                    {(['rookie', 'club', 'pro', 'legend'] as AIDifficulty[]).map(
+                      (d) => (
+                        <button
+                          key={d}
+                          type="button"
+                          onClick={() =>
+                            onChangeConfig({
+                              ...raceConfig,
+                              twoPlayer: true,
+                              aiDifficulty: d,
+                            })
+                          }
+                          className={`rounded-sm border py-1.5 text-[10px] font-bold uppercase transition ${
+                            raceConfig.aiDifficulty === d
+                              ? 'border-cyan-400 bg-cyan-500/20 text-white'
+                              : 'border-white/10 text-zinc-400 hover:border-white/30'
+                          }`}
+                        >
+                          {d}
+                        </button>
+                      )
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onChangeConfig({
+                    ...raceConfig,
+                    twoPlayer: true,
+                    sessionMode: 'race',
+                  });
+                  onStartRace('race');
+                }}
+                className="flex w-full items-center justify-center gap-2 rounded-sm bg-cyan-600 py-3 text-xs font-bold uppercase tracking-[0.18em] text-white transition hover:bg-cyan-500"
+              >
+                <Play className="h-4 w-4 fill-current" />
+                <span>Start Split-Screen Race</span>
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

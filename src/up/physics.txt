@@ -1,0 +1,1028 @@
+import { TrackData, TrackSample, inWrapRange, forwardWrapDist } from './tracks';
+import {
+  AI_DIFFICULTY_SCALE,
+  AeroState,
+  ControlSettings,
+  DriverInfo,
+  RaceConfig,
+  TIRE_SPECS,
+  TeamInfo,
+  TireCompound,
+  TrackSurface,
+} from './types';
+
+// 8-speed F1 seamless gear ratios + final drive tuned for ~355 km/h max with DRS
+export const GEAR_RATIOS = [0, 3.05, 2.28, 1.82, 1.50, 1.27, 1.09, 0.95, 0.84];
+export const FINAL_DRIVE = 3.65;
+export const WHEEL_RADIUS = 0.36;
+export const MAX_RPM = 12800;
+export const IDLE_RPM = 4200;
+
+export interface CarState {
+  id: string;
+  team: TeamInfo;
+  driver: DriverInfo;
+  isPlayer: boolean;
+  index: number;
+
+  // Spatial kinematics (world XZ + yaw)
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vz: number;
+  yaw: number; // radians, 0 faces +Z
+  angularVel: number; // yaw rate rad/s
+  speed: number; // m/s signed forward (physics longitudinal velocity)
+  measuredSpeedMs: number; // true m/s derived from actual world distance traveled
+  odometerMeters: number; // cumulative meters traveled
+  pitch: number;
+  roll: number;
+  wheelSpin: number;
+
+  // Track coordinates
+  s: number; // 0..1 spline progress
+  prevS: number;
+  lateral: number; // meters from centerline (+ right)
+  surface: TrackSurface;
+  trackIdx: number;
+
+  // Progressive analog control states (0..1 / -1..1)
+  steerRaw: number; // -1..1 ramp
+  steerAngle: number; // front wheel radians
+  throttleRaw: number; // 0..1 ramp
+  brakeRaw: number; // 0..1 ramp
+  throttleActual: number; // after curve & TC
+  brakeActual: number; // after curve & ABS
+
+  // Drivetrain & ERS
+  gear: number; // -1 R, 0 N, 1..8
+  rpm: number;
+  shiftCooldown: number;
+  ersCharge: number; // 0..1
+  ersActive: boolean;
+
+  // Aero flow & DRS
+  drsRequested: boolean;
+  drsZone: boolean;
+  drsAvailable: boolean;
+  drsActive: boolean;
+  aeroState: AeroState;
+  slipstreamFactor: number; // 0..1 drag reduction
+  turbulenceFactor: number; // 0..1 downforce loss & buffeting
+  buffetPhase: number;
+  slipMag: number; // 0..1+ for audio/smoke
+
+  // Tires, fuel & pit stops
+  tire: TireCompound;
+  tireWear: number; // 1 = fresh -> 0.15 = worn
+  tireTemp: number; // C
+  fuelKg: number;
+  inPitLane: boolean;
+  pitLimiter: boolean;
+  pitRequested: boolean;
+  pitNextTire: TireCompound;
+  pitStopped: boolean;
+  pitTimer: number;
+  pitStopCount: number;
+  mandatoryStopDone: boolean;
+
+  // Race timing & FIA rules
+  lap: number; // 1-indexed when racing
+  totalProgress: number; // lap + s
+  currentLapTime: number;
+  lastLapTime: number;
+  bestLapTime: number;
+  sector: 1 | 2 | 3;
+  penaltySec: number;
+  trackWarnings: number;
+  offTrackTimer: number;
+  pitSpeedPenalized: boolean;
+  wrongWay: boolean;
+  finished: boolean;
+  finishTime: number;
+  jumpStart: boolean;
+  lastDrsGapCheckSec: number;
+  drsEligibleForZone: boolean;
+
+  // Downforce & inverted ceiling telemetry
+  downforceKg: number;
+  gravityLoadKg: number;
+  invertedAngleDeg: number;
+  detachedFromCeiling: boolean;
+
+  // AI parameters
+  aiSkill: number;
+  aiTargetOffset: number;
+  aiLaneTimer: number;
+  aiMistakeOffset: number;
+}
+
+export interface PlayerInputState {
+  throttleHeld: boolean;
+  brakeHeld: boolean;
+  reverseHeld: boolean;
+  leftHeld: boolean;
+  rightHeld: boolean;
+  drsHeld: boolean;
+  ersHeld: boolean;
+  lookBackHeld: boolean;
+  mouseSteer: number | null; // -1..1 when mouse mode enabled
+}
+
+// Reusable temp sample to avoid allocations in 120Hz loop
+const _sample: TrackSample = {
+  x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 1, nx: 1, ny: 0, nz: 0,
+  curvature: 0, bank: 0, width: 14, s: 0, dist: 0,
+};
+const _sampleAhead: TrackSample = {
+  x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 1, nx: 1, ny: 0, nz: 0,
+  curvature: 0, bank: 0, width: 14, s: 0, dist: 0,
+};
+const _closestOut = { s: 0, lateral: 0, idx: 0, distSq: 0 };
+
+function pacejkaLateral(slipAngleRad: number, peakMu: number): number {
+  const B = 6.8;
+  const C = 1.42;
+  const E = 0.15;
+  const bx = B * slipAngleRad;
+  return peakMu * Math.sin(C * Math.atan(bx - E * (bx - Math.atan(bx))));
+}
+
+export function updateProgressiveControls(
+  car: CarState,
+  input: PlayerInputState,
+  settings: ControlSettings,
+  dt: number
+): void {
+  let gpSteer: number | null = null;
+  let gpThrottle: number | null = null;
+  let gpBrake: number | null = null;
+  if (settings.inputMode === 'gamepad' && typeof navigator !== 'undefined' && navigator.getGamepads) {
+    const pads = navigator.getGamepads();
+    const gp = pads[0];
+    if (gp) {
+      const dead = (v: number) => (Math.abs(v) < 0.08 ? 0 : Math.sign(v) * ((Math.abs(v) - 0.08) / 0.92));
+      gpSteer = -dead(gp.axes[0] ?? 0);
+      gpThrottle = gp.buttons[7]?.value ?? 0;
+      gpBrake = gp.buttons[6]?.value ?? 0;
+    }
+  }
+
+  const speedKmh = Math.abs(car.measuredSpeedMs || car.speed) * 3.6;
+
+  // --- Humanized Steering ---
+  if (gpSteer !== null) {
+    car.steerRaw += (gpSteer - car.steerRaw) * Math.min(1, dt * 11);
+  } else if (settings.inputMode === 'mouse' && input.mouseSteer !== null) {
+    const target = Math.max(-1, Math.min(1, -input.mouseSteer * settings.steeringSensitivity));
+    car.steerRaw += (target - car.steerRaw) * Math.min(1, dt * 12);
+  } else {
+    const target = (input.leftHeld ? 1 : 0) - (input.rightHeld ? 1 : 0);
+    if (target !== 0) {
+      const counter = Math.sign(target) !== Math.sign(car.steerRaw) && Math.abs(car.steerRaw) > 0.05;
+      const absR = Math.abs(car.steerRaw);
+      const speedMod = 1.0 - Math.min(0.32, (speedKmh / 340) * 0.32);
+      const rate =
+        settings.steeringAttackRate *
+        speedMod *
+        (counter ? 2.15 : 0.78 + 0.55 * absR);
+      if (target > car.steerRaw) {
+        car.steerRaw = Math.min(target, car.steerRaw + rate * dt);
+      } else {
+        car.steerRaw = Math.max(target, car.steerRaw - rate * dt);
+      }
+    } else {
+      const casterBoost = 1.0 + Math.min(0.65, speedKmh / 240);
+      const ret = settings.steeringReturnRate * casterBoost * dt;
+      if (car.steerRaw > 0) car.steerRaw = Math.max(0, car.steerRaw - ret);
+      else if (car.steerRaw < 0) car.steerRaw = Math.min(0, car.steerRaw + ret);
+    }
+  }
+
+  const sensitCurve = 0.042 + 0.315 / (1 + Math.pow(speedKmh / 62, 1.32));
+  const sensBlend = 1.0 - settings.speedSensitiveSteer * 0.15;
+  const maxSteerRad = Math.min(0.35, sensitCurve * sensBlend) * settings.steeringSensitivity;
+
+  const shapedSteer = Math.sign(car.steerRaw) * Math.pow(Math.abs(car.steerRaw), 1.34);
+  const desiredSteerAngle = shapedSteer * maxSteerRad;
+  car.steerAngle += (desiredSteerAngle - car.steerAngle) * Math.min(1, dt * 16.5);
+
+  // --- Progressive Throttle & Reverse (Down Arrow) ---
+  const wantsReverse = input.reverseHeld && !input.throttleHeld;
+  if (gpThrottle !== null) {
+    car.throttleRaw = gpThrottle;
+  } else {
+    const tTarget = input.throttleHeld || wantsReverse ? 1 : 0;
+    if (tTarget > car.throttleRaw) {
+      const build = settings.throttleAttackRate * (0.58 + 0.58 * car.throttleRaw);
+      car.throttleRaw = Math.min(1, car.throttleRaw + build * dt);
+    } else {
+      car.throttleRaw = Math.max(0, car.throttleRaw - 10.5 * dt);
+    }
+  }
+  car.throttleActual = Math.pow(car.throttleRaw, settings.throttleProgression);
+
+  const brakingBeforeReverse = wantsReverse && car.speed > 1.2;
+
+  // --- Progressive Brake (Space) ---
+  if (gpBrake !== null) {
+    car.brakeRaw = gpBrake;
+  } else {
+    const bTarget = input.brakeHeld || brakingBeforeReverse ? 1 : 0;
+    if (bTarget > car.brakeRaw) {
+      car.brakeRaw = Math.min(1, car.brakeRaw + settings.brakeAttackRate * dt);
+    } else {
+      car.brakeRaw = Math.max(0, car.brakeRaw - 12.0 * dt);
+    }
+  }
+  car.brakeActual = Math.pow(car.brakeRaw, settings.brakeProgression);
+
+  // Auto-engage Reverse gear (-1) when holding Down Arrow near standstill
+  if (car.isPlayer && settings.gearbox === 'auto') {
+    if (wantsReverse && car.speed <= 1.2) {
+      car.gear = -1;
+    } else if (!wantsReverse && car.gear === -1) {
+      car.gear = 1;
+    }
+  }
+
+  car.drsRequested = input.drsHeld;
+  car.ersActive = input.ersHeld && car.ersCharge > 0.03 && car.throttleActual > 0.5 && !car.pitLimiter;
+}
+
+export function updateAIControls(
+  car: CarState,
+  allCars: CarState[],
+  track: TrackData,
+  raceConfig: RaceConfig,
+  dt: number
+): void {
+  const n = track.sampleCount;
+  const idx = car.trackIdx;
+  const diffScale = AI_DIFFICULTY_SCALE[raceConfig.aiDifficulty];
+  const driverScale = 0.992 + car.driver.skillOffset * 1.15;
+  const halfW = track.def.width * 0.5;
+  const safeMaxOff = halfW * 0.72;
+
+  const absCurv = Math.abs(track.curvature[(idx + 4) % n]);
+  const isCorner = absCurv > 0.0028;
+  const cornerTireMul = isCorner ? (0.91 + 0.09 * TIRE_SPECS[car.tire].peakGrip * (0.86 + 0.14 * car.tireWear)) : 1.0;
+  const paceMul = Math.min(1.16, diffScale * driverScale * cornerTireMul);
+
+  const lineIdx = (idx + 7) % n;
+  const desiredOffset = track.aiLineOffset[lineIdx];
+
+  let attackingClose = false;
+  let defendingClose = false;
+
+  car.aiLaneTimer -= dt;
+  if (car.aiLaneTimer <= 0) {
+    car.aiLaneTimer = 0.22 + Math.random() * 0.18;
+    let override = false;
+
+    for (let i = 0; i < allCars.length; i++) {
+      const other = allCars[i];
+      if (other === car || other.pitStopped) continue;
+      const ahead = forwardWrapDist(car.s, other.s) * track.totalLength;
+      const behind = forwardWrapDist(other.s, car.s) * track.totalLength;
+      const latGap = other.lateral - car.lateral;
+
+      if ((ahead <= 5.2 && ahead > 0) || (behind <= 5.2 && behind > 0)) {
+        if (Math.abs(latGap) < 3.6) {
+          const pushSign = latGap >= 0 ? -1 : 1;
+          car.aiTargetOffset = Math.max(-safeMaxOff, Math.min(safeMaxOff, other.lateral + pushSign * 2.9));
+          override = true;
+          attackingClose = true;
+          break;
+        }
+      }
+
+      if (ahead > 5.2 && ahead < 58 && Math.abs(latGap) < 5.5) {
+        attackingClose = true;
+        if (ahead > 19 && absCurv < 0.0045) {
+          car.aiTargetOffset = Math.max(-safeMaxOff, Math.min(safeMaxOff, other.lateral));
+        } else {
+          const passSign = other.lateral > 0.3 ? -1 : other.lateral < -0.3 ? 1 : (car.index % 2 === 0 ? -1 : 1);
+          car.aiTargetOffset = Math.max(-safeMaxOff, Math.min(safeMaxOff, other.lateral + passSign * 3.8));
+        }
+        override = true;
+        break;
+      }
+
+      if (behind > 5.2 && behind < 36 && Math.abs(latGap) < 6.0) {
+        const nextCurv = track.curvature[(idx + 18) % n];
+        if (Math.abs(nextCurv) > 0.003) {
+          const insideSide = -Math.sign(nextCurv);
+          car.aiTargetOffset = insideSide * halfW * 0.52;
+        } else {
+          car.aiTargetOffset = Math.max(-halfW * 0.52, Math.min(halfW * 0.52, other.lateral * 0.8));
+        }
+        defendingClose = true;
+        override = true;
+        break;
+      }
+    }
+
+    if (!override) {
+      car.aiTargetOffset = desiredOffset;
+    }
+  } else if (car.aiTargetOffset === 0 && Math.abs(desiredOffset) > 0.2) {
+    car.aiTargetOffset = desiredOffset;
+  }
+
+  const tacticalBlend = attackingClose || defendingClose ? 0.88 : 0.72;
+  const blendOffset = car.aiTargetOffset * tacticalBlend + desiredOffset * (1 - tacticalBlend);
+
+  if (
+    raceConfig.laps >= 5 &&
+    !car.pitRequested &&
+    !car.mandatoryStopDone &&
+    car.tireWear < 0.36 &&
+    car.lap < raceConfig.laps
+  ) {
+    car.pitRequested = true;
+    car.pitNextTire = car.tire === 'soft' ? 'medium' : 'hard';
+  }
+
+  let targetLat = blendOffset;
+  if (car.pitRequested && track.isPitActive[idx]) {
+    targetLat = track.pitOffset[idx];
+    car.pitLimiter = true;
+  } else if (!car.inPitLane) {
+    car.pitLimiter = false;
+  }
+
+  const spd = Math.abs(car.speed);
+  const lookDist = Math.max(11, Math.min(34, 8 + spd * 0.28));
+  const lookS = track.wrapS(car.s + lookDist / track.totalLength);
+  track.sampleAtS(lookS, _sampleAhead);
+
+  const tx = _sampleAhead.x + _sampleAhead.nx * targetLat;
+  const tz = _sampleAhead.z + _sampleAhead.nz * targetLat;
+  const dx = tx - car.x;
+  const dz = tz - car.z;
+  const desiredYaw = Math.atan2(dx, dz);
+  let yawErr = desiredYaw - car.yaw;
+  while (yawErr > Math.PI) yawErr -= Math.PI * 2;
+  while (yawErr < -Math.PI) yawErr += Math.PI * 2;
+
+  const speedKmh = spd * 3.6;
+  const aiMaxLock = Math.min(0.34, 0.045 + 0.30 / (1 + Math.pow(speedKmh / 62, 1.32)));
+  const steerCmd = Math.max(-1, Math.min(1, yawErr * 2.55));
+  car.steerRaw += (steerCmd - car.steerRaw) * Math.min(1, dt * 15);
+  car.steerAngle = car.steerRaw * aiMaxLock;
+
+  const speedIdxNow = (idx + 2) % n;
+  const speedIdxSoon = (idx + 6) % n;
+  let targetSpeed = Math.min(track.aiSpeedProfile[speedIdxNow], track.aiSpeedProfile[speedIdxSoon]) * paceMul;
+
+  if (car.drsActive) targetSpeed *= 1.055;
+  if (car.slipstreamFactor > 0.1) targetSpeed *= 1.04;
+  if (attackingClose && !isCorner) targetSpeed *= 1.02;
+
+  if (car.inPitLane && car.pitLimiter) {
+    targetSpeed = Math.min(targetSpeed, 21.6);
+  }
+
+  const speedErr = targetSpeed - car.speed;
+  if (speedErr >= 0.25) {
+    car.throttleActual = 1.0;
+    car.brakeActual = 0;
+  } else if (speedErr > -1.3) {
+    car.throttleActual = Math.max(0.35, 0.78 + speedErr * 0.32);
+    car.brakeActual = 0;
+  } else {
+    car.throttleActual = 0;
+    car.brakeActual = Math.min(1.0, (-speedErr) * 0.28);
+  }
+  car.throttleRaw = car.throttleActual;
+  car.brakeRaw = car.brakeActual;
+
+  car.drsRequested = car.drsAvailable && car.throttleActual > 0.65 && Math.abs(car.steerRaw) < 0.35;
+  const ersThreshold = attackingClose || defendingClose ? 0.08 : 0.26;
+  car.ersActive = car.ersCharge > ersThreshold && car.throttleActual > 0.85 && Math.abs(car.steerRaw) < 0.22;
+}
+
+export function evaluateAerodynamics(cars: CarState[], track: TrackData, dt: number): void {
+  const n = cars.length;
+  for (let i = 0; i < n; i++) {
+    const c = cars[i];
+    let bestTow = 0;
+    let bestTurb = 0;
+
+    const fx = Math.sin(c.yaw);
+    const fz = Math.cos(c.yaw);
+    const rx = Math.cos(c.yaw);
+    const rz = -Math.sin(c.yaw);
+
+    for (let j = 0; j < n; j++) {
+      if (i === j) continue;
+      const lead = cars[j];
+      if (lead.speed < 25) continue;
+
+      const dx = lead.x - c.x;
+      const dz = lead.z - c.z;
+      const dSq = dx * dx + dz * dz;
+      if (dSq > 54 * 54 || dSq < 2.2 * 2.2) continue;
+
+      const ahead = dx * fx + dz * fz;
+      if (ahead < 4.5 || ahead > 52) continue;
+
+      const latOffset = Math.abs(dx * rx + dz * rz);
+      const wakeHalfWidth = 2.0 + (ahead / 52) * 2.4;
+      if (latOffset > wakeHalfWidth) continue;
+
+      const latWeight = 1 - latOffset / wakeHalfWidth;
+
+      const towWeight = ahead < 10 ? (ahead - 4.5) / 5.5 : 1 - (ahead - 10) / 42;
+      const tow = Math.max(0, towWeight * latWeight);
+      if (tow > bestTow) bestTow = tow;
+
+      if (ahead < 28) {
+        const turb = Math.max(0, (1 - (ahead - 4.5) / 23.5) * latWeight);
+        if (turb > bestTurb) bestTurb = turb;
+      }
+    }
+
+    c.slipstreamFactor += (bestTow - c.slipstreamFactor) * Math.min(1, dt * 6);
+    c.turbulenceFactor += (bestTurb - c.turbulenceFactor) * Math.min(1, dt * 6);
+
+    if (c.slipstreamFactor > 0.14 && Math.abs(c.steerAngle) < 0.14) {
+      c.aeroState = 'slipstream';
+    } else if (c.turbulenceFactor > 0.18) {
+      c.aeroState = 'turbulent';
+    } else {
+      c.aeroState = 'laminar';
+    }
+
+    c.buffetPhase += dt * (18 + c.turbulenceFactor * 16);
+    c.drsZone = track.isDrsZone[c.trackIdx] === 1;
+  }
+}
+
+export function stepCarPhysics(
+  car: CarState,
+  track: TrackData,
+  settings: ControlSettings,
+  raceConfig: RaceConfig,
+  raceElapsed: number,
+  drsEnabledByRace: boolean,
+  isCountingDown: boolean,
+  dt: number
+): { hitWall: number; crossedLine: boolean } {
+  const result = { hitWall: 0, crossedLine: false };
+
+  if (car.pitStopped) {
+    car.vx = 0;
+    car.vz = 0;
+    car.speed = 0;
+    car.measuredSpeedMs = 0;
+    car.rpm = IDLE_RPM + 1200 + Math.sin(raceElapsed * 42) * 350;
+    car.pitTimer += dt;
+    if (car.pitTimer >= 2.45) {
+      car.pitStopped = false;
+      car.pitTimer = 0;
+      car.tire = car.pitNextTire;
+      car.tireWear = 1.0;
+      car.tireTemp = TIRE_SPECS[car.tire].optimalTemp - 6;
+      car.pitStopCount++;
+      car.mandatoryStopDone = true;
+      car.pitRequested = false;
+    }
+    return result;
+  }
+
+  if (isCountingDown) {
+    if (car.isPlayer && car.throttleActual > 0.65 && !car.jumpStart) {
+      car.jumpStart = true;
+      car.penaltySec += 5;
+    }
+    car.vx = 0;
+    car.vz = 0;
+    car.speed = 0;
+    car.measuredSpeedMs = 0;
+    car.rpm = IDLE_RPM + car.throttleActual * 6800;
+    car.gear = 1;
+    return result;
+  }
+
+  const prevX = car.x;
+  const prevY = car.y;
+  const prevZ = car.z;
+
+  track.findClosest(car.x, car.z, car.s, _closestOut);
+  car.prevS = car.s;
+  car.s = _closestOut.s;
+  car.lateral = _closestOut.lateral;
+  car.trackIdx = _closestOut.idx;
+  track.sampleAtS(car.s, _sample);
+
+  const inPitSeg = track.isPitActive[car.trackIdx] === 1;
+  const pitCenter = track.pitOffset[car.trackIdx];
+  car.inPitLane = inPitSeg && Math.abs(car.lateral - pitCenter) < 4.5;
+
+  const halfW = track.def.width * 0.5;
+  const absLat = Math.abs(car.lateral);
+  let surfaceGrip = 1.0;
+  let surfaceDrag = 0.0;
+  if (car.inPitLane) {
+    car.surface = 'pit';
+    surfaceGrip = 0.94;
+  } else if (absLat <= halfW * 0.55) {
+    car.surface = 'line';
+    surfaceGrip = 1.04;
+  } else if (absLat <= halfW - 0.15) {
+    car.surface = 'asphalt';
+    surfaceGrip = 0.96;
+  } else if (absLat <= halfW + 1.85 && (car.lateral < 0 ? track.kerbLeft[car.trackIdx] : track.kerbRight[car.trackIdx])) {
+    car.surface = 'kerb';
+    surfaceGrip = 0.85;
+    surfaceDrag = 0.25;
+  } else if (absLat <= halfW + 4.8) {
+    car.surface = 'grass';
+    surfaceGrip = 0.62;
+    surfaceDrag = 1.4;
+  } else {
+    car.surface = 'gravel';
+    surfaceGrip = 0.42;
+    surfaceDrag = 3.8;
+  }
+
+  if (car.inPitLane && car.pitRequested && !car.pitStopped && car.pitTimer === 0) {
+    const dToBox = Math.abs(forwardWrapDist(car.s, track.def.pitBoxS) * track.totalLength);
+    if (dToBox < 14 || Math.abs(car.s - track.def.pitBoxS) * track.totalLength < 14) {
+      car.pitStopped = true;
+      car.pitTimer = 0.001;
+      return result;
+    }
+  }
+
+  if (raceConfig.fiaRules && car.inPitLane && car.speed * 3.6 > 86 && !car.pitSpeedPenalized) {
+    car.pitSpeedPenalized = true;
+    car.penaltySec += 5;
+  }
+  if (!car.inPitLane) {
+    car.pitSpeedPenalized = false;
+  }
+
+  const isTesting = Boolean(raceConfig.isTestingGround);
+  car.drsAvailable =
+    isTesting ||
+    (drsEnabledByRace &&
+      car.drsZone &&
+      !car.inPitLane &&
+      (raceConfig.laps === 0 || car.drsEligibleForZone || !raceConfig.fiaRules));
+  car.drsActive =
+    car.drsAvailable &&
+    car.drsRequested &&
+    (isTesting || (car.throttleActual > 0.35 && car.brakeActual < 0.15));
+
+  const mass = 798 + car.fuelKg;
+  if (car.throttleActual > 0.2 && car.speed > 10) {
+    car.fuelKg = Math.max(2, car.fuelKg - 0.042 * car.throttleActual * dt);
+  }
+
+  const fx = Math.sin(car.yaw);
+  const fz = Math.cos(car.yaw);
+  const rx = Math.cos(car.yaw);
+  const rz = -Math.sin(car.yaw);
+
+  let vLong = car.vx * fx + car.vz * fz;
+  let vLat = car.vx * rx + car.vz * rz;
+
+  const tSpec = TIRE_SPECS[car.tire];
+  const wearFactor = 0.72 + 0.28 * Math.pow(car.tireWear, 0.75);
+  const tempDiff = Math.abs(car.tireTemp - tSpec.optimalTemp);
+  const thermalFactor = Math.max(0.84, 1 - Math.max(0, tempDiff - 14) * 0.0045);
+
+  const vSq = vLong * vLong;
+  const drsDragMul = car.drsActive ? 0.67 : 1.0;
+  const slipDragMul = 1.0 - car.slipstreamFactor * 0.19;
+  const airCdA = 0.96 * (1 / car.team.dragEfficiency) * drsDragMul * slipDragMul;
+  const aeroDrag = 0.5 * 1.225 * airCdA * vSq * Math.sign(vLong);
+
+  const downforceCoeff =
+    3.15 *
+    car.team.aeroGrip *
+    (car.drsActive ? 0.80 : 1.0) *
+    (1 - car.turbulenceFactor * 0.27);
+  const aeroDownforce = 0.5 * 1.225 * downforceCoeff * vSq;
+
+  // Gravity projected onto road surface normal (+1g upright, -1g upside down!)
+  const gravityNormal = mass * 9.81 * Math.cos(_sample.bank);
+  const rawNormalLoad = gravityNormal + aeroDownforce;
+  const detachedFromCeiling = rawNormalLoad <= 0;
+  const normalLoad = Math.max(0, rawNormalLoad);
+
+  car.downforceKg = Math.round(aeroDownforce / 9.81);
+  car.gravityLoadKg = Math.round(gravityNormal / 9.81);
+  car.invertedAngleDeg = Math.round(
+    (((_sample.bank * 180) / Math.PI) % 360 + 360) % 360
+  );
+  car.detachedFromCeiling = detachedFromCeiling;
+
+  const totalGrip = detachedFromCeiling
+    ? 0
+    : tSpec.peakGrip *
+      car.team.mechanicalGrip *
+      surfaceGrip *
+      wearFactor *
+      thermalFactor;
+
+  if (car.shiftCooldown > 0) car.shiftCooldown -= dt;
+
+  if (!car.isPlayer || settings.gearbox === 'auto') {
+    if (car.gear === -1 && vLong <= 1.2) {
+      // Hold Reverse gear while backing up
+    } else {
+      const wheelSpeedRpm = (Math.abs(vLong) / WHEEL_RADIUS) * (60 / (Math.PI * 2));
+      const currentRatio = GEAR_RATIOS[Math.max(1, car.gear)] ?? 1;
+      const estRpm = wheelSpeedRpm * currentRatio * FINAL_DRIVE;
+      if (car.gear < 1) car.gear = 1;
+      if (estRpm > 12150 && car.gear < 8 && car.shiftCooldown <= 0) {
+        car.gear++;
+        car.shiftCooldown = 0.08;
+      } else if (estRpm < 7600 && car.gear > 1 && car.shiftCooldown <= 0 && vLong > 2) {
+        car.gear--;
+        car.shiftCooldown = 0.08;
+      }
+    }
+  }
+
+  const ratio = GEAR_RATIOS[Math.max(1, Math.min(8, car.gear))] * FINAL_DRIVE;
+  const rawRpm = (Math.abs(vLong) / WHEEL_RADIUS) * (60 / (Math.PI * 2)) * ratio;
+  car.rpm = Math.max(IDLE_RPM, Math.min(MAX_RPM, rawRpm + car.throttleActual * 1100));
+
+  const rpmNorm = car.rpm / MAX_RPM;
+  const torqueCurve = 0.62 + 0.52 * Math.sin(Math.min(1, rpmNorm) * Math.PI * 0.85);
+  const ersForce = car.ersActive ? 1950 : 0;
+  if (car.ersActive) {
+    car.ersCharge = Math.max(0, car.ersCharge - 0.17 * dt);
+  } else if (car.brakeActual > 0.15 && vLong > 15) {
+    car.ersCharge = Math.min(1, car.ersCharge + 0.14 * car.brakeActual * dt);
+  } else {
+    car.ersCharge = Math.min(1, car.ersCharge + 0.025 * dt);
+  }
+
+  let driveThrottle = car.throttleActual;
+  if (car.isPlayer && settings.tractionControl !== 'off') {
+    const tcCap = settings.tractionControl === 'full' ? 0.68 : 0.86;
+    if (Math.abs(vLat) > 2.8 && vLong < 42) {
+      driveThrottle = Math.min(driveThrottle, tcCap);
+    }
+  }
+
+  let driveForce = 0;
+  if (car.gear === -1) {
+    driveForce = -driveThrottle * 5800;
+  } else {
+    const powerScale = car.team.enginePower * (vLong < 24 ? 1.15 : 1.0);
+    driveForce = (driveThrottle * 11200 * torqueCurve * (ratio / 11.0) * powerScale + ersForce);
+    if (car.pitLimiter && vLong > 21.8) {
+      driveForce *= Math.max(0, 1 - (vLong - 21.8) * 1.4);
+    }
+  }
+
+  const maxBrakeForce = normalLoad * Math.min(1.85, totalGrip * 1.55);
+  const brakeForce = car.brakeActual * maxBrakeForce * (car.isPlayer && !settings.abs ? 1.08 : 0.98);
+  const longBrake = vLong > 0.35 ? -brakeForce : vLong < -0.35 ? brakeForce : 0;
+
+  const longAccelEst = (driveForce + longBrake - aeroDrag) / mass;
+  const rollingRes = (220 + surfaceDrag * 1100) * Math.sign(vLong);
+  const netLongForce = driveForce + longBrake - aeroDrag - rollingRes;
+
+  const frontWeight = 0.455 + Math.max(-0.045, Math.min(0.065, -longAccelEst * 0.0022));
+  const rearWeight = 1 - frontWeight;
+
+  const vLongSafe = Math.max(3.2, Math.abs(vLong));
+  const steerDir = car.steerAngle * Math.sign(vLong >= -0.2 ? 1 : -1);
+  const frontSlipAngle = Math.atan2(vLat + car.angularVel * 1.65, vLongSafe) - steerDir;
+  const rearSlipAngle = Math.atan2(vLat - car.angularVel * 1.55, vLongSafe);
+
+  const frontLoad = normalLoad * frontWeight;
+  const rearLoad = normalLoad * rearWeight;
+
+  const turbBuffet =
+    car.turbulenceFactor > 0.1
+      ? Math.sin(car.buffetPhase) * car.turbulenceFactor * 420
+      : 0;
+
+  const frontLatForce = -pacejkaLateral(frontSlipAngle, totalGrip * 1.10) * frontLoad * 1.04;
+  const rearLatForce = -pacejkaLateral(rearSlipAngle, totalGrip * 1.22) * rearLoad * 1.06;
+
+  const speedBlend = Math.min(1, Math.abs(vLong) / 5.5);
+  const netLatForce = (frontLatForce + rearLatForce) * speedBlend + turbBuffet;
+  const yawTorque = (frontLatForce * 1.64 - rearLatForce * 1.56) * speedBlend;
+  const yawInertia = 2350;
+
+  vLong += (netLongForce / mass) * dt;
+  vLat += (netLatForce / mass) * dt;
+  car.angularVel += (yawTorque / yawInertia) * dt;
+
+  car.angularVel *= Math.exp(-dt * (4.1 + Math.abs(vLong) / 26));
+  if (Math.abs(car.steerRaw) < 0.04 && Math.abs(vLong) > 10) {
+    vLat *= Math.exp(-dt * 1.6);
+  }
+  if (Math.abs(vLong) < 0.8 && car.throttleActual < 0.05 && car.brakeActual > 0.2) {
+    vLong = 0;
+    vLat = 0;
+    car.angularVel = 0;
+  }
+
+  if (vLong > 106) vLong = 106;
+  if (vLong < -18) vLong = -18;
+
+  const slip = Math.max(Math.abs(frontSlipAngle), Math.abs(rearSlipAngle));
+  car.slipMag = Math.abs(vLong) > 6 ? Math.min(1.6, slip * 3.1) : 0;
+
+  const distStep = Math.abs(vLong) * dt;
+  car.tireWear = Math.max(
+    0.15,
+    car.tireWear - tSpec.wearPerMeter * distStep * (1 + car.slipMag * 0.9 + car.turbulenceFactor * 0.22)
+  );
+  const heatGain = (Math.abs(vLat) * 0.16 + car.brakeActual * 0.9 + car.slipMag * 1.6) * tSpec.heatRate;
+  const coolLoss = (car.tireTemp - 28) * 0.025 * (0.4 + Math.min(1, vLong / 80));
+  car.tireTemp = Math.max(45, Math.min(142, car.tireTemp + (heatGain - coolLoss) * dt));
+
+  car.yaw += car.angularVel * dt;
+  const nfx = Math.sin(car.yaw);
+  const nfz = Math.cos(car.yaw);
+  const nrx = Math.cos(car.yaw);
+  const nrz = -Math.sin(car.yaw);
+
+  car.vx = vLong * nfx + vLat * nrx;
+  car.vz = vLong * nfz + vLat * nrz;
+  car.x += car.vx * dt;
+  car.z += car.vz * dt;
+  car.speed = vLong;
+  car.wheelSpin += (vLong / WHEEL_RADIUS) * dt;
+
+  // --- 4-Corner FIA Barrier Collision (Glancing Scrape + Yaw Deflection + Pit Wall) ---
+  track.findClosest(car.x, car.z, car.s, _closestOut);
+  track.sampleAtS(_closestOut.s, _sample);
+
+  const rLenXZ = Math.hypot(_sample.nx, _sample.nz) || 1;
+  const wallNx = _sample.nx / rLenXZ;
+  const wallNz = _sample.nz / rLenXZ;
+
+  const baseBarrierLat =
+    track.def.width * 0.5 + (track.def.environmentType === 'harbour' ? 2.6 : 11.8);
+
+  let leftWallLat = -baseBarrierLat;
+  let rightWallLat = baseBarrierLat;
+
+  if (track.isPitActive[_closestOut.idx] === 1) {
+    const pitOuter = track.pitOffset[_closestOut.idx] + track.def.pitSide * 4.4;
+    if (track.def.pitSide < 0) {
+      leftWallLat = Math.min(leftWallLat, pitOuter);
+    } else {
+      rightWallLat = Math.max(rightWallLat, pitOuter);
+    }
+  }
+
+  const halfCarW = 0.96;
+  const frontLen = 2.78;
+  const rearLen = -2.28;
+  const cornerLocalX = [-halfCarW, halfCarW, -halfCarW, halfCarW];
+  const cornerLocalZ = [frontLen, frontLen, rearLen, rearLen];
+
+  let maxPenetration = 0;
+  let hitSign = 0;
+  let hitLeverZ = 0;
+
+  for (let c = 0; c < 4; c++) {
+    const lx = cornerLocalX[c];
+    const lz = cornerLocalZ[c];
+    const wx = car.x + lz * nfx + lx * nrx;
+    const wz = car.z + lz * nfz + lx * nrz;
+    const cornerLat = (wx - _sample.x) * wallNx + (wz - _sample.z) * wallNz;
+
+    if (cornerLat > rightWallLat) {
+      const pen = cornerLat - rightWallLat;
+      if (pen > maxPenetration) {
+        maxPenetration = pen;
+        hitSign = 1;
+        hitLeverZ = lz;
+      }
+    } else if (cornerLat < leftWallLat) {
+      const pen = leftWallLat - cornerLat;
+      if (pen > maxPenetration) {
+        maxPenetration = pen;
+        hitSign = -1;
+        hitLeverZ = lz;
+      }
+    }
+  }
+
+  if (maxPenetration > 0 && hitSign !== 0) {
+    car.x -= wallNx * hitSign * maxPenetration;
+    car.z -= wallNz * hitSign * maxPenetration;
+
+    const vn = car.vx * wallNx + car.vz * wallNz;
+    const impactSpeed = vn * hitSign;
+
+    if (impactSpeed > 0) {
+      result.hitWall = Math.min(1, impactSpeed / 16);
+      const restitution = impactSpeed > 14 ? 0.22 : 0.12;
+      const normalImpulse = impactSpeed * (1 + restitution);
+      car.vx -= wallNx * hitSign * normalImpulse;
+      car.vz -= wallNz * hitSign * normalImpulse;
+
+      const scrapeFriction = Math.min(0.28, 0.035 + (impactSpeed / 45) * 0.22);
+      car.vx *= 1 - scrapeFriction;
+      car.vz *= 1 - scrapeFriction;
+
+      const leverSign = hitLeverZ >= 0 ? -1 : 1;
+      const yawDeflect = hitSign * leverSign * Math.min(1.6, impactSpeed * 0.085);
+      car.angularVel = car.angularVel * 0.45 + yawDeflect;
+    } else {
+      car.angularVel *= 0.75;
+    }
+  }
+
+  track.sampleAtS(car.s, _sample);
+  const barrelLiftY = (1 - Math.cos(_sample.bank)) * 12.0;
+  car.y = _sample.y + barrelLiftY + Math.sin(_sample.bank) * car.lateral;
+  if (detachedFromCeiling && Math.cos(_sample.bank) < -0.2) {
+    car.y = Math.max(0.2, car.y - 4.5);
+    result.hitWall = 0.6;
+  }
+
+  const traveledDist = Math.hypot(car.x - prevX, car.y - prevY, car.z - prevZ);
+  car.odometerMeters += traveledDist;
+  const instantDistSpeed = dt > 0 ? traveledDist / dt : 0;
+  car.measuredSpeedMs += (instantDistSpeed - car.measuredSpeedMs) * Math.min(1, dt * 18);
+
+  const targetPitch = Math.max(-0.045, Math.min(0.045, -longAccelEst * 0.0014));
+  const latAccelEst = car.angularVel * vLong;
+  const targetRoll =
+    _sample.bank - Math.max(-0.055, Math.min(0.055, latAccelEst * 0.0013));
+  car.pitch += (targetPitch - car.pitch) * Math.min(1, dt * 10);
+  car.roll += (targetRoll - car.roll) * Math.min(1, dt * 14);
+
+  const dotForward = nfx * _sample.tx + nfz * _sample.tz;
+  car.wrongWay = dotForward < -0.35 && car.speed > 4;
+
+  if (raceConfig.fiaRules && !car.inPitLane && Math.abs(car.lateral) > halfW + 1.55) {
+    car.offTrackTimer += dt;
+    if (car.offTrackTimer > 0.65) {
+      car.trackWarnings++;
+      car.offTrackTimer = -2.2;
+      if (car.trackWarnings >= 4) {
+        car.penaltySec += 5;
+      }
+    }
+  } else {
+    car.offTrackTimer = Math.max(0, car.offTrackTimer - dt * 0.8);
+  }
+
+  if (!car.finished) {
+    car.currentLapTime += dt;
+    const sec: 1 | 2 | 3 = car.s < 0.333 ? 1 : car.s < 0.666 ? 2 : 3;
+    car.sector = sec;
+
+    if (car.prevS > 0.82 && car.s < 0.18 && dotForward > 0.1) {
+      result.crossedLine = true;
+      if (car.currentLapTime > 12) {
+        car.lastLapTime = car.currentLapTime;
+        if (car.bestLapTime === 0 || car.lastLapTime < car.bestLapTime) {
+          car.bestLapTime = car.lastLapTime;
+        }
+      }
+      car.currentLapTime = 0;
+      car.lap++;
+      if (raceConfig.laps > 0 && car.lap > raceConfig.laps) {
+        car.finished = true;
+        car.finishTime = raceElapsed + car.penaltySec;
+      }
+    }
+  }
+
+  car.totalProgress = car.lap + (car.lap === 0 && car.s > 0.5 ? car.s - 1 : car.s);
+  return result;
+}
+
+/**
+ * Oriented Bounding Box (OBB) car-to-car collision with rotational torque & wheel-to-wheel rubbing
+ */
+export function resolveCarCollisions(cars: CarState[]): number {
+  let maxPlayerImpact = 0;
+  const halfW = 0.98;
+  const halfL = 2.45;
+  const broadRad = 5.4;
+  const broadRadSq = broadRad * broadRad;
+
+  for (let i = 0; i < cars.length; i++) {
+    const a = cars[i];
+    if (a.pitStopped) continue;
+
+    const afx = Math.sin(a.yaw);
+    const afz = Math.cos(a.yaw);
+    const arx = Math.cos(a.yaw);
+    const arz = -Math.sin(a.yaw);
+
+    for (let j = i + 1; j < cars.length; j++) {
+      const b = cars[j];
+      if (b.pitStopped) continue;
+
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const dSq = dx * dx + dz * dz;
+      if (dSq > broadRadSq || dSq < 0.0001) continue;
+
+      const bfx = Math.sin(b.yaw);
+      const bfz = Math.cos(b.yaw);
+      const brx = Math.cos(b.yaw);
+      const brz = -Math.sin(b.yaw);
+
+      const axesX = [arx, afx, brx, bfx];
+      const axesZ = [arz, afz, brz, bfz];
+      let minOverlap = Infinity;
+      let mtvX = 0;
+      let mtvZ = 0;
+      let separated = false;
+
+      for (let k = 0; k < 4; k++) {
+        const ax = axesX[k];
+        const az = axesZ[k];
+
+        const projA =
+          halfW * Math.abs(arx * ax + arz * az) +
+          halfL * Math.abs(afx * ax + afz * az);
+        const projB =
+          halfW * Math.abs(brx * ax + brz * az) +
+          halfL * Math.abs(bfx * ax + bfz * az);
+
+        const centerDist = dx * ax + dz * az;
+        const overlap = projA + projB - Math.abs(centerDist);
+
+        if (overlap <= 0) {
+          separated = true;
+          break;
+        }
+        if (overlap < minOverlap) {
+          minOverlap = overlap;
+          const sign = centerDist >= 0 ? 1 : -1;
+          mtvX = ax * sign;
+          mtvZ = az * sign;
+        }
+      }
+
+      if (separated || minOverlap <= 0) continue;
+
+      const sep = minOverlap * 0.52;
+      a.x -= mtvX * sep;
+      a.z -= mtvZ * sep;
+      b.x += mtvX * sep;
+      b.z += mtvZ * sep;
+
+      const rvx = b.vx - a.vx;
+      const rvz = b.vz - a.vz;
+      const relNorm = rvx * mtvX + rvz * mtvZ;
+
+      if (relNorm < 0) {
+        const restitution = 0.25;
+        const impulse = -relNorm * (0.5 + restitution * 0.5);
+        a.vx -= mtvX * impulse;
+        a.vz -= mtvZ * impulse;
+        b.vx += mtvX * impulse;
+        b.vz += mtvZ * impulse;
+
+        const relTangX = rvx - relNorm * mtvX;
+        const relTangZ = rvz - relNorm * mtvZ;
+        a.vx += relTangX * 0.08;
+        a.vz += relTangZ * 0.08;
+        b.vx -= relTangX * 0.08;
+        b.vz -= relTangZ * 0.08;
+
+        const armA = (dx * afx + dz * afz) * (mtvX * arx + mtvZ * arz);
+        const armB = (-dx * bfx - dz * bfz) * (-mtvX * brx - mtvZ * brz);
+        a.angularVel -= Math.max(-1.4, Math.min(1.4, armA * impulse * 0.05));
+        b.angularVel -= Math.max(-1.4, Math.min(1.4, armB * impulse * 0.05));
+
+        if (a.isPlayer || b.isPlayer) {
+          maxPlayerImpact = Math.max(maxPlayerImpact, Math.min(1, Math.abs(relNorm) / 14));
+        }
+      }
+    }
+  }
+  return maxPlayerImpact;
+}
+
+export function isInsideDrsDetection(car: CarState, cars: CarState[], track: TrackData): boolean {
+  for (const dz of track.def.drsZones) {
+    if (inWrapRange(car.s, dz.startS, dz.endS)) {
+      for (const other of cars) {
+        if (other === car) continue;
+        const aheadMeters = forwardWrapDist(car.s, other.s) * track.totalLength;
+        const gapSec = aheadMeters / Math.max(30, car.speed);
+        if (aheadMeters > 4 && gapSec <= 1.05) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+

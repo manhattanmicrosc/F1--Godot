@@ -1,0 +1,618 @@
+import { useState } from 'react';
+import {
+  Calendar,
+  Check,
+  ChevronRight,
+  Flag,
+  Play,
+  RotateCcw,
+  Timer,
+  Trophy,
+  Users,
+  X,
+} from 'lucide-react';
+import { formatLapMs } from '../game/engine';
+import { CAMPAIGN_CALENDAR, F1_POINTS_TABLE } from '../game/storage';
+import { F1_TEAMS } from '../game/teams';
+import { getTrackById } from '../game/tracks';
+import {
+  AIDifficulty,
+  CampaignState,
+  RaceLengthOption,
+  SessionMode,
+} from '../game/types';
+
+interface CampaignModalProps {
+  campaign: CampaignState | null;
+  defaultTeamId: string;
+  defaultDriverIndex: 0 | 1;
+  onStartNewCampaign: (
+    teamId: string,
+    driverIndex: 0 | 1,
+    aiDifficulty: AIDifficulty,
+    raceLaps: RaceLengthOption
+  ) => void;
+  onLaunchSession: (sessionMode: SessionMode) => void;
+  onAdvanceRound: () => void;
+  onResetCampaign: () => void;
+  onClose: () => void;
+}
+
+type CampaignTab = 'weekend' | 'calendar' | 'drivers' | 'constructors';
+
+export function CampaignModal({
+  campaign,
+  defaultTeamId,
+  defaultDriverIndex,
+  onStartNewCampaign,
+  onLaunchSession,
+  onAdvanceRound,
+  onResetCampaign,
+  onClose,
+}: CampaignModalProps) {
+  const [tab, setTab] = useState<CampaignTab>('weekend');
+  const [newTeamId, setNewTeamId] = useState(defaultTeamId);
+  const [newDriverIdx, setNewDriverIdx] = useState<0 | 1>(defaultDriverIndex);
+  const [newDiff, setNewDiff] = useState<AIDifficulty>('pro');
+  const [newLaps, setNewLaps] = useState<RaceLengthOption>(5);
+
+  if (!campaign) {
+    const pickedTeam = F1_TEAMS.find((t) => t.id === newTeamId) ?? F1_TEAMS[0];
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/72 p-4">
+        <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-sm border border-white/15 bg-[#0b0e14] text-zinc-100 shadow-2xl">
+          <div className="flex items-center justify-between border-b border-white/10 px-6 py-4">
+            <div>
+              <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#e10600]">
+                2026 World Championship · {CAMPAIGN_CALENDAR.length} Rounds
+              </div>
+              <h2 className="font-display text-3xl font-bold uppercase tracking-wide text-white">
+                Start New Season
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-sm border border-white/12 p-1.5 text-zinc-400 hover:border-white/35 hover:text-white"
+              aria-label="Close campaign"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          <div className="f1-scroll flex-1 space-y-5 overflow-y-auto p-6">
+            <div>
+              <div className="mb-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-400">
+                Select Constructor
+              </div>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {F1_TEAMS.map((t) => {
+                  const active = t.id === newTeamId;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setNewTeamId(t.id)}
+                      className={`rounded-sm border px-3 py-2 text-left transition ${
+                        active
+                          ? 'border-[#e10600] bg-[#e10600]/12 text-white'
+                          : 'border-white/10 bg-white/[0.02] text-zinc-300 hover:border-white/30'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2">
+                        <span
+                          className="h-3.5 w-1 shrink-0"
+                          style={{
+                            backgroundColor:
+                              t.primaryColor === '#161b18' ? t.secondaryColor : t.primaryColor,
+                          }}
+                        />
+                        <span className="truncate font-display text-base font-bold uppercase">
+                          {t.shortName}
+                        </span>
+                      </div>
+                      <div className="font-mono-num mt-0.5 text-[10px] text-zinc-500">
+                        PWR {Math.round(t.enginePower * 100)} · AERO {Math.round(t.aeroGrip * 100)}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <div className="mb-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-400">
+                  Driver Seat
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {pickedTeam.drivers.map((d, idx) => (
+                    <button
+                      key={d.code}
+                      type="button"
+                      onClick={() => setNewDriverIdx(idx as 0 | 1)}
+                      className={`rounded-sm border px-3 py-2 text-left transition ${
+                        newDriverIdx === idx
+                          ? 'border-white/55 bg-white/12 text-white'
+                          : 'border-white/10 text-zinc-400 hover:border-white/30'
+                      }`}
+                    >
+                      <div className="text-xs font-semibold">{d.name}</div>
+                      <div className="font-mono-num text-[10px] text-zinc-400">
+                        #{d.number} · {d.code}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <div className="mb-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-400">
+                  AI Difficulty
+                </div>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {(['rookie', 'club', 'pro', 'legend'] as AIDifficulty[]).map((d) => (
+                    <button
+                      key={d}
+                      type="button"
+                      onClick={() => setNewDiff(d)}
+                      className={`rounded-sm border py-2 text-[10px] font-bold uppercase tracking-wider transition ${
+                        newDiff === d
+                          ? 'border-[#e10600] bg-[#e10600]/20 text-white'
+                          : 'border-white/10 text-zinc-400 hover:border-white/30'
+                      }`}
+                    >
+                      {d}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <div className="mb-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-400">
+                Grand Prix Distance
+              </div>
+              <div className="grid grid-cols-4 gap-2">
+                {([3, 5, 10, 15] as RaceLengthOption[]).map((l) => (
+                  <button
+                    key={l}
+                    type="button"
+                    onClick={() => setNewLaps(l)}
+                    className={`rounded-sm border py-2 font-mono-num text-xs font-bold uppercase transition ${
+                      newLaps === l
+                        ? 'border-white/55 bg-white/12 text-white'
+                        : 'border-white/10 text-zinc-400 hover:border-white/30'
+                    }`}
+                  >
+                    {l} Laps
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end gap-2 border-t border-white/10 bg-black/35 px-6 py-4">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-sm border border-white/15 px-4 py-2 text-xs font-semibold uppercase tracking-[0.14em] text-zinc-300 hover:border-white/35"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => onStartNewCampaign(newTeamId, newDriverIdx, newDiff, newLaps)}
+              className="flex items-center gap-2 rounded-sm bg-[#e10600] px-5 py-2 text-xs font-bold uppercase tracking-[0.16em] text-white transition hover:bg-[#ff1e14]"
+            >
+              <Play className="h-3.5 w-3.5 fill-current" />
+              <span>Begin Season</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const cal = CAMPAIGN_CALENDAR[campaign.currentRound] ?? CAMPAIGN_CALENDAR[0];
+  const track = getTrackById(cal.trackId);
+  const currentRoundResult = campaign.roundResults.find(
+    (r) => r.roundIndex === campaign.currentRound
+  );
+  const playerStanding = campaign.driverStandings.find((d) => d.isPlayer);
+  const playerPos = playerStanding
+    ? campaign.driverStandings.indexOf(playerStanding) + 1
+    : null;
+  const champion = campaign.driverStandings[0];
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/72 p-4">
+      <div className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-sm border border-white/15 bg-[#0b0e14] text-zinc-100 shadow-2xl">
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-white/10 px-6 py-4">
+          <div>
+            <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#e10600]">
+              {campaign.seasonComplete
+                ? `${campaign.seasonYear} Season Complete`
+                : `Round ${campaign.currentRound + 1} of ${CAMPAIGN_CALENDAR.length} · ${campaign.aiDifficulty.toUpperCase()} AI`}
+            </div>
+            <h2 className="font-display text-3xl font-bold uppercase tracking-wide text-white">
+              {campaign.seasonComplete ? `${champion?.name ?? 'Champion'} Wins Title` : cal.gpName}
+            </h2>
+          </div>
+          <div className="flex items-center gap-4">
+            {playerStanding && (
+              <div className="text-right">
+                <div className="text-[9px] uppercase tracking-[0.16em] text-zinc-400">
+                  Championship
+                </div>
+                <div className="font-mono-num text-base font-bold text-white">
+                  P{playerPos} · {playerStanding.points} pts
+                </div>
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-sm border border-white/12 p-1.5 text-zinc-400 hover:border-white/35 hover:text-white"
+              aria-label="Close campaign"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Navigation Tabs */}
+        <div className="flex border-b border-white/10 bg-black/30 px-4">
+          {[
+            { id: 'weekend' as const, label: 'Race Weekend', icon: Flag },
+            { id: 'calendar' as const, label: 'Calendar', icon: Calendar },
+            { id: 'drivers' as const, label: 'Drivers', icon: Users },
+            { id: 'constructors' as const, label: 'Constructors', icon: Trophy },
+          ].map((item) => {
+            const Icon = item.icon;
+            const active = tab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setTab(item.id)}
+                className={`flex items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-[0.12em] transition ${
+                  active
+                    ? 'border-[#e10600] text-white'
+                    : 'border-transparent text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Body */}
+        <div className="f1-scroll flex-1 overflow-y-auto p-6">
+          {tab === 'weekend' && (
+            <div className="space-y-5">
+              <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/10 pb-4">
+                <div>
+                  <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-400">
+                    {track.location} · {cal.country}
+                  </div>
+                  <div className="font-display text-2xl font-bold uppercase text-white">
+                    {track.name}
+                  </div>
+                  <div className="mt-1 text-xs text-zinc-400">
+                    {(track.lengthMeters / 1000).toFixed(2)} km · {track.downforceLevel} Downforce ·{' '}
+                    {campaign.raceLaps} Laps GP · Points: {F1_POINTS_TABLE.slice(0, 6).join('-')}...
+                  </div>
+                </div>
+                {campaign.playerGridPos && !currentRoundResult && (
+                  <div className="rounded-sm border border-emerald-400/40 bg-emerald-500/10 px-3 py-1.5 text-right">
+                    <div className="text-[9px] font-bold uppercase tracking-[0.14em] text-emerald-300">
+                      Starting Grid
+                    </div>
+                    <div className="font-mono-num font-display text-2xl font-bold leading-none text-white">
+                      P{campaign.playerGridPos}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* 3-Stage F1 Weekend Progression */}
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                {/* Practice */}
+                <div className="flex flex-col justify-between rounded-sm border border-white/10 bg-white/[0.02] p-4">
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-zinc-400">
+                        Session 01
+                      </span>
+                      {campaign.practiceDone && <Check className="h-4 w-4 text-emerald-400" />}
+                    </div>
+                    <h3 className="mt-1 font-display text-2xl font-bold uppercase text-white">
+                      Practice
+                    </h3>
+                    <p className="mt-1 text-xs text-zinc-400">
+                      Free running with full DRS to learn braking zones and tire balance.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onLaunchSession('practice')}
+                    disabled={campaign.seasonComplete}
+                    className="mt-4 flex items-center justify-center gap-1.5 rounded-sm border border-white/20 py-2 text-[11px] font-bold uppercase tracking-[0.14em] text-white transition hover:border-white/50 hover:bg-white/10 disabled:opacity-40"
+                  >
+                    <Timer className="h-3.5 w-3.5" />
+                    <span>{campaign.practiceDone ? 'Run Again' : 'Start Practice'}</span>
+                  </button>
+                </div>
+
+                {/* Qualifying */}
+                <div
+                  className={`flex flex-col justify-between rounded-sm border p-4 ${
+                    !campaign.qualifyingDone && !currentRoundResult
+                      ? 'border-amber-400/45 bg-amber-500/[0.06]'
+                      : 'border-white/10 bg-white/[0.02]'
+                  }`}
+                >
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-amber-300">
+                        Session 02
+                      </span>
+                      {campaign.qualifyingDone && <Check className="h-4 w-4 text-emerald-400" />}
+                    </div>
+                    <h3 className="mt-1 font-display text-2xl font-bold uppercase text-white">
+                      Qualifying
+                    </h3>
+                    <p className="mt-1 text-xs text-zinc-400">
+                      Timed shootout. Your fastest lap locks your exact Grand Prix grid slot.
+                    </p>
+                    {campaign.qualifyingDone && campaign.playerGridPos && (
+                      <div className="font-mono-num mt-2 text-xs font-bold text-emerald-300">
+                        Qualified P{campaign.playerGridPos}
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onLaunchSession('qualifying')}
+                    disabled={campaign.seasonComplete}
+                    className="mt-4 flex items-center justify-center gap-1.5 rounded-sm border border-amber-400/60 bg-amber-500/15 py-2 text-[11px] font-bold uppercase tracking-[0.14em] text-amber-100 transition hover:bg-amber-500/25 disabled:opacity-40"
+                  >
+                    <Timer className="h-3.5 w-3.5" />
+                    <span>{campaign.qualifyingDone ? 'Re-Qualify' : 'Start Qualifying'}</span>
+                  </button>
+                </div>
+
+                {/* Grand Prix */}
+                <div
+                  className={`flex flex-col justify-between rounded-sm border p-4 ${
+                    !currentRoundResult && !campaign.seasonComplete
+                      ? 'border-[#e10600]/60 bg-[#e10600]/[0.08]'
+                      : 'border-white/10 bg-white/[0.02]'
+                  }`}
+                >
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#ff4d45]">
+                        Session 03
+                      </span>
+                      {currentRoundResult && <Check className="h-4 w-4 text-emerald-400" />}
+                    </div>
+                    <h3 className="mt-1 font-display text-2xl font-bold uppercase text-white">
+                      Grand Prix
+                    </h3>
+                    <p className="mt-1 text-xs text-zinc-400">
+                      {campaign.raceLaps}-lap championship race with FIA rules, pits, and points.
+                    </p>
+                  </div>
+                  {currentRoundResult && !campaign.seasonComplete ? (
+                    <button
+                      type="button"
+                      onClick={onAdvanceRound}
+                      className="mt-4 flex items-center justify-center gap-1.5 rounded-sm bg-emerald-600 py-2 text-[11px] font-bold uppercase tracking-[0.14em] text-white transition hover:bg-emerald-500"
+                    >
+                      <span>Next Round</span>
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => onLaunchSession('race')}
+                      disabled={campaign.seasonComplete}
+                      className="mt-4 flex items-center justify-center gap-1.5 rounded-sm bg-[#e10600] py-2 text-[11px] font-bold uppercase tracking-[0.14em] text-white transition hover:bg-[#ff1e14] disabled:opacity-40"
+                    >
+                      <Play className="h-3.5 w-3.5 fill-current" />
+                      <span>
+                        {campaign.qualifyingDone
+                          ? `Race from P${campaign.playerGridPos ?? 12}`
+                          : 'Start Grand Prix'}
+                      </span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {currentRoundResult && (
+                <div className="rounded-sm border border-white/10 bg-black/25 p-4">
+                  <div className="mb-2 text-[10px] font-bold uppercase tracking-[0.16em] text-zinc-400">
+                    Round {campaign.currentRound + 1} Podium & Result
+                  </div>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                    {currentRoundResult.classification.slice(0, 3).map((r) => (
+                      <div
+                        key={r.id}
+                        className="flex items-center justify-between rounded-sm border border-white/10 bg-white/[0.03] px-3 py-2"
+                      >
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono-num text-sm font-bold text-amber-300">
+                            P{r.position}
+                          </span>
+                          <span className="text-xs font-semibold text-white">{r.name}</span>
+                        </div>
+                        <span className="font-mono-num text-[11px] font-bold text-zinc-300">
+                          +{r.points}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {tab === 'calendar' && (
+            <div className="space-y-2">
+              {CAMPAIGN_CALENDAR.map((round, idx) => {
+                const tr = getTrackById(round.trackId);
+                const res = campaign.roundResults.find((r) => r.roundIndex === idx);
+                const isCur = idx === campaign.currentRound;
+                const winner = res?.classification[0];
+                const playerRes = res?.classification.find((c) => c.isPlayer);
+                return (
+                  <div
+                    key={round.trackId}
+                    className={`flex items-center justify-between rounded-sm border px-4 py-3 ${
+                      isCur
+                        ? 'border-[#e10600]/65 bg-[#e10600]/10'
+                        : res
+                        ? 'border-white/10 bg-white/[0.02]'
+                        : 'border-white/8 bg-black/20 opacity-80'
+                    }`}
+                  >
+                    <div className="flex items-center gap-4">
+                      <div className="font-mono-num text-xs font-bold text-zinc-400">
+                        R{String(round.round).padStart(2, '0')}
+                      </div>
+                      <div>
+                        <div className="font-display text-lg font-bold uppercase leading-tight text-white">
+                          {round.gpName}
+                        </div>
+                        <div className="text-[11px] text-zinc-400">
+                          {tr.name} · {round.country}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="text-right font-mono-num text-xs">
+                      {res ? (
+                        <div>
+                          <div className="font-bold text-white">WIN: {winner?.code}</div>
+                          <div className="text-[10px] text-emerald-300">
+                            You: P{playerRes?.position} (+{playerRes?.points})
+                          </div>
+                        </div>
+                      ) : isCur ? (
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-[#ff5a52]">
+                          Active
+                        </span>
+                      ) : (
+                        <span className="text-[11px] text-zinc-500">Upcoming</span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {tab === 'drivers' && (
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-white/10 text-[10px] uppercase tracking-[0.14em] text-zinc-400">
+                <tr>
+                  <th className="py-2 pl-2">Pos</th>
+                  <th className="py-2">Driver</th>
+                  <th className="py-2">Team</th>
+                  <th className="py-2 text-center">Wins</th>
+                  <th className="py-2 text-center">Poles</th>
+                  <th className="py-2 text-center">FL</th>
+                  <th className="py-2 pr-2 text-right">Pts</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/5 font-mono-num">
+                {campaign.driverStandings.map((d, idx) => (
+                  <tr
+                    key={d.id}
+                    className={
+                      d.isPlayer ? 'bg-[#e10600]/16 font-semibold text-white' : 'text-zinc-300'
+                    }
+                  >
+                    <td className="py-2 pl-2 font-bold">{idx + 1}</td>
+                    <td className="py-2 font-sans">
+                      <span
+                        className="mr-2 inline-block h-2.5 w-1"
+                        style={{ backgroundColor: d.teamColor }}
+                      />
+                      {d.name}
+                    </td>
+                    <td className="py-2 font-sans text-zinc-400">{d.teamShort}</td>
+                    <td className="py-2 text-center">{d.wins}</td>
+                    <td className="py-2 text-center">{d.poles}</td>
+                    <td className="py-2 text-center">{d.fastestLaps}</td>
+                    <td className="py-2 pr-2 text-right font-bold text-white">{d.points}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+
+          {tab === 'constructors' && (
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-white/10 text-[10px] uppercase tracking-[0.14em] text-zinc-400">
+                <tr>
+                  <th className="py-2 pl-2">Pos</th>
+                  <th className="py-2">Constructor</th>
+                  <th className="py-2 text-center">Wins</th>
+                  <th className="py-2 pr-2 text-right">Points</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/5 font-mono-num">
+                {campaign.constructorStandings.map((c, idx) => (
+                  <tr key={c.teamId} className="text-zinc-200">
+                    <td className="py-2.5 pl-2 font-bold">{idx + 1}</td>
+                    <td className="py-2.5 font-sans font-semibold text-white">
+                      <span
+                        className="mr-2 inline-block h-2.5 w-1"
+                        style={{ backgroundColor: c.color }}
+                      />
+                      {c.name}
+                    </td>
+                    <td className="py-2.5 text-center">{c.wins}</td>
+                    <td className="py-2.5 pr-2 text-right font-bold text-white">{c.points}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+
+        {/* Footer */}
+        <div className="flex items-center justify-between border-t border-white/10 bg-black/35 px-6 py-3.5">
+          <button
+            type="button"
+            onClick={onResetCampaign}
+            className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-zinc-400 hover:text-red-300"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            <span>Reset Season</span>
+          </button>
+          <div className="flex items-center gap-2">
+            {Object.keys(campaign.qualifyingBestLaps).length > 0 && playerStanding && (
+              <span className="font-mono-num mr-2 hidden text-[11px] text-emerald-300 sm:inline">
+                Quali Best: {formatLapMs(campaign.qualifyingBestLaps[playerStanding.id] ?? 0)}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-sm border border-white/15 px-4 py-2 text-xs font-semibold uppercase tracking-[0.14em] text-zinc-200 hover:border-white/35"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

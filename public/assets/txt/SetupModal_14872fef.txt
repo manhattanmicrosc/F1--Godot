@@ -1,0 +1,504 @@
+import { useEffect, useState } from 'react';
+import { RotateCcw, X } from 'lucide-react';
+import {
+  CameraMode,
+  ControlSettings,
+  DEFAULT_CONTROL_SETTINGS,
+  formatKeyCode,
+  InputMode,
+  KeybindAction,
+  QualityPreset,
+  TractionControlMode,
+} from '../game/types';
+
+interface SetupModalProps {
+  settings: ControlSettings;
+  onSave: (next: ControlSettings) => void;
+  onClose: () => void;
+  onListeningChange: (listening: boolean) => void;
+}
+
+type SetupTab = 'buttons' | 'driving' | 'graphics';
+const KEYBIND_LABELS: Array<{ action: KeybindAction; label: string; hint: string }> = [
+  { action: 'throttle', label: 'Throttle (Progressive)', hint: 'Builds smoothly along pedal curve' },
+  { action: 'brake', label: 'Brake (Progressive)', hint: 'Default Space · Trail-brake pressure ramp' },
+  { action: 'reverse', label: 'Reverse Gear', hint: 'Default Arrow Down · Brakes then reverses' },
+  { action: 'steerLeft', label: 'Steer Left', hint: 'Speed-sensitive progressive lock' },
+  { action: 'steerRight', label: 'Steer Right', hint: 'Speed-sensitive progressive lock' },
+  { action: 'drs', label: 'DRS Flap Open', hint: 'Hold in DRS zone within 1.0s' },
+  { action: 'pit', label: 'Pit Request / Limiter', hint: 'Default Left Shift (80 km/h cap)' },
+  { action: 'ers', label: 'ERS Overtake Boost', hint: 'Hold for MGU-K battery power' },
+  { action: 'gearUp', label: 'Gear Up (Manual)', hint: 'Shift up in manual gearbox mode' },
+  { action: 'gearDown', label: 'Gear Down (Manual)', hint: 'Shift down / reverse from 1st' },
+  { action: 'camera', label: 'Camera View', hint: 'Cycle FPP / T-Cam / TPP' },
+  { action: 'lookBack', label: 'Look Behind', hint: 'Hold for rear mirror view' },
+  { action: 'pause', label: 'Pause / Menu', hint: 'Pause race session' },
+];
+
+
+export function SetupModal({
+  settings,
+  onSave,
+  onClose,
+  onListeningChange,
+}: SetupModalProps) {
+  const [tab, setTab] = useState<SetupTab>('buttons');
+  const [draft, setDraft] = useState<ControlSettings>(() => structuredClone(settings));
+  const [rebinding, setRebinding] = useState<KeybindAction | null>(null);
+
+  useEffect(() => {
+    onListeningChange(rebinding !== null);
+    if (!rebinding) return;
+    const onKey = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.code === 'Backspace') {
+        setRebinding(null);
+        return;
+      }
+      setDraft((prev) => ({
+        ...prev,
+        keyBindings: {
+          ...prev.keyBindings,
+          [rebinding]: e.code,
+        },
+      }));
+      setRebinding(null);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      onListeningChange(false);
+    };
+  }, [rebinding, onListeningChange]);
+
+  const update = <K extends keyof ControlSettings>(key: K, value: ControlSettings[K]) => {
+    setDraft((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const applyAndClose = () => {
+    onSave(draft);
+    onClose();
+  };
+
+  const resetDefaults = () => {
+    setDraft(structuredClone(DEFAULT_CONTROL_SETTINGS));
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/72 p-4">
+      <div className="flex max-h-[88vh] w-full max-w-3xl flex-col rounded border border-white/15 bg-[#0e1218] shadow-2xl">
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-white/10 px-6 py-4">
+          <div>
+            <h2 className="font-display text-2xl font-bold tracking-wide text-white">
+              Controls, Physics Feel &amp; Graphics Setup
+            </h2>
+            <p className="text-xs text-slate-400">
+              Configure progressive steering, throttle, brake curves, DRS &amp; pit buttons. Saved offline.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded p-2 text-slate-400 hover:bg-white/10 hover:text-white cursor-pointer"
+            aria-label="Close setup"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        {/* Segmented Tabs */}
+        <div className="flex gap-1 border-b border-white/10 bg-[#0a0d12] px-6 py-2">
+          {([
+            ['buttons', 'Button Bindings'],
+            ['driving', 'Progressive Controls & Assists'],
+            ['graphics', 'Camera, Quality & Audio'],
+          ] as Array<[SetupTab, string]>).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setTab(id)}
+              className={`rounded px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                tab === id
+                  ? 'bg-[#e10600] text-white'
+                  : 'text-slate-300 hover:bg-white/5 hover:text-white'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {/* Content */}
+        <div className="f1-scroll flex-1 overflow-y-auto px-6 py-5">
+          {tab === 'buttons' && (
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              {KEYBIND_LABELS.map(({ action, label, hint }) => {
+                const isListening = rebinding === action;
+                return (
+                  <div
+                    key={action}
+                    className="flex items-center justify-between gap-3 rounded border border-white/10 bg-[#141922] px-3.5 py-2.5"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-white truncate">{label}</div>
+                      <div className="text-[11px] text-slate-400 truncate">{hint}</div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setRebinding(isListening ? null : action)}
+                      className={`min-w-[96px] rounded border px-3 py-1.5 font-mono-num text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                        isListening
+                          ? 'border-[#e10600] bg-[#e10600] text-white'
+                          : 'border-white/20 bg-[#0b0e13] text-amber-300 hover:border-white/45'
+                      }`}
+                    >
+                      {isListening ? 'Press Key...' : formatKeyCode(draft.keyBindings[action])}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {tab === 'driving' && (
+            <div className="space-y-5">
+              <div>
+                <div className="mb-2 text-xs font-semibold text-white">Steering Input Mode</div>
+                <div className="grid grid-cols-3 gap-2">
+                  {([
+                    ['keyboard', 'Progressive Keyboard'],
+                    ['mouse', 'Mouse Analog Steer'],
+                    ['gamepad', 'Gamepad / Controller'],
+                  ] as Array<[InputMode, string]>).map(([mode, label]) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => update('inputMode', mode)}
+                      className={`rounded border py-2.5 text-xs font-semibold transition-colors cursor-pointer ${
+                        draft.inputMode === mode
+                          ? 'border-[#e10600] bg-[#1e2430] text-white'
+                          : 'border-white/10 bg-[#141922] text-slate-300 hover:border-white/30'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <SliderField
+                  label="Steering Sensitivity"
+                  value={draft.steeringSensitivity}
+                  min={0.4}
+                  max={1.6}
+                  step={0.05}
+                  display={`${Math.round(draft.steeringSensitivity * 100)}%`}
+                  onChange={(v) => update('steeringSensitivity', v)}
+                />
+                <SliderField
+                  label="Steering Attack Rate (Turn-In)"
+                  value={draft.steeringAttackRate}
+                  min={1.8}
+                  max={8.0}
+                  step={0.1}
+                  display={draft.steeringAttackRate.toFixed(1)}
+                  onChange={(v) => update('steeringAttackRate', v)}
+                />
+                <SliderField
+                  label="Steering Return Rate (Centering)"
+                  value={draft.steeringReturnRate}
+                  min={2.5}
+                  max={12.0}
+                  step={0.1}
+                  display={draft.steeringReturnRate.toFixed(1)}
+                  onChange={(v) => update('steeringReturnRate', v)}
+                />
+                <SliderField
+                  label="High-Speed Steering Dampening"
+                  value={draft.speedSensitiveSteer}
+                  min={0.2}
+                  max={1.0}
+                  step={0.05}
+                  display={`${Math.round(draft.speedSensitiveSteer * 100)}%`}
+                  onChange={(v) => update('speedSensitiveSteer', v)}
+                />
+                <SliderField
+                  label="Throttle Progression Curve"
+                  value={draft.throttleProgression}
+                  min={1.0}
+                  max={2.6}
+                  step={0.05}
+                  display={`${draft.throttleProgression.toFixed(2)}x`}
+                  onChange={(v) => update('throttleProgression', v)}
+                />
+                <SliderField
+                  label="Throttle Attack Speed"
+                  value={draft.throttleAttackRate}
+                  min={1.5}
+                  max={7.5}
+                  step={0.1}
+                  display={draft.throttleAttackRate.toFixed(1)}
+                  onChange={(v) => update('throttleAttackRate', v)}
+                />
+                <SliderField
+                  label="Brake Progression Curve"
+                  value={draft.brakeProgression}
+                  min={1.0}
+                  max={2.6}
+                  step={0.05}
+                  display={`${draft.brakeProgression.toFixed(2)}x`}
+                  onChange={(v) => update('brakeProgression', v)}
+                />
+                <SliderField
+                  label="Brake Attack Speed"
+                  value={draft.brakeAttackRate}
+                  min={2.0}
+                  max={9.0}
+                  step={0.1}
+                  display={draft.brakeAttackRate.toFixed(1)}
+                  onChange={(v) => update('brakeAttackRate', v)}
+                />
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 border-t border-white/10 pt-4 sm:grid-cols-3">
+                <div>
+                  <div className="mb-1.5 text-[11px] font-semibold text-slate-400">Traction Control</div>
+                  <div className="flex gap-1">
+                    {(['off', 'medium', 'full'] as TractionControlMode[]).map((tc) => (
+                      <button
+                        key={tc}
+                        type="button"
+                        onClick={() => update('tractionControl', tc)}
+                        className={`flex-1 rounded py-1.5 text-xs font-semibold capitalize cursor-pointer ${
+                          draft.tractionControl === tc
+                            ? 'bg-white text-[#0a0c0f]'
+                            : 'bg-[#171c24] text-slate-300'
+                        }`}
+                      >
+                        {tc}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="mb-1.5 text-[11px] font-semibold text-slate-400">Anti-Lock Brakes</div>
+                  <div className="flex gap-1">
+                    <button
+                      type="button"
+                      onClick={() => update('abs', true)}
+                      className={`flex-1 rounded py-1.5 text-xs font-semibold cursor-pointer ${
+                        draft.abs ? 'bg-white text-[#0a0c0f]' : 'bg-[#171c24] text-slate-300'
+                      }`}
+                    >
+                      On
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => update('abs', false)}
+                      className={`flex-1 rounded py-1.5 text-xs font-semibold cursor-pointer ${
+                        !draft.abs ? 'bg-[#e10600] text-white' : 'bg-[#171c24] text-slate-300'
+                      }`}
+                    >
+                      Off
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <div className="mb-1.5 text-[11px] font-semibold text-slate-400">Gearbox</div>
+                  <div className="flex gap-1">
+                    <button
+                      type="button"
+                      onClick={() => update('gearbox', 'auto')}
+                      className={`flex-1 rounded py-1.5 text-xs font-semibold cursor-pointer ${
+                        draft.gearbox === 'auto' ? 'bg-white text-[#0a0c0f]' : 'bg-[#171c24] text-slate-300'
+                      }`}
+                    >
+                      Auto
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => update('gearbox', 'manual')}
+                      className={`flex-1 rounded py-1.5 text-xs font-semibold cursor-pointer ${
+                        draft.gearbox === 'manual' ? 'bg-white text-[#0a0c0f]' : 'bg-[#171c24] text-slate-300'
+                      }`}
+                    >
+                      Manual
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {tab === 'graphics' && (
+            <div className="space-y-5">
+              <div>
+                <div className="mb-2 text-xs font-semibold text-white">Default Camera Perspective</div>
+                                <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                  {([
+                    ['fpp', 'FPP Cockpit'],
+                    ['tcam', 'Onboard T-Cam'],
+                    ['tpp_near', 'TPP Chase Near'],
+                    ['tpp_far', 'TPP Chase Far'],
+                    ['showroom', 'Showroom Orbit'],
+                  ] as Array<[CameraMode, string]>).map(([mode, label]) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => update('defaultCamera', mode)}
+                      className={`rounded border py-2.5 text-xs font-semibold cursor-pointer ${
+                        draft.defaultCamera === mode
+                          ? 'border-[#e10600] bg-[#1e2430] text-white'
+                          : 'border-white/10 bg-[#141922] text-slate-300'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
+              </div>
+
+              <div>
+                <div className="mb-2 text-xs font-semibold text-white">
+                  Graphics Quality Preset (Low-End Friendly)
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {([
+                    ['low', 'Low (Max FPS)', '1.0x scale · Fastest for HD 5500'],
+                    ['medium', 'Medium (i5 5th Gen)', '1.0x scale · Crisp 512 shadows'],
+                    ['high', 'High (Dedicated GPU)', '1.5x scale · AA + dense scenery'],
+                  ] as Array<[QualityPreset, string, string]>).map(([q, label, desc]) => (
+                    <button
+                      key={q}
+                      type="button"
+                      onClick={() => update('quality', q)}
+                      className={`rounded border p-3 text-left cursor-pointer ${
+                        draft.quality === q
+                          ? 'border-[#e10600] bg-[#1e2430]'
+                          : 'border-white/10 bg-[#141922]'
+                      }`}
+                    >
+                      <div className="text-xs font-bold text-white">{label}</div>
+                      <div className="mt-0.5 text-[11px] text-slate-400">{desc}</div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <SliderField
+                  label="Base Field of View (FOV)"
+                  value={draft.fovBase}
+                  min={56}
+                  max={82}
+                  step={1}
+                  display={`${draft.fovBase}°`}
+                  onChange={(v) => update('fovBase', v)}
+                />
+                <SliderField
+                  label="Master Audio Volume"
+                  value={draft.masterVolume}
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  display={draft.muted ? 'Muted' : `${Math.round(draft.masterVolume * 100)}%`}
+                  onChange={(v) => {
+                    update('masterVolume', v);
+                    if (v > 0 && draft.muted) update('muted', false);
+                  }}
+                />
+              </div>
+
+              <div className="flex items-center justify-between rounded border border-white/10 bg-[#141922] px-4 py-3">
+                <div>
+                  <div className="text-xs font-semibold text-white">Engine &amp; Effects Audio</div>
+                  <div className="text-[11px] text-slate-400">Procedural V6 turbo-hybrid audio synthesis</div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => update('muted', !draft.muted)}
+                  className={`rounded px-4 py-1.5 text-xs font-semibold cursor-pointer ${
+                    draft.muted ? 'bg-[#e10600] text-white' : 'bg-white text-[#0a0c0f]'
+                  }`}
+                >
+                  {draft.muted ? 'Unmute' : 'Mute'}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Footer */}
+        <div className="flex items-center justify-between border-t border-white/10 bg-[#0a0d12] px-6 py-3.5">
+          <button
+            type="button"
+            onClick={resetDefaults}
+            className="flex items-center gap-1.5 text-xs font-semibold text-slate-400 hover:text-white cursor-pointer"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            <span>Reset Defaults</span>
+          </button>
+
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded border border-white/15 px-4 py-2 text-xs font-semibold text-slate-200 hover:border-white/35 cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={applyAndClose}
+              className="rounded bg-[#e10600] px-5 py-2 text-xs font-bold text-white hover:bg-[#ff1b15] cursor-pointer"
+            >
+              Save &amp; Apply
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SliderField({
+  label,
+  value,
+  min,
+  max,
+  step,
+  display,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  display: string;
+  onChange: (val: number) => void;
+}) {
+  return (
+    <div className="rounded border border-white/10 bg-[#141922] px-3.5 py-2.5">
+      <div className="mb-2 flex items-center justify-between text-xs">
+        <span className="font-medium text-slate-200">{label}</span>
+        <span className="font-mono-num font-bold text-white">{display}</span>
+      </div>
+      <input
+        type="range"
+        className="f1-slider"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        onChange={(e) => onChange(parseFloat(e.target.value))}
+      />
+    </div>
+  );
+}

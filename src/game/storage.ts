@@ -1,0 +1,472 @@
+import { F1_TEAMS } from './teams';
+import {
+  AIDifficulty,
+  CameraMode,
+  CampaignConstructorStanding,
+  CampaignDriverStanding,
+  CampaignRoundResult,
+  CampaignState,
+  ControlSettings,
+  DEFAULT_CONTROL_SETTINGS,
+  DEFAULT_KEYBINDINGS,
+  DEFAULT_KEYBINDINGS_P2,
+  InputMode,
+  KeyBindings,
+  QualityPreset,
+  RaceConfig,
+  RaceLengthOption,
+  StandingEntry,
+  TractionControlMode,
+  WeatherPreset,
+} from './types';
+
+const CONTROLS_KEY = 'apexgp_controls_v1';
+const RACE_CONFIG_KEY = 'apexgp_race_config_v1';
+const BEST_LAPS_KEY = 'apexgp_best_laps_v1';
+const TRAINING_LAB_UNLOCKED_KEY = 'apexgp_training_lab_unlocked_v1';
+
+export function loadTrainingLabUnlocked(): boolean {
+  try {
+    return localStorage.getItem(TRAINING_LAB_UNLOCKED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function saveTrainingLabUnlocked(unlocked: boolean): void {
+  try {
+    localStorage.setItem(TRAINING_LAB_UNLOCKED_KEY, unlocked ? '1' : '0');
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export const DEFAULT_RACE_CONFIG: RaceConfig = {
+  teamId: 'ferrari',
+  driverIndex: 0,
+  trackId: 'monza',
+  laps: 5,
+  aiDifficulty: 'pro',
+  startTire: 'medium',
+  gridStart: 'mid',
+  fiaRules: true,
+  weather: 'golden',
+  twoPlayer: false,
+  p2TeamId: 'redbull',
+  p2DriverIndex: 0,
+  p2StartTire: 'medium',
+};
+
+const VALID_INPUT_MODES: InputMode[] = ['keyboard', 'mouse', 'gamepad'];
+const VALID_TC_MODES: TractionControlMode[] = ['off', 'medium', 'full'];
+const VALID_CAMERAS: CameraMode[] = ['fpp', 'tcam', 'tpp_near', 'tpp_far', 'showroom'];
+const VALID_QUALITIES: QualityPreset[] = ['low', 'medium', 'high'];
+const VALID_WEATHER: WeatherPreset[] = ['golden', 'clear', 'overcast', 'rain'];
+
+function clampNum(val: unknown, fallback: number, min: number, max: number): number {
+  if (typeof val !== 'number' || !Number.isFinite(val)) return fallback;
+  return Math.max(min, Math.min(max, val));
+}
+
+function normalizeKeyBindings(raw: unknown, defaults: KeyBindings = DEFAULT_KEYBINDINGS): KeyBindings {
+  const out: KeyBindings = { ...defaults };
+  if (!raw || typeof raw !== 'object') return out;
+  const src = raw as Record<string, unknown>;
+  (Object.keys(defaults) as Array<keyof KeyBindings>).forEach((action) => {
+    const val = src[action];
+    if (typeof val === 'string' && val.trim().length > 0) {
+      out[action] = val.trim();
+    }
+  });
+  return out;
+}
+
+export function normalizeControlSettings(raw: unknown): ControlSettings {
+  if (!raw || typeof raw !== 'object') {
+    return {
+      ...DEFAULT_CONTROL_SETTINGS,
+      keyBindings: { ...DEFAULT_KEYBINDINGS },
+      keyBindingsP2: { ...DEFAULT_KEYBINDINGS_P2 },
+    };
+  }
+  const p = raw as Partial<ControlSettings>;
+  return {
+    inputMode: VALID_INPUT_MODES.includes(p.inputMode as InputMode)
+      ? (p.inputMode as InputMode)
+      : DEFAULT_CONTROL_SETTINGS.inputMode,
+    steeringSensitivity: clampNum(
+      p.steeringSensitivity,
+      DEFAULT_CONTROL_SETTINGS.steeringSensitivity,
+      0.4,
+      1.6
+    ),
+    steeringAttackRate: clampNum(
+      p.steeringAttackRate,
+      DEFAULT_CONTROL_SETTINGS.steeringAttackRate,
+      1.5,
+      8.0
+    ),
+    steeringReturnRate: clampNum(
+      p.steeringReturnRate,
+      DEFAULT_CONTROL_SETTINGS.steeringReturnRate,
+      2.5,
+      12.0
+    ),
+    speedSensitiveSteer: clampNum(
+      p.speedSensitiveSteer,
+      DEFAULT_CONTROL_SETTINGS.speedSensitiveSteer,
+      0.2,
+      1.0
+    ),
+    steeringLinearity: clampNum(
+      p.steeringLinearity,
+      DEFAULT_CONTROL_SETTINGS.steeringLinearity ?? 1.5,
+      1.0,
+      3.0
+    ),
+    steeringMaxAngleDeg: clampNum(
+      p.steeringMaxAngleDeg,
+      DEFAULT_CONTROL_SETTINGS.steeringMaxAngleDeg ?? 21,
+      12,
+      32
+    ),
+    throttleProgression: clampNum(
+      p.throttleProgression,
+      DEFAULT_CONTROL_SETTINGS.throttleProgression,
+      1.0,
+      2.6
+    ),
+    throttleAttackRate: clampNum(
+      p.throttleAttackRate,
+      DEFAULT_CONTROL_SETTINGS.throttleAttackRate,
+      1.5,
+      7.5
+    ),
+    brakeProgression: clampNum(
+      p.brakeProgression,
+      DEFAULT_CONTROL_SETTINGS.brakeProgression,
+      1.0,
+      2.6
+    ),
+    brakeAttackRate: clampNum(
+      p.brakeAttackRate,
+      DEFAULT_CONTROL_SETTINGS.brakeAttackRate,
+      2.0,
+      9.0
+    ),
+    brakeBias: clampNum(p.brakeBias, DEFAULT_CONTROL_SETTINGS.brakeBias, 50, 65),
+    tractionControl: VALID_TC_MODES.includes(p.tractionControl as TractionControlMode)
+      ? (p.tractionControl as TractionControlMode)
+      : DEFAULT_CONTROL_SETTINGS.tractionControl,
+    abs: typeof p.abs === 'boolean' ? p.abs : DEFAULT_CONTROL_SETTINGS.abs,
+    gearbox: p.gearbox === 'manual' || p.gearbox === 'auto' ? p.gearbox : DEFAULT_CONTROL_SETTINGS.gearbox,
+    defaultCamera: VALID_CAMERAS.includes(p.defaultCamera as CameraMode)
+      ? (p.defaultCamera as CameraMode)
+      : DEFAULT_CONTROL_SETTINGS.defaultCamera,
+    fovBase: clampNum(p.fovBase, DEFAULT_CONTROL_SETTINGS.fovBase, 56, 82),
+    quality: VALID_QUALITIES.includes(p.quality as QualityPreset)
+      ? (p.quality as QualityPreset)
+      : DEFAULT_CONTROL_SETTINGS.quality,
+    masterVolume: clampNum(p.masterVolume, DEFAULT_CONTROL_SETTINGS.masterVolume, 0, 1),
+    muted: typeof p.muted === 'boolean' ? p.muted : DEFAULT_CONTROL_SETTINGS.muted,
+    keyBindings: normalizeKeyBindings(p.keyBindings, DEFAULT_KEYBINDINGS),
+    keyBindingsP2: normalizeKeyBindings(p.keyBindingsP2, DEFAULT_KEYBINDINGS_P2),
+  };
+}
+
+export function loadControlSettings(): ControlSettings {
+  try {
+    const raw = localStorage.getItem(CONTROLS_KEY);
+    if (!raw) return normalizeControlSettings(null);
+    return normalizeControlSettings(JSON.parse(raw));
+  } catch {
+    return normalizeControlSettings(null);
+  }
+}
+
+export function saveControlSettings(settings: ControlSettings): void {
+  try {
+    const clean = normalizeControlSettings(settings);
+    localStorage.setItem(CONTROLS_KEY, JSON.stringify(clean));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function loadRaceConfig(): RaceConfig {
+  try {
+    const raw = localStorage.getItem(RACE_CONFIG_KEY);
+    if (!raw) return { ...DEFAULT_RACE_CONFIG };
+    const parsed = JSON.parse(raw) as Partial<RaceConfig>;
+    const weather = VALID_WEATHER.includes(parsed.weather as WeatherPreset)
+      ? (parsed.weather as WeatherPreset)
+      : DEFAULT_RACE_CONFIG.weather;
+    const labUnlocked = loadTrainingLabUnlocked();
+    const isLockedLab = !labUnlocked && (parsed.trackId === 'proving_ground' || Boolean(parsed.isTestingGround));
+    return {
+      ...DEFAULT_RACE_CONFIG,
+      ...parsed,
+      trackId: isLockedLab ? 'monza' : (parsed.trackId ?? DEFAULT_RACE_CONFIG.trackId),
+      isTestingGround: isLockedLab ? false : parsed.isTestingGround,
+      sessionMode: isLockedLab ? 'race' : parsed.sessionMode,
+      driverIndex: parsed.driverIndex === 1 ? 1 : 0,
+      p2DriverIndex: parsed.p2DriverIndex === 1 ? 1 : 0,
+      twoPlayer: Boolean(parsed.twoPlayer),
+      p2TeamId: typeof parsed.p2TeamId === 'string' ? parsed.p2TeamId : DEFAULT_RACE_CONFIG.p2TeamId,
+      weather,
+    };
+  } catch {
+    return { ...DEFAULT_RACE_CONFIG };
+  }
+}
+
+export function saveRaceConfig(cfg: RaceConfig): void {
+  try {
+    localStorage.setItem(RACE_CONFIG_KEY, JSON.stringify(cfg));
+  } catch {
+    // ignore
+  }
+}
+
+export function loadBestLaps(): Record<string, number> {
+  try {
+    const raw = localStorage.getItem(BEST_LAPS_KEY);
+    if (!raw) return {};
+    return JSON.parse(raw);
+  } catch {
+    return {};
+  }
+}
+
+export function saveBestLap(trackId: string, lapMs: number): boolean {
+  try {
+    const all = loadBestLaps();
+    if (!all[trackId] || lapMs < all[trackId]) {
+      all[trackId] = lapMs;
+      localStorage.setItem(BEST_LAPS_KEY, JSON.stringify(all));
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/*  F1 Season Campaign Persistence & Scoring                                  */
+/* -------------------------------------------------------------------------- */
+
+const CAMPAIGN_KEY = 'apexgp_campaign_v1';
+
+export const F1_POINTS_TABLE = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
+
+export const CAMPAIGN_CALENDAR: Array<{
+  round: number;
+  trackId: string;
+  gpName: string;
+  country: string;
+  defaultWeather: WeatherPreset;
+}> = [
+  { round: 1, trackId: 'interlagos', gpName: 'São Paulo Grand Prix', country: 'BRA', defaultWeather: 'clear' },
+  { round: 2, trackId: 'monaco', gpName: 'Monaco Grand Prix', country: 'MON', defaultWeather: 'golden' },
+  { round: 3, trackId: 'silverstone', gpName: 'British Grand Prix', country: 'GBR', defaultWeather: 'overcast' },
+  { round: 4, trackId: 'spa', gpName: 'Belgian Grand Prix', country: 'BEL', defaultWeather: 'rain' },
+  { round: 5, trackId: 'nurburgring', gpName: 'Eifel Grand Prix', country: 'GER', defaultWeather: 'overcast' },
+  { round: 6, trackId: 'monza', gpName: 'Italian Grand Prix', country: 'ITA', defaultWeather: 'golden' },
+  { round: 7, trackId: 'suzuka', gpName: 'Japanese Grand Prix', country: 'JPN', defaultWeather: 'clear' },
+  { round: 8, trackId: 'nordschleife', gpName: 'Nordschleife Finale', country: 'GER', defaultWeather: 'golden' },
+];
+
+export function buildEmptyStandings(
+  playerTeamId: string,
+  playerDriverIndex: 0 | 1
+): {
+  drivers: CampaignDriverStanding[];
+  constructors: CampaignConstructorStanding[];
+} {
+  const drivers: CampaignDriverStanding[] = [];
+  const constructors: CampaignConstructorStanding[] = [];
+  for (const team of F1_TEAMS) {
+    const teamColor =
+      team.primaryColor === '#161b18' ? team.secondaryColor : team.primaryColor;
+    constructors.push({
+      teamId: team.id,
+      name: team.name,
+      shortName: team.shortName,
+      color: teamColor,
+      points: 0,
+      wins: 0,
+    });
+    team.drivers.forEach((d, idx) => {
+      drivers.push({
+        id: `${team.id}-${d.code}`,
+        code: d.code,
+        name: d.name,
+        number: d.number,
+        teamId: team.id,
+        teamShort: team.shortName,
+        teamColor,
+        points: 0,
+        wins: 0,
+        podiums: 0,
+        poles: 0,
+        fastestLaps: 0,
+        isPlayer: team.id === playerTeamId && idx === playerDriverIndex,
+      });
+    });
+  }
+  return { drivers, constructors };
+}
+
+export function createDefaultCampaignState(
+  teamId = DEFAULT_RACE_CONFIG.teamId,
+  driverIndex: 0 | 1 = DEFAULT_RACE_CONFIG.driverIndex,
+  aiDifficulty: AIDifficulty = 'pro',
+  raceLaps: RaceLengthOption = 5
+): CampaignState {
+  const { drivers, constructors } = buildEmptyStandings(teamId, driverIndex);
+  return {
+    seasonYear: 2026,
+    teamId,
+    driverIndex,
+    aiDifficulty,
+    raceLaps,
+    currentRound: 0,
+    practiceDone: false,
+    qualifyingDone: false,
+    qualifyingGrid: [],
+    qualifyingBestLaps: {},
+    playerGridPos: null,
+    roundResults: [],
+    driverStandings: drivers,
+    constructorStandings: constructors,
+    seasonComplete: false,
+  };
+}
+
+export function loadCampaignState(): CampaignState | null {
+  try {
+    const raw = localStorage.getItem(CAMPAIGN_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as CampaignState;
+    if (!parsed || !Array.isArray(parsed.driverStandings) || !Array.isArray(parsed.constructorStandings)) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function saveCampaignState(state: CampaignState): void {
+  try {
+    localStorage.setItem(CAMPAIGN_KEY, JSON.stringify(state));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function clearCampaignState(): void {
+  try {
+    localStorage.removeItem(CAMPAIGN_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+export function applyRaceResultToCampaign(
+  state: CampaignState,
+  standings: StandingEntry[]
+): CampaignState {
+  const roundIdx = state.currentRound;
+  const cal = CAMPAIGN_CALENDAR[roundIdx];
+  if (!cal) return state;
+
+  // Prevent double-scoring the same round
+  if (state.roundResults.some((r) => r.roundIndex === roundIdx)) {
+    return state;
+  }
+
+  const fastest = standings
+    .filter((s) => s.bestLap > 0)
+    .sort((a, b) => a.bestLap - b.bestLap)[0];
+  const poleId = state.qualifyingGrid[0] ?? null;
+
+  const drivers = state.driverStandings.map((d) => ({ ...d }));
+  const constructors = state.constructorStandings.map((c) => ({ ...c }));
+
+  const classification: CampaignRoundResult['classification'] = standings.map((s) => {
+    const basePts = s.position <= F1_POINTS_TABLE.length ? F1_POINTS_TABLE[s.position - 1] : 0;
+    const gotFastest = Boolean(fastest && fastest.id === s.id && s.position <= 10);
+    const totalPts = basePts + (gotFastest ? 1 : 0);
+
+    const dEntry = drivers.find((d) => d.id === s.id);
+    if (dEntry) {
+      dEntry.points += totalPts;
+      if (s.position === 1) dEntry.wins += 1;
+      if (s.position <= 3) dEntry.podiums += 1;
+      if (poleId && dEntry.id === poleId) dEntry.poles += 1;
+      if (fastest && fastest.id === dEntry.id) dEntry.fastestLaps += 1;
+    }
+
+    const cEntry = constructors.find((c) => c.teamId === s.teamId);
+    if (cEntry) {
+      cEntry.points += totalPts;
+      if (s.position === 1) cEntry.wins += 1;
+    }
+
+    return {
+      id: s.id,
+      name: s.name,
+      code: s.code,
+      teamId: s.teamId,
+      teamShort: s.teamShort,
+      teamColor: s.teamColor,
+      position: s.position,
+      points: totalPts,
+      bestLapMs: s.bestLap,
+      fastestLap: Boolean(fastest && fastest.id === s.id),
+      isPlayer: s.isPlayer,
+    };
+  });
+
+  drivers.sort((a, b) => b.points - a.points || b.wins - a.wins || b.podiums - a.podiums);
+  constructors.sort((a, b) => b.points - a.points || b.wins - a.wins);
+
+  const result: CampaignRoundResult = {
+    roundIndex: roundIdx,
+    trackId: cal.trackId,
+    classification,
+    poleId,
+    fastestLapId: fastest ? fastest.id : null,
+  };
+
+  const nextResults = [...state.roundResults, result];
+  const isFinal = roundIdx >= CAMPAIGN_CALENDAR.length - 1;
+
+  const updated: CampaignState = {
+    ...state,
+    roundResults: nextResults,
+    driverStandings: drivers,
+    constructorStandings: constructors,
+    seasonComplete: isFinal,
+  };
+  saveCampaignState(updated);
+  return updated;
+}
+
+export function advanceCampaignRound(state: CampaignState): CampaignState {
+  const nextRound = Math.min(CAMPAIGN_CALENDAR.length - 1, state.currentRound + 1);
+  const updated: CampaignState = {
+    ...state,
+    currentRound: nextRound,
+    practiceDone: false,
+    qualifyingDone: false,
+    qualifyingGrid: [],
+    qualifyingBestLaps: {},
+    playerGridPos: null,
+  };
+  saveCampaignState(updated);
+  return updated;
+}
+

@@ -1,0 +1,45 @@
+2026-12-26T14:21:21.5679157Z ##[group]Run gradle/actions/setup-gradle@v4
+2026-12-26T14:21:21.5679529Z with:
+2026-12-26T14:21:21.5679972Z   gradle-version: 8.7
+2026-12-26T14:21:21.5680212Z   cache-disabled: false
+2026-12-26T14:21:21.5680450Z   cache-read-only: false
+2026-12-26T14:21:21.5680694Z   cache-write-only: false
+2026-12-26T14:21:21.5680956Z   cache-overwrite-existing: false
+2026-12-26T14:21:21.5681229Z   cache-cleanup: on-success
+2026-12-26T14:21:21.5681522Z   gradle-home-cache-includes: caches
+notifications
+
+2026-12-26T14:21:21.5681859Z   add-job-summary: always
+2026-12-26T14:21:21.5682122Z   add-job-summary-as-pr-comment: never
+2026-12-26T14:21:21.5682611Z   dependency-graph: disabled
+2026-12-26T14:21:21.5682939Z   dependency-graph-report-dir: dependency-graph-reports
+2026-12-26T14:21:21.5683312Z   dependency-graph-continue-on-failure: true
+2026-12-26T14:21:21.5683625Z   build-scan-publish: false
+2026-12-26T14:21:21.5683879Z   validate-wrappers: true
+2026-12-26T14:21:21.5684143Z   allow-snapshot-wrappers: false
+2026-12-26T14:21:21.5684477Z   gradle-home-cache-strict-match: false
+2026-12-26T14:21:21.5684774Z   workflow-job-context: null
+2026-12-26T14:21:21.5687625Z   github-token: ***
+2026-12-26T14:21:21.5687843Z env:
+2026-12-26T14:21:21.5688154Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+2026-12-26T14:21:21.5688658Z   JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+2026-12-26T14:21:21.5689052Z   MAVEN_ARGS: -ntp
+2026-12-26T14:21:21.5689262Z ##[endgroup]
+2026-12-26T14:21:22.0294501Z Merged default JDK locations into /home/runner/.m2/toolchains.xml
+2026-12-26T14:21:22.0303166Z Preparing cache for cleanup.
+2026-12-26T14:21:22.0333505Z ##[group]Restore Gradle state from cache
+2026-12-26T14:21:22.1575440Z Gradle User Home cache not found. Will initialize empty.
+2026-12-26T14:21:22.1613191Z ##[endgroup]
+2026-12-26T14:21:22.1692516Z ##[group]All Gradle Wrapper jars are valid
+2026-12-26T14:21:22.1722828Z 
+2026-12-26T14:21:22.1731394Z ##[endgroup]
+2026-12-26T14:21:22.2295827Z ##[group]Provision Gradle 8.7
+2026-12-26T14:21:25.7427557Z Gradle distribution 8.7 not found in cache. Will download.
+2026-12-26T14:21:26.6185053Z Downloaded https://services.gradle.org/distributions/gradle-8.7-bin.zip to /home/runner/work/_temp/.gradle-actions/gradle-installations/downloads/gradle-8.7-bin.zip (size 134184980)
+2026-12-26T14:21:26.6443087Z [command]/usr/bin/tar --posix -cf cache.tzst --exclude cache.tzst -P -C /home/runner/work/F1-/F1- --files-from manifest.txt --use-compress-program zstdmt
+2026-12-26T14:21:27.9423410Z Sent 113377280 of 133909426 (84.7%), 107.8 MBs/sec
+2026-12-26T14:21:28.3790080Z Sent 133909426 of 133909426 (100.0%), 88.3 MBs/sec
+2026-12-26T14:21:28.5750000Z [command]/usr/bin/unzip -o -q /home/runner/work/_temp/.gradle-actions/gradle-installations/downloads/gradle-8.7-bin.zip
+2026-12-26T14:21:29.5348306Z Extracted Gradle 8.7 to /home/runner/work/_temp/.gradle-actions/gradle-installations/installs/gradle-8.7
+2026-12-26T14:21:29.5349945Z Provisioned Gradle executable /home/runner/work/_temp/.gradle-actions/gradle-installations/installs/gradle-8.7/bin/gradle
+2026-12-26T14:21:29.5351123Z ##[endgroup]

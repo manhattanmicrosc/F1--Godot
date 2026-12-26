@@ -1,0 +1,73 @@
+2026-12-26T14:20:24.2420483Z ##[group]Run actions/checkout@v5
+2026-12-26T14:20:24.2421594Z with:
+2026-12-26T14:20:24.2422115Z   repository: manhattanmicrosc/F1-
+2026-12-26T14:20:24.2427320Z   token: ***
+2026-12-26T14:20:24.2427805Z   ssh-strict: true
+2026-12-26T14:20:24.2428277Z   ssh-user: git
+2026-12-26T14:20:24.2428753Z   persist-credentials: true
+2026-12-26T14:20:24.2429295Z   clean: true
+2026-12-26T14:20:24.2429764Z   sparse-checkout-cone-mode: true
+2026-12-26T14:20:24.2430346Z   fetch-depth: 1
+2026-12-26T14:20:24.2430816Z   fetch-tags: false
+2026-12-26T14:20:24.2431300Z   show-progress: true
+2026-12-26T14:20:24.2431785Z   lfs: false
+2026-12-26T14:20:24.2432252Z   submodules: false
+2026-12-26T14:20:24.2432864Z   set-safe-directory: true
+2026-12-26T14:20:24.2433433Z   allow-unsafe-pr-checkout: false
+2026-12-26T14:20:24.2434351Z ##[endgroup]
+2026-12-26T14:20:24.3656792Z Syncing repository: manhattanmicrosc/F1-
+2026-12-26T14:20:24.3660026Z ##[group]Getting Git version info
+2026-12-26T14:20:24.3661294Z Working directory is '/home/runner/work/F1-/F1-'
+2026-12-26T14:20:24.3663668Z [command]/usr/bin/git version
+2026-12-26T14:20:24.3738365Z git version 2.56.1
+2026-12-26T14:20:24.3785649Z ##[endgroup]
+2026-12-26T14:20:24.3833656Z Temporarily overriding HOME='/home/runner/work/_temp/29a8dcd1-d273-4b47-b507-af6af509271b' before making global git config changes
+2026-12-26T14:20:24.3845424Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-26T14:20:24.3847266Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/F1-/F1-
+2026-12-26T14:20:24.3974714Z Deleting the contents of '/home/runner/work/F1-/F1-'
+2026-12-26T14:20:24.3977026Z ##[group]Initializing the repository
+2026-12-26T14:20:24.3978309Z [command]/usr/bin/git init /home/runner/work/F1-/F1-
+2026-12-26T14:20:24.4174210Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-26T14:20:24.4177300Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-26T14:20:24.4179604Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-26T14:20:24.4181746Z hint: call:
+2026-12-26T14:20:24.4371198Z hint:
+2026-12-26T14:20:24.4373186Z hint: 	git config --global init.defaultBranch <name>
+2026-12-26T14:20:24.4374736Z hint:
+2026-12-26T14:20:24.4376120Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-26T14:20:24.4378221Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-26T14:20:24.4379944Z hint:
+2026-12-26T14:20:24.4380947Z hint: 	git branch -m <name>
+2026-12-26T14:20:24.4382100Z hint:
+2026-12-26T14:20:24.4383775Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-26T14:20:24.4386224Z Initialized empty Git repository in /home/runner/work/F1-/F1-/.git/
+2026-12-26T14:20:24.4390312Z [command]/usr/bin/git remote add origin https://github.com/manhattanmicrosc/F1-
+2026-12-26T14:20:24.4394566Z ##[endgroup]
+2026-12-26T14:20:24.4396343Z ##[group]Disabling automatic garbage collection
+2026-12-26T14:20:24.4397927Z [command]/usr/bin/git config --local gc.auto 0
+2026-12-26T14:20:24.4473043Z ##[endgroup]
+2026-12-26T14:20:24.4474967Z ##[group]Setting up auth
+2026-12-26T14:20:24.4476482Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-26T14:20:24.4555668Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-26T14:20:24.5355711Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-26T14:20:24.5419882Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-26T14:20:24.5905228Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-26T14:20:24.5943963Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-26T14:20:24.6306062Z [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-26T14:20:24.6390589Z ##[endgroup]
+2026-12-26T14:20:24.6408669Z ##[group]Fetching the repository
+2026-12-26T14:20:24.6414953Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +8707d629142a0c12c708a542f9b562a9f5c22b87:refs/remotes/origin/main
+2026-12-26T14:20:26.4704600Z From https://github.com/manhattanmicrosc/F1-
+2026-12-26T14:20:26.4725206Z  * [new ref]         8707d629142a0c12c708a542f9b562a9f5c22b87 -> origin/main
+2026-12-26T14:20:26.4731279Z ##[endgroup]
+2026-12-26T14:20:26.4732760Z ##[group]Determining the checkout info
+2026-12-26T14:20:26.4734366Z ##[endgroup]
+2026-12-26T14:20:26.4735297Z [command]/usr/bin/git sparse-checkout disable
+2026-12-26T14:20:26.5805122Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-26T14:20:26.6122996Z ##[group]Checking out the ref
+2026-12-26T14:20:26.6133154Z [command]/usr/bin/git checkout --progress --force -B main refs/remotes/origin/main
+2026-12-26T14:20:26.8765861Z Switched to a new branch 'main'
+2026-12-26T14:20:26.8767433Z branch 'main' set up to track 'origin/main'.
+2026-12-26T14:20:26.8771745Z ##[endgroup]
+2026-12-26T14:20:26.8954581Z [command]/usr/bin/git log -1 --format=%H
+2026-12-26T14:20:26.8963227Z 8707d629142a0c12c708a542f9b562a9f5c22b87

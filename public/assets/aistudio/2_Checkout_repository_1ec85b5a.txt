@@ -1,0 +1,186 @@
+2026-12-26T14:39:49.9082155Z ##[debug]Evaluating condition for step: 'Checkout repository'
+2026-12-26T14:39:49.9104855Z ##[debug]Evaluating: success()
+2026-12-26T14:39:49.9108775Z ##[debug]Evaluating success:
+2026-12-26T14:39:49.9120386Z ##[debug]=> true
+2026-12-26T14:39:49.9125139Z ##[debug]Result: true
+2026-12-26T14:39:49.9150125Z ##[debug]Starting: Checkout repository
+2026-12-26T14:39:49.9201471Z ##[debug]Register post job cleanup for action: actions/checkout@v5
+2026-12-26T14:39:49.9272887Z ##[debug]Loading inputs
+2026-12-26T14:39:49.9283113Z ##[debug]Evaluating: github.repository
+2026-12-26T14:39:49.9283730Z ##[debug]Evaluating Index:
+2026-12-26T14:39:49.9284983Z ##[debug]..Evaluating github:
+2026-12-26T14:39:49.9285852Z ##[debug]..=> Object
+2026-12-26T14:39:49.9289868Z ##[debug]..Evaluating String:
+2026-12-26T14:39:49.9290417Z ##[debug]..=> 'repository'
+2026-12-26T14:39:49.9292812Z ##[debug]=> 'manhattanmicrosc/F1-'
+2026-12-26T14:39:49.9293901Z ##[debug]Result: 'manhattanmicrosc/F1-'
+2026-12-26T14:39:49.9297057Z ##[debug]Evaluating: github.token
+2026-12-26T14:39:49.9297474Z ##[debug]Evaluating Index:
+2026-12-26T14:39:49.9297696Z ##[debug]..Evaluating github:
+2026-12-26T14:39:49.9297919Z ##[debug]..=> Object
+2026-12-26T14:39:49.9298216Z ##[debug]..Evaluating String:
+2026-12-26T14:39:49.9298438Z ##[debug]..=> 'token'
+2026-12-26T14:39:49.9300409Z ##[debug]=> '***'
+2026-12-26T14:39:49.9302020Z ##[debug]Result: '***'
+2026-12-26T14:39:49.9313149Z ##[debug]Loading env
+2026-12-26T14:39:49.9354377Z ##[group]Run actions/checkout@v5
+2026-12-26T14:39:49.9354746Z with:
+2026-12-26T14:39:49.9354946Z   repository: manhattanmicrosc/F1-
+2026-12-26T14:39:49.9356973Z   token: ***
+2026-12-26T14:39:49.9357181Z   ssh-strict: true
+2026-12-26T14:39:49.9357479Z   ssh-user: git
+2026-12-26T14:39:49.9357683Z   persist-credentials: true
+2026-12-26T14:39:49.9357897Z   clean: true
+2026-12-26T14:39:49.9358160Z   sparse-checkout-cone-mode: true
+2026-12-26T14:39:49.9358405Z   fetch-depth: 1
+2026-12-26T14:39:49.9359194Z   fetch-tags: false
+2026-12-26T14:39:49.9359437Z   show-progress: true
+2026-12-26T14:39:49.9359647Z   lfs: false
+2026-12-26T14:39:49.9359867Z   submodules: false
+2026-12-26T14:39:49.9360068Z   set-safe-directory: true
+2026-12-26T14:39:49.9360371Z   allow-unsafe-pr-checkout: false
+2026-12-26T14:39:49.9360743Z ##[endgroup]
+2026-12-26T14:39:50.0151682Z ##[debug]GITHUB_WORKSPACE = '/home/runner/work/F1-/F1-'
+2026-12-26T14:39:50.0154084Z ##[debug]qualified repository = 'manhattanmicrosc/F1-'
+2026-12-26T14:39:50.0155238Z ##[debug]ref = 'refs/heads/main'
+2026-12-26T14:39:50.0156407Z ##[debug]commit = '8707d629142a0c12c708a542f9b562a9f5c22b87'
+2026-12-26T14:39:50.0157014Z ##[debug]clean = true
+2026-12-26T14:39:50.0157870Z ##[debug]filter = undefined
+2026-12-26T14:39:50.0160453Z ##[debug]fetch depth = 1
+2026-12-26T14:39:50.0160814Z ##[debug]fetch tags = false
+2026-12-26T14:39:50.0161189Z ##[debug]show progress = true
+2026-12-26T14:39:50.0161672Z ##[debug]lfs = false
+2026-12-26T14:39:50.0162011Z ##[debug]submodules = false
+2026-12-26T14:39:50.0162388Z ##[debug]recursive submodules = false
+2026-12-26T14:39:50.0170637Z ##[debug]GitHub Host URL = 
+2026-12-26T14:39:50.0171419Z ##[debug]allow unsafe PR checkout = false
+2026-12-26T14:39:50.0174354Z ::add-matcher::/home/runner/work/_actions/actions/checkout/v5/dist/problem-matcher.json
+2026-12-26T14:39:50.0309753Z ##[debug]Added matchers: 'checkout-git'. Problem matchers scan action output for known warning or error strings and report these inline.
+2026-12-26T14:39:50.0325773Z Syncing repository: manhattanmicrosc/F1-
+2026-12-26T14:39:50.0327385Z ::group::Getting Git version info
+2026-12-26T14:39:50.0328355Z ##[group]Getting Git version info
+2026-12-26T14:39:50.0369691Z Working directory is '/home/runner/work/F1-/F1-'
+2026-12-26T14:39:50.0397334Z ##[debug]Getting git version
+2026-12-26T14:39:50.0416613Z [command]/usr/bin/git version
+2026-12-26T14:39:50.0418175Z git version 2.56.1
+2026-12-26T14:39:50.0419601Z ##[debug]0
+2026-12-26T14:39:50.0420653Z ##[debug]git version 2.56.1
+2026-12-26T14:39:50.0420930Z ##[debug]
+2026-12-26T14:39:50.0423751Z ##[debug]Set git useragent to: git/2.56.1 (github-actions-checkout)
+2026-12-26T14:39:50.0424496Z ::endgroup::
+2026-12-26T14:39:50.0424895Z ##[endgroup]
+2026-12-26T14:39:50.0430651Z ::add-mask::***
+2026-12-26T14:39:50.0431821Z Temporarily overriding HOME='/home/runner/work/_temp/bcfefa51-07cd-4d1b-a026-6428148d4b14' before making global git config changes
+2026-12-26T14:39:50.0432519Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-26T14:39:50.0433066Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/F1-/F1-
+2026-12-26T14:39:50.0510126Z ##[debug]0
+2026-12-26T14:39:50.0514433Z ##[debug]
+2026-12-26T14:39:50.0515311Z Deleting the contents of '/home/runner/work/F1-/F1-'
+2026-12-26T14:39:50.0516393Z ::group::Initializing the repository
+2026-12-26T14:39:50.0516713Z ##[group]Initializing the repository
+2026-12-26T14:39:50.0561516Z [command]/usr/bin/git init /home/runner/work/F1-/F1-
+2026-12-26T14:39:50.0717181Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-26T14:39:50.0719068Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-26T14:39:50.0720220Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-26T14:39:50.0721033Z hint: call:
+2026-12-26T14:39:50.0721659Z hint:
+2026-12-26T14:39:50.0722153Z hint: 	git config --global init.defaultBranch <name>
+2026-12-26T14:39:50.0722852Z hint:
+2026-12-26T14:39:50.0724824Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-26T14:39:50.0725274Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-26T14:39:50.0725852Z hint:
+2026-12-26T14:39:50.0726043Z hint: 	git branch -m <name>
+2026-12-26T14:39:50.0726247Z hint:
+2026-12-26T14:39:50.0726541Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-26T14:39:50.0727008Z Initialized empty Git repository in /home/runner/work/F1-/F1-/.git/
+2026-12-26T14:39:50.0727858Z ##[debug]0
+2026-12-26T14:39:50.0728282Z ##[debug]Initialized empty Git repository in /home/runner/work/F1-/F1-/.git/
+2026-12-26T14:39:50.0728602Z ##[debug]
+2026-12-26T14:39:50.0728926Z [command]/usr/bin/git remote add origin https://github.com/manhattanmicrosc/F1-
+2026-12-26T14:39:50.0830416Z ##[debug]0
+2026-12-26T14:39:50.0834629Z ##[debug]
+2026-12-26T14:39:50.0835351Z ::endgroup::
+2026-12-26T14:39:50.0835815Z ##[endgroup]
+2026-12-26T14:39:50.0836266Z ::group::Disabling automatic garbage collection
+2026-12-26T14:39:50.0836624Z ##[group]Disabling automatic garbage collection
+2026-12-26T14:39:50.0837030Z [command]/usr/bin/git config --local gc.auto 0
+2026-12-26T14:39:50.0941731Z ##[debug]0
+2026-12-26T14:39:50.0944376Z ##[debug]
+2026-12-26T14:39:50.0944802Z ::endgroup::
+2026-12-26T14:39:50.0944998Z ##[endgroup]
+2026-12-26T14:39:50.0945458Z ::group::Setting up auth
+2026-12-26T14:39:50.0966285Z ##[group]Setting up auth
+2026-12-26T14:39:50.0966757Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-26T14:39:50.1000001Z ##[debug]1
+2026-12-26T14:39:50.1001043Z ##[debug]
+2026-12-26T14:39:50.1007421Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-26T14:39:50.1795941Z ##[debug]0
+2026-12-26T14:39:50.1797484Z ##[debug]
+2026-12-26T14:39:50.1799056Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-26T14:39:50.1799947Z ##[debug]1
+2026-12-26T14:39:50.1803083Z ##[debug]
+2026-12-26T14:39:50.1804196Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-26T14:39:50.2057882Z ##[debug]0
+2026-12-26T14:39:50.2059701Z ##[debug]
+2026-12-26T14:39:50.2062212Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-26T14:39:50.2091796Z ##[debug]1
+2026-12-26T14:39:50.2092620Z ##[debug]
+2026-12-26T14:39:50.2097465Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-26T14:39:50.2343732Z ##[debug]0
+2026-12-26T14:39:50.2346947Z ##[debug]
+2026-12-26T14:39:50.2354826Z [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-26T14:39:50.2846848Z ##[debug]0
+2026-12-26T14:39:50.2848316Z ##[debug]
+2026-12-26T14:39:50.4593344Z ::endgroup::
+2026-12-26T14:39:50.4593694Z ##[endgroup]
+2026-12-26T14:39:50.4595277Z ::group::Fetching the repository
+2026-12-26T14:39:50.4595760Z ##[group]Fetching the repository
+2026-12-26T14:39:50.4610647Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +8707d629142a0c12c708a542f9b562a9f5c22b87:refs/remotes/origin/main
+2026-12-26T14:39:51.0879190Z From https://github.com/manhattanmicrosc/F1-
+2026-12-26T14:39:51.0880041Z  * [new ref]         8707d629142a0c12c708a542f9b562a9f5c22b87 -> origin/main
+2026-12-26T14:39:51.0883542Z ##[debug]0
+2026-12-26T14:39:51.0884072Z ##[debug]
+2026-12-26T14:39:51.0884664Z ::endgroup::
+2026-12-26T14:39:51.0884887Z ##[endgroup]
+2026-12-26T14:39:51.0885689Z ::group::Determining the checkout info
+2026-12-26T14:39:51.0885976Z ##[group]Determining the checkout info
+2026-12-26T14:39:51.0886703Z ::endgroup::
+2026-12-26T14:39:51.0886897Z ##[endgroup]
+2026-12-26T14:39:51.0892840Z [command]/usr/bin/git sparse-checkout disable
+2026-12-26T14:39:51.0938145Z ##[debug]0
+2026-12-26T14:39:51.0938738Z ##[debug]
+2026-12-26T14:39:51.0943143Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-26T14:39:51.0972138Z ##[debug]0
+2026-12-26T14:39:51.0972843Z ##[debug]
+2026-12-26T14:39:51.0973501Z ::group::Checking out the ref
+2026-12-26T14:39:51.0973825Z ##[group]Checking out the ref
+2026-12-26T14:39:51.0976896Z [command]/usr/bin/git checkout --progress --force -B main refs/remotes/origin/main
+2026-12-26T14:39:51.1112187Z Switched to a new branch 'main'
+2026-12-26T14:39:51.1113356Z branch 'main' set up to track 'origin/main'.
+2026-12-26T14:39:51.1114307Z ##[debug]0
+2026-12-26T14:39:51.1114925Z ##[debug]branch 'main' set up to track 'origin/main'.
+2026-12-26T14:39:51.1115214Z ##[debug]
+2026-12-26T14:39:51.1115954Z ::endgroup::
+2026-12-26T14:39:51.1116437Z ##[endgroup]
+2026-12-26T14:39:51.1158530Z ##[debug]0
+2026-12-26T14:39:51.1159772Z ##[debug]commit 8707d629142a0c12c708a542f9b562a9f5c22b87
+2026-12-26T14:39:51.1160162Z ##[debug]Author: manhattanmicrosc <manhattanmicroservices@gmail.com>
+2026-12-26T14:39:51.1160543Z ##[debug]Date:   Sat Dec 26 19:19:23 2026 +0500
+2026-12-26T14:39:51.1160857Z ##[debug]
+2026-12-26T14:39:51.1161040Z ##[debug]    Create main_.yml
+2026-12-26T14:39:51.1161254Z ##[debug]
+2026-12-26T14:39:51.1161870Z [command]/usr/bin/git log -1 --format=%H
+2026-12-26T14:39:51.1190157Z 8707d629142a0c12c708a542f9b562a9f5c22b87
+2026-12-26T14:39:51.1203500Z ##[debug]0
+2026-12-26T14:39:51.1204121Z ##[debug]8707d629142a0c12c708a542f9b562a9f5c22b87
+2026-12-26T14:39:51.1204388Z ##[debug]
+2026-12-26T14:39:51.1205118Z ##[debug]Unsetting HOME override
+2026-12-26T14:39:51.1210336Z ::remove-matcher owner=checkout-git::
+2026-12-26T14:39:51.1221852Z ##[debug]Removed matchers: 'checkout-git'
+2026-12-26T14:39:51.1289998Z ##[debug]Node Action run completed with exit code 0
+2026-12-26T14:39:51.1315406Z ##[debug]Save intra-action state isPost = true
+2026-12-26T14:39:51.1315979Z ##[debug]Save intra-action state setSafeDirectory = true
+2026-12-26T14:39:51.1316243Z ##[debug]Save intra-action state repositoryPath = /home/runner/work/F1-/F1-
+2026-12-26T14:39:51.1318997Z ##[debug]Set output commit = 8707d629142a0c12c708a542f9b562a9f5c22b87
+2026-12-26T14:39:51.1319346Z ##[debug]Set output ref = refs/heads/main
+2026-12-26T14:39:51.1331486Z ##[debug]Finishing: Checkout repository
