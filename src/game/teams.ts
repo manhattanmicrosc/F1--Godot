@@ -230,6 +230,42 @@ export const F1_TEAMS: TeamInfo[] = [
       { code: 'MOR', name: 'Edoardo Mortara', number: 48, helmetColor: '#c0c5ce', visorColor: '#e10600', skillOffset: 0.009 },
     ],
   },
+  {
+    id: 'cadillac',
+    name: 'Cadillac Formula 1 Team',
+    shortName: 'Cadillac',
+    primaryColor: '#111827',
+    secondaryColor: '#e5e7eb',
+    accentColor: '#f59e0b',
+    numberColor: '#f59e0b',
+    enginePower: 0.995,
+    aeroGrip: 0.99,
+    dragEfficiency: 0.996,
+    mechanicalGrip: 0.992,
+    chassisStyle: 'metallic',
+    drivers: [
+      { code: 'PER', name: 'Sergio Perez', number: 11, helmetColor: '#0284c7', visorColor: '#f59e0b', skillOffset: 0.009 },
+      { code: 'HER', name: 'Colton Herta', number: 26, helmetColor: '#f59e0b', visorColor: '#111827', skillOffset: 0.005 },
+    ],
+  },
+  {
+    id: 'porsche',
+    name: 'Porsche Motorsport F1',
+    shortName: 'Porsche',
+    primaryColor: '#f3f4f6',
+    secondaryColor: '#111827',
+    accentColor: '#dc2626',
+    numberColor: '#dc2626',
+    enginePower: 1.007,
+    aeroGrip: 1.006,
+    dragEfficiency: 1.004,
+    mechanicalGrip: 1.008,
+    chassisStyle: 'gloss',
+    drivers: [
+      { code: 'EST', name: 'Kevin Estre', number: 91, helmetColor: '#dc2626', visorColor: '#f8fafc', skillOffset: 0.011 },
+      { code: 'VAN', name: 'Laurens Vanthoor', number: 9, helmetColor: '#111827', visorColor: '#dc2626', skillOffset: 0.007 },
+    ],
+  },
 ];
 
 export function getTeamById(id: string): TeamInfo {

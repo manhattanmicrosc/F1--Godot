@@ -1147,21 +1147,30 @@ export function SetupModal({
 
                 <div className="rounded-sm border border-white/10 bg-white/[0.02] p-3">
                   <div className="mb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
-                    Graphics Quality
+                    Graphics
                   </div>
-                  <div className="flex gap-1">
-                    {(['low', 'medium', 'high'] as QualityPreset[]).map((q) => (
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(
+                      [
+                        { id: 'low', label: 'Low', hint: 'Max FPS' },
+                        { id: 'medium', label: 'Medium', hint: 'Balanced' },
+                        { id: 'high', label: 'High', hint: 'Full Quality' },
+                      ] as Array<{ id: QualityPreset; label: string; hint: string }>
+                    ).map((q) => (
                       <button
-                        key={q}
+                        key={q.id}
                         type="button"
-                        onClick={() => setDraft((p) => ({ ...p, quality: q }))}
-                        className={`flex-1 rounded-sm border py-1.5 text-[11px] font-semibold uppercase transition ${
-                          draft.quality === q
+                        onClick={() => setDraft((p) => ({ ...p, quality: q.id }))}
+                        className={`flex flex-col items-center rounded-sm border py-1.5 transition ${
+                          draft.quality === q.id
                             ? 'border-[#e10600] bg-[#e10600]/20 text-white'
                             : 'border-white/10 text-zinc-400 hover:border-white/25'
                         }`}
                       >
-                        {q}
+                        <span className="text-[11px] font-bold uppercase leading-tight">
+                          {q.label}
+                        </span>
+                        <span className="text-[9px] opacity-75">{q.hint}</span>
                       </button>
                     ))}
                   </div>

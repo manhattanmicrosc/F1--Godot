@@ -117,7 +117,7 @@ export function OpeningOverlay({
       <div className="flex items-start justify-between gap-4">
         <div>
           <div className="text-[10px] font-semibold uppercase tracking-[0.26em] text-[#ff3b30]">
-            2026 Formula 1 Championship
+            Formula 1 · {F1_TEAMS.length * 2} Cars
           </div>
           <h1 className="font-display text-5xl font-extrabold uppercase leading-[0.9] tracking-tight text-white sm:text-6xl">
             Redline <span className="text-[#e10600]">GP</span>
@@ -234,9 +234,9 @@ export function OpeningOverlay({
                 <span className="mt-0.5 block text-[10px] font-medium uppercase tracking-[0.12em] text-zinc-400">
                   {campaign && campaignRoundMeta
                     ? campaign.seasonComplete
-                      ? 'Season Complete'
-                      : `R${campaign.currentRound + 1}/${CAMPAIGN_CALENDAR.length} · ${campaignRoundMeta.gpName}`
-                    : `${CAMPAIGN_CALENDAR.length}-Race World Championship`}
+                      ? 'Finished'
+                      : `R${campaign.currentRound + 1}/${CAMPAIGN_CALENDAR.length} · ${campaignRoundMeta.country}`
+                    : `${CAMPAIGN_CALENDAR.length}-Race Season`}
                 </span>
               </span>
             </span>
@@ -281,7 +281,7 @@ export function OpeningOverlay({
                 className="flex cursor-not-allowed items-center justify-center gap-2 rounded-sm border border-white/10 bg-[#0b0e14]/65 px-3 py-2.5 text-[11px] font-bold uppercase tracking-[0.12em] text-zinc-500"
               >
                 <Lock className="h-3.5 w-3.5 text-zinc-500" />
-                <span>Lab Locked</span>
+                <span>Lab</span>
               </button>
             )}
             <button
@@ -300,11 +300,8 @@ export function OpeningOverlay({
           <div className="pointer-events-auto w-full max-w-xl rounded-sm border border-white/15 bg-[#0b0e14]/95 p-5 text-zinc-100 shadow-2xl">
             <div className="mb-4 flex items-center justify-between border-b border-white/10 pb-3">
               <div>
-                <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#ff4d45]">
-                  Single Session
-                </div>
                 <h2 className="font-display text-2xl font-bold uppercase tracking-wide text-white">
-                  Quick Race Setup
+                  Quick Race
                 </h2>
               </div>
               <button
@@ -365,14 +362,14 @@ export function OpeningOverlay({
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
-                    Session Type
+                    Mode
                   </div>
                   <div className="grid grid-cols-3 gap-1.5">
                     {(
                       [
                         { id: 'practice', label: 'Practice' },
-                        { id: 'qualifying', label: 'Qualifying' },
-                        { id: 'race', label: 'Grand Prix' },
+                        { id: 'qualifying', label: 'Quali' },
+                        { id: 'race', label: 'Race' },
                       ] as Array<{ id: SessionMode; label: string }>
                     ).map((s) => (
                       <button
@@ -400,7 +397,7 @@ export function OpeningOverlay({
 
                 <div>
                   <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
-                    AI Strength
+                    AI
                   </div>
                   <div className="grid grid-cols-4 gap-1">
                     {(['rookie', 'club', 'pro', 'legend'] as AIDifficulty[]).map(
@@ -475,7 +472,7 @@ export function OpeningOverlay({
 
                 <div>
                   <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
-                    Grid Slot
+                    Grid
                   </div>
                   <div className="grid grid-cols-3 gap-1">
                     {(['front', 'mid', 'back'] as GridStartOption[]).map((g) => (
@@ -511,10 +508,10 @@ export function OpeningOverlay({
                 <Play className="h-4 w-4 fill-current" />
                 <span>
                   {sessionMode === 'qualifying'
-                    ? 'Start Qualifying'
+                    ? 'Qualify'
                     : sessionMode === 'practice'
-                      ? 'Start Practice'
-                      : 'Start Grand Prix'}
+                      ? 'Practice'
+                      : 'Race'}
                 </span>
               </button>
             </div>
@@ -525,11 +522,8 @@ export function OpeningOverlay({
           <div className="pointer-events-auto w-full max-w-xl rounded-sm border border-cyan-400/35 bg-[#0b0e14]/95 p-5 text-zinc-100 shadow-2xl">
             <div className="mb-4 flex items-center justify-between border-b border-white/10 pb-3">
               <div>
-                <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-cyan-300">
-                  2-Player Split Screen
-                </div>
                 <h2 className="font-display text-2xl font-bold uppercase tracking-wide text-white">
-                  Local Multiplayer
+                  Split Screen
                 </h2>
               </div>
               <button
@@ -537,7 +531,7 @@ export function OpeningOverlay({
                 onClick={onOpenGarage}
                 className="rounded-sm border border-cyan-400/35 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-cyan-200 hover:border-cyan-300"
               >
-                Change Cars
+                Cars
               </button>
             </div>
 
@@ -556,7 +550,7 @@ export function OpeningOverlay({
                 </div>
                 <div className="rounded-sm border border-cyan-400/45 bg-cyan-500/8 p-3">
                   <div className="text-[9px] font-bold uppercase tracking-[0.16em] text-cyan-300">
-                    Player 2 · IJKL
+                    Player 2 · Arrows
                   </div>
                   <div className="font-display text-lg font-bold uppercase text-white">
                     {p2Team.shortName}
@@ -678,7 +672,7 @@ export function OpeningOverlay({
                 className="flex w-full items-center justify-center gap-2 rounded-sm bg-cyan-600 py-3 text-xs font-bold uppercase tracking-[0.18em] text-white transition hover:bg-cyan-500"
               >
                 <Play className="h-4 w-4 fill-current" />
-                <span>Start Split-Screen Race</span>
+                <span>Race</span>
               </button>
             </div>
           </div>

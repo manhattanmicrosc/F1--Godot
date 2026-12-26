@@ -1,19 +1,9 @@
 import {
   TrackData,
   TrackSample,
-  inWrapRange,
   forwardWrapDist,
-  isInProvingTunnel,
-  isInWindTunnelChamber,
-  isInWindTunnelRegion,
-  PROVING_TUNNEL,
-  sampleTunnelProfile,
-  TunnelProfileSample,
-  WIND_TUNNEL,
-  windTunnelLaneOffset,
+  inWrapRange,
 } from './tracks';
-
-const _tunnelProf: TunnelProfileSample = { lat: 0, y: 0, bank: 0, nx: 0, ny: 1 };
 import {
   AI_DIFFICULTY_SCALE,
   AeroState,
@@ -146,6 +136,50 @@ export interface CarState {
   aiTargetOffset: number;
   aiLaneTimer: number;
   aiMistakeOffset: number;
+  stewardCooldown?: number;
+  aiSetupDragMul?: number;
+  aiSetupGripMul?: number;
+  aiSetupLabel?: string;
+}
+
+export interface CollisionIncident {
+  culprit: CarState;
+  victim: CarState;
+  severity: 'warning' | 'penalty_5s' | 'penalty_10s' | 'red_flag';
+  relSpeed: number;
+  reason: string;
+}
+
+export interface TrackAISetup {
+  label: string;
+  dragMul: number; // <1.0 = lower drag (faster straights), >1.0 = higher drag
+  gripMul: number; // >1.0 = higher aero grip (faster corners)
+  paceCornerMul: number;
+  ersStraightBias: number;
+}
+
+const TRACK_AI_SETUPS: Record<string, TrackAISetup> = {
+  monza: { label: 'Low-Drag Monza', dragMul: 0.90, gripMul: 0.96, paceCornerMul: 1.0, ersStraightBias: 0.08 },
+  spa: { label: 'Low-Drag Spa', dragMul: 0.93, gripMul: 1.01, paceCornerMul: 1.02, ersStraightBias: 0.08 },
+  proving_ground: { label: 'Top-Speed Aero', dragMul: 0.91, gripMul: 1.02, paceCornerMul: 1.02, ersStraightBias: 0.05 },
+  monaco: { label: 'Max-DF Monaco', dragMul: 1.09, gripMul: 1.09, paceCornerMul: 1.05, ersStraightBias: 0.16 },
+  interlagos: { label: 'High-DF Interlagos', dragMul: 1.03, gripMul: 1.05, paceCornerMul: 1.03, ersStraightBias: 0.12 },
+  suzuka: { label: 'High-DF Suzuka', dragMul: 1.02, gripMul: 1.06, paceCornerMul: 1.04, ersStraightBias: 0.12 },
+  nurburgring: { label: 'High-DF GP', dragMul: 1.04, gripMul: 1.05, paceCornerMul: 1.03, ersStraightBias: 0.12 },
+  silverstone: { label: 'Balanced Fast Aero', dragMul: 0.97, gripMul: 1.03, paceCornerMul: 1.03, ersStraightBias: 0.10 },
+  nordschleife: { label: 'Endurance Balanced', dragMul: 0.96, gripMul: 1.04, paceCornerMul: 1.02, ersStraightBias: 0.14 },
+};
+
+const DEFAULT_AI_SETUP: TrackAISetup = {
+  label: 'Balanced Aero',
+  dragMul: 1.0,
+  gripMul: 1.0,
+  paceCornerMul: 1.0,
+  ersStraightBias: 0.12,
+};
+
+export function getTrackAISetup(trackId: string): TrackAISetup {
+  return TRACK_AI_SETUPS[trackId] ?? DEFAULT_AI_SETUP;
 }
 
 export interface PlayerInputState {
@@ -183,14 +217,15 @@ export function updateProgressiveControls(
   car: CarState,
   input: PlayerInputState,
   settings: ControlSettings,
-  dt: number
+  dt: number,
+  gamepadIndex: 0 | 1 = 0
 ): void {
   let gpSteer: number | null = null;
   let gpThrottle: number | null = null;
   let gpBrake: number | null = null;
   if (settings.inputMode === 'gamepad' && typeof navigator !== 'undefined' && navigator.getGamepads) {
     const pads = navigator.getGamepads();
-    const gp = pads[0];
+    const gp = pads[gamepadIndex] ?? (gamepadIndex === 0 ? pads[0] : null);
     if (gp) {
       const dead = (v: number) => (Math.abs(v) < 0.08 ? 0 : Math.sign(v) * ((Math.abs(v) - 0.08) / 0.92));
       gpSteer = -dead(gp.axes[0] ?? 0);
@@ -301,68 +336,139 @@ export function updateAIControls(
   const n = track.sampleCount;
   const idx = car.trackIdx;
   const diffScale = AI_DIFFICULTY_SCALE[raceConfig.aiDifficulty];
-  const driverScale = 1.005 + car.driver.skillOffset * 1.25;
+  const driverScale = 1.005 + car.driver.skillOffset * 1.2;
   const halfW = track.def.width * 0.5;
-  const safeMaxOff = halfW * 0.78;
+  // Priority #2: avoid track-limit penalties by keeping a clean margin inside the white lines
+  const safeMaxOff = halfW * (raceConfig.fiaRules ? 0.72 : track.hasGravel() ? 0.80 : 0.75);
+
+  const setup = getTrackAISetup(track.def.id);
+  car.aiSetupDragMul = setup.dragMul;
+  car.aiSetupGripMul = setup.gripMul;
+  car.aiSetupLabel = setup.label;
 
   const isQualifying = raceConfig.sessionMode === 'qualifying';
   const absCurv = Math.abs(track.curvature[(idx + 4) % n]);
-  const isCorner = absCurv > 0.0026;
-  const cornerTireMul = isCorner ? (0.99 + 0.08 * TIRE_SPECS[car.tire].peakGrip * (0.92 + 0.08 * car.tireWear)) : 1.015;
-  const qualiPush = isQualifying ? 1.028 : 1.0;
-  const paceMul = Math.min(1.28, diffScale * driverScale * cornerTireMul * qualiPush);
+  const nextCurvHeavy = Math.abs(track.curvature[(idx + 14) % n]);
+  const isCorner = absCurv > 0.0024 || nextCurvHeavy > 0.005;
+  const cornerTireMul = isCorner
+    ? (0.985 + 0.085 * TIRE_SPECS[car.tire].peakGrip * (0.9 + 0.1 * car.tireWear)) * setup.paceCornerMul
+    : 1.02;
+  const qualiPush = isQualifying ? 1.032 : 1.0;
+  const paceMul = Math.min(1.26, diffScale * driverScale * cornerTireMul * qualiPush);
 
-  const lineIdx = (idx + 7) % n;
-  const desiredOffset = track.aiLineOffset[lineIdx];
+  const spd = Math.abs(car.speed);
+  const lineLookSamples = Math.max(5, Math.min(12, Math.round(5 + spd * 0.065)));
+  const lineIdx = (idx + lineLookSamples) % n;
+  const desiredOffset = Math.max(-safeMaxOff, Math.min(safeMaxOff, track.aiLineOffset[lineIdx]));
 
   let attackingClose = false;
   let defendingClose = false;
+  let yieldingBlueFlag = false;
+  let sideBySideRoom = false;
+  let collisionAvoidSpeedCap = Infinity;
+
+  // Continuous forward collision-avoidance check so AI lifts/brakes rather than punting cars ahead
+  for (let i = 0; i < allCars.length; i++) {
+    const other = allCars[i];
+    if (other === car || other.pitStopped || other.finished) continue;
+    const dx = other.x - car.x;
+    const dz = other.z - car.z;
+    if (dx * dx + dz * dz > 34 * 34) continue;
+    const ahead = forwardWrapDist(car.s, other.s) * track.totalLength;
+    if (ahead > 2.0 && ahead < 26) {
+      const latGap = Math.abs(other.lateral - car.lateral);
+      if (latGap < 2.65 && car.speed > other.speed + 1.5) {
+        // Match or gently trail car ahead if blocked — Priority #2: avoid collisions & penalties
+        const safeCap = Math.max(8, other.speed - (ahead < 10 ? 5.5 : 1.2));
+        if (safeCap < collisionAvoidSpeedCap) collisionAvoidSpeedCap = safeCap;
+      }
+    }
+  }
 
   car.aiLaneTimer -= dt;
   if (car.aiLaneTimer <= 0) {
-    car.aiLaneTimer = 0.22 + Math.random() * 0.18;
+    car.aiLaneTimer = 0.14 + Math.random() * 0.10;
     let override = false;
+    let closestThreatDist = Infinity;
 
     for (let i = 0; i < allCars.length; i++) {
       const other = allCars[i];
-      if (other === car || other.pitStopped) continue;
+      if (other === car || other.pitStopped || other.finished) continue;
+      const dx = other.x - car.x;
+      const dz = other.z - car.z;
+      if (dx * dx + dz * dz > 68 * 68) continue;
       const ahead = forwardWrapDist(car.s, other.s) * track.totalLength;
       const behind = forwardWrapDist(other.s, car.s) * track.totalLength;
       const latGap = other.lateral - car.lateral;
 
-      if ((ahead <= 5.2 && ahead > 0) || (behind <= 5.2 && behind > 0)) {
-        if (Math.abs(latGap) < 3.6) {
+      // Blue flag yielding: lapped backmarker smoothly moves off racing line for faster lapping car
+      if (
+        behind > 4 &&
+        behind < 55 &&
+        other.totalProgress - car.totalProgress > 0.72 &&
+        other.speed > car.speed + 2.5
+      ) {
+        const yieldSide = car.lateral >= 0 ? 1 : -1;
+        car.aiTargetOffset = yieldSide * Math.min(safeMaxOff, halfW * 0.68);
+        yieldingBlueFlag = true;
+        override = true;
+        break;
+      }
+
+      // Immediate side-by-side wheel-to-wheel awareness: give a generous clean car-width + margin
+      if ((ahead <= 7.2 && ahead >= 0) || (behind <= 7.2 && behind >= 0)) {
+        if (Math.abs(latGap) < 4.5) {
           const pushSign = latGap >= 0 ? -1 : 1;
-          car.aiTargetOffset = Math.max(-safeMaxOff, Math.min(safeMaxOff, other.lateral + pushSign * 2.9));
+          car.aiTargetOffset = Math.max(
+            -safeMaxOff,
+            Math.min(safeMaxOff, other.lateral + pushSign * 3.45)
+          );
+          sideBySideRoom = true;
           override = true;
-          attackingClose = true;
           break;
         }
       }
 
-      if (ahead > 5.2 && ahead < 58 && Math.abs(latGap) < 5.5) {
+      // Overtaking logic (Priority #1: win cleanly): draft in slipstream on straights, then pull out cleanly
+      if (ahead > 7.2 && ahead < 64 && ahead < closestThreatDist && Math.abs(latGap) < 6.0) {
+        const closingRate = car.speed - other.speed;
+        closestThreatDist = ahead;
         attackingClose = true;
-        if (ahead > 19 && absCurv < 0.0045) {
+        if (ahead > 22 && absCurv < 0.004 && closingRate < 9) {
           car.aiTargetOffset = Math.max(-safeMaxOff, Math.min(safeMaxOff, other.lateral));
         } else {
-          const passSign = other.lateral > 0.3 ? -1 : other.lateral < -0.3 ? 1 : (car.index % 2 === 0 ? -1 : 1);
-          car.aiTargetOffset = Math.max(-safeMaxOff, Math.min(safeMaxOff, other.lateral + passSign * 3.8));
+          const roomLeft = other.lateral - -safeMaxOff;
+          const roomRight = safeMaxOff - other.lateral;
+          const passSign =
+            roomRight > roomLeft + 0.6 ? 1 : roomLeft > roomRight + 0.6 ? -1 : latGap > 0 ? -1 : 1;
+          car.aiTargetOffset = Math.max(
+            -safeMaxOff,
+            Math.min(safeMaxOff, other.lateral + passSign * 3.95)
+          );
         }
         override = true;
-        break;
       }
 
-      if (behind > 5.2 && behind < 36 && Math.abs(latGap) < 6.0) {
+      // Smart defensive positioning: cover the inside line smoothly without chopping across a nose
+      if (
+        !override &&
+        behind > 9.5 &&
+        behind < 34 &&
+        Math.abs(latGap) < 6.5 &&
+        other.speed > car.speed - 2
+      ) {
         const nextCurv = track.curvature[(idx + 18) % n];
-        if (Math.abs(nextCurv) > 0.003) {
+        if (Math.abs(nextCurv) > 0.0032) {
           const insideSide = -Math.sign(nextCurv);
-          car.aiTargetOffset = insideSide * halfW * 0.52;
+          car.aiTargetOffset = insideSide * Math.min(safeMaxOff, halfW * 0.46);
         } else {
-          car.aiTargetOffset = Math.max(-halfW * 0.52, Math.min(halfW * 0.52, other.lateral * 0.8));
+          car.aiTargetOffset = Math.max(
+            -safeMaxOff,
+            Math.min(safeMaxOff, other.lateral * 0.58)
+          );
         }
         defendingClose = true;
         override = true;
-        break;
       }
     }
 
@@ -373,7 +479,8 @@ export function updateAIControls(
     car.aiTargetOffset = desiredOffset;
   }
 
-  const tacticalBlend = attackingClose || defendingClose ? 0.88 : 0.72;
+  const tacticalBlend =
+    sideBySideRoom || yieldingBlueFlag ? 0.96 : attackingClose || defendingClose ? 0.88 : 0.72;
   const blendOffset = car.aiTargetOffset * tacticalBlend + desiredOffset * (1 - tacticalBlend);
 
   if (
@@ -390,9 +497,10 @@ export function updateAIControls(
   }
 
   let targetLat = blendOffset;
-  const isOffTrack = !car.inPitLane && Math.abs(car.lateral) > halfW + 1.4;
+  const isOffTrack = !car.inPitLane && Math.abs(car.lateral) > halfW + 1.1;
   if (isOffTrack) {
-    targetLat = Math.sign(car.lateral) * halfW * 0.35;
+    // Rejoin safely toward track center without whipping across the racing line
+    targetLat = Math.sign(car.lateral) * halfW * 0.32;
   } else if (car.pitRequested && track.isPitActive[idx]) {
     targetLat = track.pitOffset[idx];
     car.pitLimiter = true;
@@ -400,8 +508,9 @@ export function updateAIControls(
     car.pitLimiter = false;
   }
 
-  const spd = Math.abs(car.speed);
-  const lookDist = isOffTrack ? Math.max(9, Math.min(18, 7 + spd * 0.2)) : Math.max(11, Math.min(35, 8.5 + spd * 0.29));
+  const lookDist = isOffTrack
+    ? Math.max(8, Math.min(18, 6.5 + spd * 0.18))
+    : Math.max(10.5, Math.min(38, 8.2 + spd * 0.3));
   const lookS = track.wrapS(car.s + lookDist / track.totalLength);
   track.sampleAtS(lookS, _sampleAhead);
 
@@ -415,41 +524,67 @@ export function updateAIControls(
   while (yawErr < -Math.PI) yawErr += Math.PI * 2;
 
   const speedKmh = spd * 3.6;
-  const aiMaxLock = Math.min(0.38, 0.038 + 0.34 / (1 + Math.pow(speedKmh / 70, 1.46)));
-  const steerCmd = Math.max(-1, Math.min(1, yawErr * (isOffTrack ? 4.2 : 3.55)));
-  car.steerRaw += (steerCmd - car.steerRaw) * Math.min(1, dt * 24);
+  const aiMaxLock = Math.min(0.4, 0.04 + 0.35 / (1 + Math.pow(speedKmh / 68, 1.44)));
+  const steerGain = isOffTrack ? 4.0 : isCorner ? 3.8 : 3.25;
+  const steerCmd = Math.max(-1, Math.min(1, yawErr * steerGain));
+  car.steerRaw += (steerCmd - car.steerRaw) * Math.min(1, dt * 18);
   car.steerAngle = car.steerRaw * aiMaxLock;
 
+  // Multi-point forward speed horizon for smooth, realistic braking before hairpins
   const speedIdxNow = (idx + 2) % n;
-  const speedIdxSoon = (idx + 5) % n;
-  let targetSpeed = Math.min(track.aiSpeedProfile[speedIdxNow], track.aiSpeedProfile[speedIdxSoon]) * paceMul;
+  const speedIdxMid = (idx + 6) % n;
+  const speedIdxFar = (idx + 11) % n;
+  const speedIdxVeryFar = (idx + 16) % n;
+  let targetSpeed =
+    Math.min(
+      track.aiSpeedProfile[speedIdxNow],
+      track.aiSpeedProfile[speedIdxMid],
+      track.aiSpeedProfile[speedIdxFar] * 1.04,
+      track.aiSpeedProfile[speedIdxVeryFar] * 1.12
+    ) * paceMul;
 
   if (car.drsActive) targetSpeed *= 1.08;
   if (car.slipstreamFactor > 0.08) targetSpeed *= 1.06;
-  if (attackingClose && !isCorner) targetSpeed *= 1.04;
-  if (isOffTrack) targetSpeed = Math.min(targetSpeed, 42);
+  if (attackingClose && !isCorner && collisionAvoidSpeedCap === Infinity) targetSpeed *= 1.035;
+  if (yieldingBlueFlag) targetSpeed *= 0.84;
+  if (isOffTrack) targetSpeed = Math.min(targetSpeed, 36);
+  if (collisionAvoidSpeedCap < targetSpeed) targetSpeed = collisionAvoidSpeedCap;
 
   if (car.inPitLane && car.pitLimiter) {
     targetSpeed = Math.min(targetSpeed, 21.8);
   }
 
   const speedErr = targetSpeed - car.speed;
-  if (speedErr >= -0.35 || spd < 12) {
-    car.throttleActual = 1.0;
+  if (speedErr >= -0.25 || spd < 12) {
+    // Smooth corner-exit throttle modulation based on steering angle
+    const exitCap = Math.abs(car.steerRaw) > 0.65 && spd > 22 ? 0.86 : 1.0;
+    car.throttleActual += (exitCap - car.throttleActual) * Math.min(1, dt * 14);
     car.brakeActual = 0;
-  } else if (speedErr > -2.1) {
-    car.throttleActual = Math.max(0.55, 0.92 + speedErr * 0.2);
+  } else if (speedErr > -2.4) {
+    const partial = Math.max(0.35, 0.9 + speedErr * 0.25);
+    car.throttleActual += (partial - car.throttleActual) * Math.min(1, dt * 14);
     car.brakeActual = 0;
   } else {
     car.throttleActual = 0;
-    car.brakeActual = Math.min(1.0, (-speedErr) * 0.42);
+    const brakeWant = Math.min(1.0, (-speedErr) * 0.42);
+    car.brakeActual += (brakeWant - car.brakeActual) * Math.min(1, dt * 20);
   }
   car.throttleRaw = car.throttleActual;
   car.brakeRaw = car.brakeActual;
 
-  car.drsRequested = car.drsAvailable && car.throttleActual > 0.5 && Math.abs(car.steerRaw) < 0.42;
-  const ersThreshold = isQualifying ? 0.02 : attackingClose || defendingClose ? 0.03 : 0.1;
-  car.ersActive = car.ersCharge > ersThreshold && car.throttleActual > 0.72 && Math.abs(car.steerRaw) < 0.3;
+  car.drsRequested =
+    car.drsAvailable && !yieldingBlueFlag && car.throttleActual > 0.5 && Math.abs(car.steerRaw) < 0.42;
+  const ersThreshold = isQualifying
+    ? 0.02
+    : attackingClose || defendingClose
+      ? 0.04
+      : setup.ersStraightBias;
+  car.ersActive =
+    car.ersCharge > ersThreshold &&
+    !yieldingBlueFlag &&
+    collisionAvoidSpeedCap === Infinity &&
+    car.throttleActual > 0.72 &&
+    Math.abs(car.steerRaw) < 0.26;
 }
 
 export function evaluateAerodynamics(cars: CarState[], track: TrackData, dt: number): void {
@@ -517,8 +652,7 @@ export function stepCarPhysics(
   raceElapsed: number,
   drsEnabledByRace: boolean,
   isCountingDown: boolean,
-  dt: number,
-  windTunnelSpeedMs = 0
+  dt: number
 ): {
   hitWall: number;
   crossedLine: boolean;
@@ -599,52 +733,48 @@ export function stepCarPhysics(
   }
 
   const halfW = track.def.width * 0.5;
+  const kerbW = track.getKerbWidth();
+  const hasGravel = track.hasGravel();
   const absLat = Math.abs(car.lateral);
   let surfaceGrip = 1.0;
   let surfaceDrag = 0.0;
-  const enteringTunnel = isInProvingTunnel(track.def.id, car.s);
-  if (enteringTunnel) {
-    if (!car.inTunnel) {
-      car.inTunnel = true;
-      car.tunnelArc = Math.max(
-        -PROVING_TUNNEL.halfWidth,
-        Math.min(PROVING_TUNNEL.halfWidth, car.lateral)
-      );
-      car.tunnelArcVel = 0;
-    }
-    sampleTunnelProfile(car.tunnelArc ?? 0, _tunnelProf);
+
+  car.inTunnel = false;
+  car.tunnelArc = undefined;
+  car.tunnelArcVel = 0;
+  car.inWindTunnel = false;
+  car.windTunnelDragN = 0;
+
+  const onKerbSide =
+    car.lateral < 0 ? track.kerbLeft[car.trackIdx] === 1 : track.kerbRight[car.trackIdx] === 1;
+
+  if (car.inPitLane) {
+    car.surface = 'pit';
+    surfaceGrip = 0.98;
+  } else if (absLat <= halfW * 0.55) {
+    car.surface = 'line';
+    surfaceGrip = 1.04;
+  } else if (absLat <= halfW - 0.12) {
     car.surface = 'asphalt';
-    surfaceGrip = 1.02;
+    surfaceGrip = 0.97;
+  } else if (onKerbSide && absLat <= halfW + kerbW + 0.15) {
+    car.surface = 'kerb';
+    surfaceGrip = track.getKerbGrip();
+    surfaceDrag = 0.32;
+  } else if (!hasGravel) {
+    // Street circuit asphalt runoff (e.g. Monaco)
+    car.surface = 'asphalt';
+    surfaceGrip = 0.88;
+    surfaceDrag = 0.35;
+  } else if (absLat <= halfW + kerbW + 1.8) {
+    car.surface = 'grass';
+    surfaceGrip = 0.62;
+    surfaceDrag = 1.45;
   } else {
-    car.inTunnel = false;
-    car.tunnelArc = undefined;
-    car.tunnelArcVel = 0;
-    const inWindLane =
-      isInWindTunnelRegion(track.def.id, car.s) && car.lateral > halfW + 0.5;
-    car.inWindTunnel = isInWindTunnelChamber(track.def.id, car.s, car.lateral);
-    if (car.inPitLane || inWindLane) {
-      car.surface = 'pit';
-      surfaceGrip = car.inWindTunnel ? 1.04 : 0.98;
-    } else if (absLat <= halfW * 0.55) {
-      car.surface = 'line';
-      surfaceGrip = 1.04;
-    } else if (absLat <= halfW - 0.15) {
-      car.surface = 'asphalt';
-      surfaceGrip = 0.96;
-    } else if (absLat <= halfW + 1.85 && (car.lateral < 0 ? track.kerbLeft[car.trackIdx] : track.kerbRight[car.trackIdx])) {
-      car.surface = 'kerb';
-      surfaceGrip = 0.85;
-      surfaceDrag = 0.25;
-    } else if (absLat <= halfW + 4.8) {
-      car.surface = 'grass';
-      surfaceGrip = 0.62;
-      surfaceDrag = 1.4;
-    } else {
-      car.surface = 'gravel';
-      const lowSpdEscape = 1 - Math.min(1, Math.abs(car.speed) / 8.5);
-      surfaceGrip = 0.46 + 0.16 * lowSpdEscape;
-      surfaceDrag = 3.2;
-    }
+    car.surface = 'gravel';
+    const lowSpdEscape = 1 - Math.min(1, Math.abs(car.speed) / 9.0);
+    surfaceGrip = track.getGravelGrip() + 0.18 * lowSpdEscape;
+    surfaceDrag = track.getGravelDrag();
   }
 
   // Trigger pit stop cleanly when pulling into the marked pit box
@@ -700,40 +830,30 @@ export function stepCarPhysics(
   const tempDiff = Math.abs(car.tireTemp - tSpec.optimalTemp);
   const thermalFactor = Math.max(0.84, 1 - Math.max(0, tempDiff - 14) * 0.0045);
 
+  if (car.stewardCooldown && car.stewardCooldown > 0) {
+    car.stewardCooldown = Math.max(0, car.stewardCooldown - dt);
+  }
   const vSq = vLong * vLong;
-  const effectiveAirMs = car.inWindTunnel
-    ? Math.max(Math.abs(vLong), Math.max(0, windTunnelSpeedMs))
-    : Math.abs(vLong);
-  const airSq = effectiveAirMs * effectiveAirMs;
   const drsDragMul = car.drsActive ? 0.72 : 1.0;
   const slipDragMul = 1.0 - car.slipstreamFactor * 0.21;
-  const airCdA = 1.06 * (1 / car.team.dragEfficiency) * drsDragMul * slipDragMul;
+  const isHumanCar = car.isPlayer || Boolean(car.isPlayer2);
+  const setupDrag = isHumanCar ? 1.0 : (car.aiSetupDragMul ?? 1.0);
+  const setupGrip = isHumanCar ? 1.0 : (car.aiSetupGripMul ?? 1.0);
+  const airCdA = 1.06 * setupDrag * (1 / car.team.dragEfficiency) * drsDragMul * slipDragMul;
   const aeroDrag = 0.5 * 1.225 * airCdA * vSq * Math.sign(vLong);
-  car.windTunnelDragN = car.inWindTunnel ? Math.round(0.5 * 1.225 * airCdA * airSq) : 0;
 
   const downforceCoeff =
     3.35 *
+    setupGrip *
     car.team.aeroGrip *
     (car.drsActive ? 0.79 : 1.0) *
     (1 - car.turbulenceFactor * 0.25);
-  const aeroDownforce = 0.5 * 1.225 * downforceCoeff * airSq;
+  const aeroDownforce = 0.5 * 1.225 * downforceCoeff * vSq;
 
-  // Unilateral normal load: gravity + aero downforce + real centripetal force on curved tunnel wall
-  const activeBank = car.inTunnel ? _tunnelProf.bank : _sample.bank;
+  const activeBank = _sample.bank;
   const gravityNormal = mass * GRAVITY * Math.cos(activeBank);
-  const absArcU = Math.abs(car.tunnelArc ?? 0);
-  const onCurvedVault =
-    car.inTunnel &&
-    absArcU > PROVING_TUNNEL.flatHalf &&
-    absArcU <= PROVING_TUNNEL.flatHalf + PROVING_TUNNEL.wallArcLen;
-  const arcVelForC = car.tunnelArcVel ?? 0;
-  const centripetalNormal = onCurvedVault ? (mass * arcVelForC * arcVelForC) / PROVING_TUNNEL.wallRadius : 0;
-  const rawNormalLoad = gravityNormal + aeroDownforce + centripetalNormal;
-  const detachedFromCeiling =
-    Boolean(car.airborne) ||
-    (car.inTunnel
-      ? rawNormalLoad <= 0 && Math.cos(activeBank) < -0.02
-      : rawNormalLoad <= 0);
+  const rawNormalLoad = gravityNormal + aeroDownforce;
+  const detachedFromCeiling = Boolean(car.airborne) || rawNormalLoad <= 0;
   const normalLoad = Math.max(0, rawNormalLoad);
 
   car.downforceKg = Math.round(aeroDownforce / GRAVITY);
@@ -762,8 +882,9 @@ export function stepCarPhysics(
 
   if (car.shiftCooldown > 0) car.shiftCooldown -= dt;
 
+  const isHuman = car.isPlayer || Boolean(car.isPlayer2);
   // Smooth 8-speed seamless gearbox with anti-hunt hysteresis
-  if (!car.isPlayer || settings.gearbox === 'auto') {
+  if (!isHuman || settings.gearbox === 'auto') {
     if (car.gear === -1 && vLong <= 0.8) {
       // Hold Reverse gear while backing up
     } else {
@@ -810,7 +931,7 @@ export function stepCarPhysics(
   }
 
   let driveThrottle = car.throttleActual;
-  const isManualNoTC = car.isPlayer && settings.tractionControl === 'off';
+  const isManualNoTC = isHuman && settings.tractionControl === 'off';
   const shiftDip = car.shiftCooldown > 0.02 ? 0.80 : 1.0;
 
   let rawDriveForce = 0;
@@ -831,11 +952,11 @@ export function stepCarPhysics(
   }
 
   // Real road grade gravity (positive ty = uphill -> pulls backward)
-  const gradeGravityForce = -mass * 9.81 * _sample.ty * (car.inTunnel ? 0 : 1);
+  const gradeGravityForce = -mass * 9.81 * _sample.ty;
 
   // Longitudinal braking with downforce-boosted F1 peak G and ABS modulation
   const maxBrakeForce = normalLoad * Math.min(2.65, totalGrip * 1.62);
-  const absMul = car.isPlayer && !settings.abs && car.brakeActual > 0.88 ? 0.86 : 1.0;
+  const absMul = isHuman && !settings.abs && car.brakeActual > 0.88 ? 0.86 : 1.0;
   const brakeForce = car.brakeActual * maxBrakeForce * absMul;
   const longBrake = vLong > 0.25 ? -brakeForce : vLong < -0.25 ? brakeForce : 0;
 
@@ -954,7 +1075,7 @@ export function stepCarPhysics(
   car.speed = vLong;
   car.wheelSpin += (vLong / WHEEL_RADIUS) * dt;
 
-  // --- Curved Concrete Tunnel Wall Driving OR 4-Corner FIA Barrier Collision ---
+  // --- 4-Corner FIA Barrier Collision (per-track barrier offset & height) ---
   track.findClosest(car.x, car.z, car.s, _closestOut);
   track.sampleAtS(_closestOut.s, _sample);
 
@@ -962,113 +1083,9 @@ export function stepCarPhysics(
   const wallNx = _sample.nx / rLenXZ;
   const wallNz = _sample.nz / rLenXZ;
 
-  let nextSurfaceBank = _sample.bank;
-
-  if (car.inTunnel) {
-    const floorY = _sample.y + 0.15;
-    if (car.airborne) {
-      // Pure free-fall under real permanent 9.81 m/s^2 gravity — ZERO magnetic glue!
-      car.y += (car.vy ?? 0) * dt;
-      // Keep car inside the tunnel interior horizontal envelope
-      const tunnelLatNow = (car.x - _sample.x) * wallNx + (car.z - _sample.z) * wallNz;
-      const maxAirLat = PROVING_TUNNEL.halfWidth - 0.95;
-      if (Math.abs(tunnelLatNow) > maxAirLat) {
-        const clamped = Math.sign(tunnelLatNow) * maxAirLat;
-        car.x = _sample.x + wallNx * clamped;
-        car.z = _sample.z + wallNz * clamped;
-        const vn = car.vx * wallNx + car.vz * wallNz;
-        car.vx -= wallNx * vn * 1.18;
-        car.vz -= wallNz * vn * 1.18;
-      }
-      if (car.y <= floorY) {
-        // Real impact on concrete tunnel floor!
-        const impactVy = Math.abs(car.vy ?? 0);
-        car.y = floorY;
-        car.airborne = false;
-        car.detachedFromCeiling = false;
-        car.fallOffset = 0;
-        const landLat = (car.x - _sample.x) * wallNx + (car.z - _sample.z) * wallNz;
-        car.tunnelArc = Math.max(-PROVING_TUNNEL.flatHalf, Math.min(PROVING_TUNNEL.flatHalf, landLat));
-        car.tunnelArcVel = 0;
-        if (impactVy > 1.8) {
-          result.hitWall = Math.max(result.hitWall, Math.min(1, impactVy / 14));
-          result.hitWallX = car.x;
-          result.hitWallY = car.y + 0.1;
-          result.hitWallZ = car.z;
-          result.hitWallSpeed = impactVy;
-          // Small realistic chassis/tire bounce loss
-          car.vx *= 0.90;
-          car.vz *= 0.90;
-        }
-        car.vy = 0;
-        nextSurfaceBank = 0;
-      } else {
-        // Tumble roll naturally toward upright during free fall
-        nextSurfaceBank = 0;
-      }
-      car.s = _closestOut.s;
-      car.lateral = (car.x - _sample.x) * wallNx + (car.z - _sample.z) * wallNz;
-      car.trackIdx = _closestOut.idx;
-    } else {
-      // On the curved concrete tunnel surface — real centripetal + downforce + 100% real gravity!
-      const latVel = car.vx * wallNx + car.vz * wallNz;
-      const curArc = car.tunnelArc ?? 0;
-      sampleTunnelProfile(curArc, _tunnelProf);
-
-      // Tangential real gravity component (-g * sin(bank)) genuinely pulls car down curved walls at 1g!
-      const sinBank = Math.sin(_tunnelProf.bank);
-      const cosBank = Math.cos(_tunnelProf.bank);
-      let arcVel = latVel * Math.cos(_tunnelProf.bank) + (car.tunnelArcVel ?? 0) * 0.12;
-      if (Math.abs(_tunnelProf.bank) > 0.08) {
-        // Tire lateral friction resists gentle wall slide only up to actual normal load
-        const staticHold = Math.min(1, (normalLoad * totalGrip * 0.65) / (mass * GRAVITY * Math.abs(sinBank) + 1e-3));
-        const gravPull = GRAVITY * sinBank * Math.max(0, 1 - staticHold * 0.85);
-        arcVel -= gravPull * dt;
-      }
-      // Subtle steering push lets the car climb from flat tarmac onto the curved concrete walls
-      let arcU = curArc + (latVel + arcVel) * 0.5 * dt;
-      car.tunnelArcVel = arcVel;
-
-      const fullHalf = PROVING_TUNNEL.fullPerimeterHalf;
-      const fullP = fullHalf * 2;
-      arcU = ((arcU + fullHalf) % fullP + fullP) % fullP - fullHalf;
-      sampleTunnelProfile(arcU, _tunnelProf);
-
-      // Re-evaluate EXACT unilateral normal force at the new position on the vault
-      const newOnCurve =
-        Math.abs(arcU) > PROVING_TUNNEL.flatHalf &&
-        Math.abs(arcU) <= PROVING_TUNNEL.flatHalf + PROVING_TUNNEL.wallArcLen;
-      const newFc = newOnCurve ? (mass * arcVel * arcVel) / PROVING_TUNNEL.wallRadius : 0;
-      const newNormalLoad = mass * GRAVITY * Math.cos(_tunnelProf.bank) + aeroDownforce + newFc;
-
-      if (newNormalLoad <= 0 && Math.cos(_tunnelProf.bank) < -0.02) {
-        // Not enough speed/downforce to stick to the roof/upper arch -> DETACH & FREE FALL under real gravity!
-        car.airborne = true;
-        car.detachedFromCeiling = true;
-        car.tunnelArc = arcU;
-        car.x = _sample.x + wallNx * _tunnelProf.lat;
-        car.z = _sample.z + wallNz * _tunnelProf.lat;
-        car.y = Math.max(floorY + 0.05, _sample.y + _tunnelProf.y);
-        // Preserve exact physical velocity tangent to the wall at the instant of detachment
-        car.vy = Math.max(-2.5, sinBank * arcVel * 0.5);
-        car.tunnelArcVel = 0;
-        nextSurfaceBank = -_tunnelProf.bank;
-      } else {
-        car.tunnelArc = arcU;
-        car.fallOffset = 0;
-        car.y = Math.max(floorY, _sample.y + _tunnelProf.y + (Math.abs(cosBank) > 0.2 ? 0.15 * Math.sign(cosBank) : 0));
-        car.vy = Math.max(car.vy ?? 0, 0);
-        car.s = _closestOut.s;
-        car.lateral = _tunnelProf.lat;
-        car.trackIdx = _closestOut.idx;
-        car.x = _sample.x + wallNx * _tunnelProf.lat;
-        car.z = _sample.z + wallNz * _tunnelProf.lat;
-        nextSurfaceBank = -_tunnelProf.bank; // Exact wall-hugging roll sign
-      }
-    }
-  } else {
-    const baseBarrierLat =
-      track.def.width * 0.5 + (track.def.environmentType === 'harbour' ? 2.6 : 11.8);
+  const nextSurfaceBank = _sample.bank;
+  {
+    const baseBarrierLat = track.getBarrierOffset() - 0.12;
 
     let leftWallLat = -baseBarrierLat;
     let rightWallLat = baseBarrierLat;
@@ -1082,10 +1099,6 @@ export function stepCarPhysics(
       } else {
         rightWallLat = Math.max(rightWallLat, pitOuter);
       }
-    }
-    if (isInWindTunnelRegion(track.def.id, _closestOut.s)) {
-      const wtOuter = windTunnelLaneOffset(_closestOut.s) + WIND_TUNNEL.bayHalfWidth - 0.55;
-      rightWallLat = Math.max(rightWallLat, wtOuter);
     }
 
     const halfCarW = 0.96;
@@ -1266,19 +1279,16 @@ export function stepCarPhysics(
     }
 
     track.sampleAtS(car.s, _sample);
-    const barrelLiftY = (1 - Math.cos(_sample.bank)) * 12.0;
-    const roadY = _sample.y + barrelLiftY + Math.sin(_sample.bank) * car.lateral + 0.15;
-    // Real slope vertical velocity beneath the moving car
+    // Exact single-source-of-truth height matching trackBuilder.ts (zero sinking or floating!)
+    const roadY = track.getSurfaceHeightAt(car.s, car.lateral);
     const dirDot = nfx * _sample.tx + nfz * _sample.tz;
     const roadSlopeVy = car.speed * _sample.ty * (dirDot >= 0 ? 1 : -1);
     const nextY = car.y + (car.vy ?? 0) * dt;
 
     if (nextY > roadY + 0.045) {
-      // Truly airborne over a crest or bump — pure ballistic flight under permanent 9.81 m/s^2 gravity!
       car.airborne = true;
       car.y = nextY;
     } else {
-      // Ground contact — handle real landing impact bounce if descending faster than the road slope
       const descentDiff = roadSlopeVy - (car.vy ?? 0);
       if (car.airborne && descentDiff > 2.2) {
         result.hitWall = Math.max(result.hitWall, Math.min(0.85, descentDiff / 16));
@@ -1288,7 +1298,6 @@ export function stepCarPhysics(
         result.hitWallSpeed = descentDiff;
         car.vy = roadSlopeVy + descentDiff * 0.14;
       } else {
-        // Follow road slope smoothly; if crest drops sharply beneath car, real momentum carries car upward into a jump!
         car.vy = Math.max(car.vy ?? 0, roadSlopeVy);
       }
       car.y = roadY;
@@ -1384,31 +1393,25 @@ export function stepCarPhysics(
 }
 
 /**
- * Upgraded 2D Oriented Bounding Box (OBB) rigid-body car-to-car collision
- * with accurate contact points, effective mass impulses, angular momentum & Coulomb friction.
+ * Zero-allocation 2D Oriented Bounding Box (OBB) rigid-body car-to-car collision
+ * with accurate contact points, effective mass impulses, angular momentum, Coulomb friction,
+ * and legit FIA steward fault attribution (penalties for AI & players + Red Flag severity).
  */
-export function resolveCarCollisions(cars: CarState[]): number {
+const _collisionIncidents: CollisionIncident[] = [];
+
+export function resolveCarCollisions(
+  cars: CarState[],
+  fiaRules = true,
+  outIncidents?: CollisionIncident[]
+): number {
   let maxPlayerImpact = 0;
+  const incidents = outIncidents ?? _collisionIncidents;
+  incidents.length = 0;
+
   const halfW = 0.99;
   const halfL = 2.48;
-  const broadRad = 5.6;
-  const broadRadSq = broadRad * broadRad;
+  const broadRadSq = 5.6 * 5.6;
   const invI = 1 / 2120;
-
-  // Support point of OBB along world direction (dirX, dirZ)
-  const supportPoint = (
-    c: CarState,
-    fx: number,
-    fz: number,
-    rx: number,
-    rz: number,
-    dirX: number,
-    dirZ: number
-  ): [number, number] => {
-    const sR = dirX * rx + dirZ * rz >= 0 ? halfW : -halfW;
-    const sF = dirX * fx + dirZ * fz >= 0 ? halfL : -halfL;
-    return [c.x + sR * rx + sF * fx, c.z + sR * rz + sF * fz];
-  };
 
   for (let i = 0; i < cars.length; i++) {
     const a = cars[i];
@@ -1416,8 +1419,8 @@ export function resolveCarCollisions(cars: CarState[]): number {
 
     const afx = Math.sin(a.yaw);
     const afz = Math.cos(a.yaw);
-    const arx = Math.cos(a.yaw);
-    const arz = -Math.sin(a.yaw);
+    const arx = afz;
+    const arz = -afx;
     const invMA = 1 / (798 + a.fuelKg);
 
     for (let j = i + 1; j < cars.length; j++) {
@@ -1431,66 +1434,76 @@ export function resolveCarCollisions(cars: CarState[]): number {
 
       const bfx = Math.sin(b.yaw);
       const bfz = Math.cos(b.yaw);
-      const brx = Math.cos(b.yaw);
-      const brz = -Math.sin(b.yaw);
+      const brx = bfz;
+      const brz = -bfx;
 
-      const axesX = [arx, afx, brx, bfx];
-      const axesZ = [arz, afz, brz, bfz];
       let minOverlap = Infinity;
       let mtvX = 0;
       let mtvZ = 0;
-      let separated = false;
 
-      for (let k = 0; k < 4; k++) {
-        const ax = axesX[k];
-        const az = axesZ[k];
+      // Unrolled 4-axis SAT test (zero heap allocations per pair!)
+      // Axis 0: (arx, arz)
+      let ax = arx; let az = arz;
+      let projA = halfW;
+      let projB = halfW * Math.abs(brx * ax + brz * az) + halfL * Math.abs(bfx * ax + bfz * az);
+      let cDist = dx * ax + dz * az;
+      let ov = projA + projB - Math.abs(cDist);
+      if (ov <= 0) continue;
+      if (ov < minOverlap) { minOverlap = ov; const sg = cDist >= 0 ? 1 : -1; mtvX = ax * sg; mtvZ = az * sg; }
 
-        const projA =
-          halfW * Math.abs(arx * ax + arz * az) +
-          halfL * Math.abs(afx * ax + afz * az);
-        const projB =
-          halfW * Math.abs(brx * ax + brz * az) +
-          halfL * Math.abs(bfx * ax + bfz * az);
+      // Axis 1: (afx, afz)
+      ax = afx; az = afz;
+      projA = halfL;
+      projB = halfW * Math.abs(brx * ax + brz * az) + halfL * Math.abs(bfx * ax + bfz * az);
+      cDist = dx * ax + dz * az;
+      ov = projA + projB - Math.abs(cDist);
+      if (ov <= 0) continue;
+      if (ov < minOverlap) { minOverlap = ov; const sg = cDist >= 0 ? 1 : -1; mtvX = ax * sg; mtvZ = az * sg; }
 
-        const centerDist = dx * ax + dz * az;
-        const overlap = projA + projB - Math.abs(centerDist);
+      // Axis 2: (brx, brz)
+      ax = brx; az = brz;
+      projA = halfW * Math.abs(arx * ax + arz * az) + halfL * Math.abs(afx * ax + afz * az);
+      projB = halfW;
+      cDist = dx * ax + dz * az;
+      ov = projA + projB - Math.abs(cDist);
+      if (ov <= 0) continue;
+      if (ov < minOverlap) { minOverlap = ov; const sg = cDist >= 0 ? 1 : -1; mtvX = ax * sg; mtvZ = az * sg; }
 
-        if (overlap <= 0) {
-          separated = true;
-          break;
-        }
-        if (overlap < minOverlap) {
-          minOverlap = overlap;
-          const sign = centerDist >= 0 ? 1 : -1;
-          mtvX = ax * sign;
-          mtvZ = az * sign;
-        }
-      }
+      // Axis 3: (bfx, bfz)
+      ax = bfx; az = bfz;
+      projA = halfW * Math.abs(arx * ax + arz * az) + halfL * Math.abs(afx * ax + afz * az);
+      projB = halfL;
+      cDist = dx * ax + dz * az;
+      ov = projA + projB - Math.abs(cDist);
+      if (ov <= 0) continue;
+      if (ov < minOverlap) { minOverlap = ov; const sg = cDist >= 0 ? 1 : -1; mtvX = ax * sg; mtvZ = az * sg; }
 
-      if (separated || minOverlap <= 0) continue;
+      if (minOverlap <= 0) continue;
 
       const invMB = 1 / (798 + b.fuelKg);
       const totalInvM = invMA + invMB;
 
-      // Strong depenetration weighted by inverse mass to stop overlaps/tunneling cleanly
       const sepTotal = minOverlap * 1.04 + 0.006;
-      a.x -= mtvX * sepTotal * (invMA / totalInvM);
-      a.z -= mtvZ * sepTotal * (invMA / totalInvM);
-      b.x += mtvX * sepTotal * (invMB / totalInvM);
-      b.z += mtvZ * sepTotal * (invMB / totalInvM);
+      const wA = invMA / totalInvM;
+      const wB = invMB / totalInvM;
+      a.x -= mtvX * sepTotal * wA;
+      a.z -= mtvZ * sepTotal * wA;
+      b.x += mtvX * sepTotal * wB;
+      b.z += mtvZ * sepTotal * wB;
 
-      // Estimate contact point from opposing support points averaged cleanly
-      const [supAX, supAZ] = supportPoint(a, afx, afz, arx, arz, mtvX, mtvZ);
-      const [supBX, supBZ] = supportPoint(b, bfx, bfz, brx, brz, -mtvX, -mtvZ);
-      const cpX = (supAX + supBX) * 0.5;
-      const cpZ = (supAZ + supBZ) * 0.5;
+      // Scalar support points (zero tuple allocation)
+      const sAR = mtvX * arx + mtvZ * arz >= 0 ? halfW : -halfW;
+      const sAF = mtvX * afx + mtvZ * afz >= 0 ? halfL : -halfL;
+      const sBR = -mtvX * brx - mtvZ * brz >= 0 ? halfW : -halfW;
+      const sBF = -mtvX * bfx - mtvZ * bfz >= 0 ? halfL : -halfL;
+      const cpX = (a.x + sAR * arx + sAF * afx + b.x + sBR * brx + sBF * bfx) * 0.5;
+      const cpZ = (a.z + sAR * arz + sAF * afz + b.z + sBR * brz + sBF * bfz) * 0.5;
 
       const rAX = cpX - a.x;
       const rAZ = cpZ - a.z;
       const rBX = cpX - b.x;
       const rBZ = cpZ - b.z;
 
-      // Contact-point velocities including angular rotation (v + omega x r)
       const vAX = a.vx + a.angularVel * rAZ;
       const vAZ = a.vz - a.angularVel * rAX;
       const vBX = b.vx + b.angularVel * rBZ;
@@ -1501,7 +1514,8 @@ export function resolveCarCollisions(cars: CarState[]): number {
       const relNorm = rvx * mtvX + rvz * mtvZ;
 
       if (relNorm < 0) {
-        const restitution = Math.abs(relNorm) > 6 ? 0.32 : 0.18;
+        const impactSpd = -relNorm;
+        const restitution = impactSpd > 6 ? 0.32 : 0.18;
         const rACrossN = rAZ * mtvX - rAX * mtvZ;
         const rBCrossN = rBZ * mtvX - rBX * mtvZ;
         const effInvMassN =
@@ -1515,7 +1529,6 @@ export function resolveCarCollisions(cars: CarState[]): number {
         a.angularVel -= rACrossN * jN * invI;
         b.angularVel += rBCrossN * jN * invI;
 
-        // Tangential Coulomb friction impulse (wheel-to-wheel rub & sidepod swipe)
         const tx = -mtvZ;
         const tz = mtvX;
         const relTang = rvx * tx + rvz * tz;
@@ -1534,16 +1547,55 @@ export function resolveCarCollisions(cars: CarState[]): number {
         a.angularVel -= rACrossT * jT * invI;
         b.angularVel += rBCrossT * jT * invI;
 
-        // Keep spins dramatic yet controllable
         a.angularVel = Math.max(-5.5, Math.min(5.5, a.angularVel));
         b.angularVel = Math.max(-5.5, Math.min(5.5, b.angularVel));
 
-        // Update cached longitudinal speed for both cars immediately
         a.speed = a.vx * afx + a.vz * afz;
         b.speed = b.vx * bfx + b.vz * bfz;
 
-        if (a.isPlayer || b.isPlayer || a.isPlayer2 || b.isPlayer2) {
-          maxPlayerImpact = Math.max(maxPlayerImpact, Math.min(1, Math.abs(relNorm) / 13));
+        const involvesHuman = a.isPlayer || b.isPlayer || Boolean(a.isPlayer2) || Boolean(b.isPlayer2);
+        if (involvesHuman) {
+          const hit = Math.min(1, impactSpd / 13);
+          if (hit > maxPlayerImpact) maxPlayerImpact = hit;
+        }
+
+        // Legit FIA Steward collision investigation & fault attribution (for AI and players!)
+        if (fiaRules && impactSpd >= 2.8) {
+          const aIntoB = a.vx * mtvX + a.vz * mtvZ;
+          const bIntoA = -(b.vx * mtvX + b.vz * mtvZ);
+          // Favor attributing fault to the trailing car punting the car ahead, or faster striker
+          const aBehind = a.totalProgress < b.totalProgress;
+          const aScore = aIntoB + (aBehind ? 2.4 : 0) + (a.isPlayer || a.isPlayer2 ? 0 : 0.4);
+          const bScore = bIntoA + (!aBehind ? 2.4 : 0) + (b.isPlayer || b.isPlayer2 ? 0 : 0.4);
+          const culprit = aScore >= bScore ? a : b;
+          const victim = culprit === a ? b : a;
+
+          if ((culprit.stewardCooldown ?? 0) <= 0 && (victim.stewardCooldown ?? 0) <= 0) {
+            culprit.stewardCooldown = 2.8;
+            victim.stewardCooldown = 1.6;
+
+            let severity: CollisionIncident['severity'] = 'warning';
+            let reason = 'AVOIDABLE CONTACT';
+            if (impactSpd >= 16.5) {
+              severity = 'red_flag';
+              reason = 'SEVERE COLLISION — TRACK BLOCKED';
+              culprit.penaltySec += 10;
+            } else if (impactSpd >= 9.5) {
+              severity = 'penalty_10s';
+              reason = 'SERIOUS COLLISION';
+              culprit.penaltySec += 10;
+            } else if (impactSpd >= 4.8) {
+              severity = 'penalty_5s';
+              reason = 'CAUSING A COLLISION';
+              culprit.penaltySec += 5;
+            } else {
+              culprit.trackWarnings++;
+            }
+
+            if (involvesHuman || severity === 'red_flag' || severity === 'penalty_10s') {
+              incidents.push({ culprit, victim, severity, relSpeed: impactSpd, reason });
+            }
+          }
         }
       }
     }

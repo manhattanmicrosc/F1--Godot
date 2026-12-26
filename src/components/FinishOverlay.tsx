@@ -101,7 +101,7 @@ export function FinishOverlay({
             }`}
           >
             <ListOrdered className="h-3.5 w-3.5" />
-            <span>Classification</span>
+            <span>Results</span>
           </button>
           <button
             type="button"
@@ -113,7 +113,7 @@ export function FinishOverlay({
             }`}
           >
             <Trophy className="h-3.5 w-3.5" />
-            <span>Session Summary</span>
+            <span>Summary</span>
           </button>
         </div>
 
@@ -256,7 +256,7 @@ export function FinishOverlay({
             className="flex items-center gap-1.5 whitespace-nowrap rounded-sm border border-white/15 px-4 py-2 text-xs font-semibold uppercase tracking-[0.14em] text-zinc-200 transition hover:border-white/35 hover:text-white"
           >
             <Home className="h-3.5 w-3.5" />
-            <span>Main Menu</span>
+            <span>Menu</span>
           </button>
           <button
             type="button"

@@ -21,6 +21,20 @@ export interface TrackSample {
   dist: number;
 }
 
+/**
+ * Shared vertical offsets (meters) relative to spline centerline Y.
+ * Both track mesh generation (trackBuilder.ts) and physics grounding (physics.ts)
+ * read these exact constants so tires sit flush on the surface with zero sinking or floating.
+ */
+export const TRACK_SURFACE_Y = {
+  asphalt: 0.04,
+  verge: 0.02,
+  gravel: 0.0,
+  pitLane: 0.042,
+  lineStripe: 0.052,
+  terrainClearance: 2.4,
+} as const;
+
 export class TrackData {
   readonly def: TrackDefinition;
   readonly curve: THREE.CatmullRomCurve3;
@@ -83,6 +97,8 @@ export class TrackData {
     this.aiSpeedProfile = new Float32Array(n);
     this.aiLineOffset = new Float32Array(n);
 
+    const defaultBankSpan = def.bankingSpan ?? 0.048;
+
     for (let i = 0; i < n; i++) {
       const s = i / n;
       this.curve.getPointAt(s, this._tempPt);
@@ -100,14 +116,15 @@ export class TrackData {
       if (def.bankingPoints) {
         for (const bp of def.bankingPoints) {
           const d = wrapDiff(s, bp.s);
-          const spanB = 0.05;
+          const spanB = bp.span ?? defaultBankSpan;
           if (Math.abs(d) < spanB) {
             const w = Math.cos((d / spanB) * Math.PI * 0.5);
             b += bp.angle * w * w;
           }
         }
       }
-      this.bank[i] = b;
+      // Clamp banking to realistic FIA/oval limits so cars stay physically grounded
+      this.bank[i] = Math.max(-0.55, Math.min(0.55, b));
 
       const rx = -this._tempTan.z;
       const rz = this._tempTan.x;
@@ -117,9 +134,9 @@ export class TrackData {
       this.flatNormX[i] = fx;
       this.flatNormZ[i] = fz;
 
-      const cosB = Math.cos(b);
+      const cosB = Math.cos(this.bank[i]);
       this.normX[i] = fx * cosB;
-      this.normY[i] = Math.sin(b);
+      this.normY[i] = Math.sin(this.bank[i]);
       this.normZ[i] = fz * cosB;
 
       for (const z of def.drsZones) {
@@ -150,21 +167,21 @@ export class TrackData {
       const c = sum / 7;
       this.curvature[i] = c;
 
-      if (c > 0.0052) {
+      if (c > 0.005) {
         this.kerbLeft[i] = 1;
-      } else if (c < -0.0052) {
+      } else if (c < -0.005) {
         this.kerbRight[i] = 1;
       }
 
       const prevC = rawCurv[(i - Math.round(n * 0.014) + n) % n];
       const nextC = rawCurv[(i + Math.round(n * 0.012)) % n];
-      if (prevC > 0.0072 && Math.abs(c) < 0.0052) this.kerbRight[i] = 1;
-      if (prevC < -0.0072 && Math.abs(c) < 0.0052) this.kerbLeft[i] = 1;
-      if (nextC > 0.0085 && Math.abs(c) < 0.0045) this.kerbRight[i] = 1;
-      if (nextC < -0.0085 && Math.abs(c) < 0.0045) this.kerbLeft[i] = 1;
+      if (prevC > 0.007 && Math.abs(c) < 0.005) this.kerbRight[i] = 1;
+      if (prevC < -0.007 && Math.abs(c) < 0.005) this.kerbLeft[i] = 1;
+      if (nextC > 0.0082 && Math.abs(c) < 0.0045) this.kerbRight[i] = 1;
+      if (nextC < -0.0082 && Math.abs(c) < 0.0045) this.kerbLeft[i] = 1;
     }
 
-    const pitHalfSep = def.width * 0.5 + 8.5;
+    const pitHalfSep = def.width * 0.5 + 8.6;
     for (let i = 0; i < n; i++) {
       const s = i / n;
       if (inWrapRange(s, def.pitLaneStartS, def.pitLaneEndS)) {
@@ -183,29 +200,32 @@ export class TrackData {
       }
     }
 
-    const maxStraightMs = 106.5;
+    // Optimal AI speed profile factoring banking camber & elevation slope
+    const maxStraightMs = 107.0;
     for (let i = 0; i < n; i++) {
       const absC = Math.abs(this.curvature[i]);
-      if (absC < 0.00102) {
+      if (absC < 0.001) {
         this.aiSpeedProfile[i] = maxStraightMs;
       } else {
-        const bankAssist = Math.abs(Math.sin(this.bank[i])) * 5.2;
+        // Check if banking tilts toward the inside of the corner
+        const camberDir = Math.sign(this.bank[i]) === -Math.sign(this.curvature[i]) ? 1 : -0.45;
+        const bankAssist = Math.abs(Math.sin(this.bank[i])) * 6.8 * camberDir;
         let vEst = 66;
         for (let iter = 0; iter < 5; iter++) {
-          const latG = 2.95 + bankAssist + Math.min(3.95, (vEst / 74) * 3.95);
+          const latG = Math.max(1.9, 3.05 + bankAssist + Math.min(4.15, (vEst / 74) * 4.15));
           vEst = Math.sqrt((latG * 9.81) / absC);
         }
-        this.aiSpeedProfile[i] = Math.min(maxStraightMs, Math.max(27, vEst));
+        this.aiSpeedProfile[i] = Math.min(maxStraightMs, Math.max(26, vEst));
       }
     }
 
     const ds = this.stepMeters;
-    const baseBrakeDecel = 46.5;
+    const baseBrakeDecel = 47.0;
     for (let pass = 0; pass < 3; pass++) {
       for (let i = n - 1; i >= 0; i--) {
         const next = (i + 1) % n;
         const vNext = this.aiSpeedProfile[next];
-        const slopeDecel = baseBrakeDecel + this.tanY[i] * 9.81;
+        const slopeDecel = Math.max(30, baseBrakeDecel + this.tanY[i] * 9.81);
         const vAllow = Math.sqrt(Math.max(140, vNext * vNext + 2 * slopeDecel * ds));
         if (vAllow < this.aiSpeedProfile[i]) this.aiSpeedProfile[i] = vAllow;
       }
@@ -215,22 +235,30 @@ export class TrackData {
       for (let i = 0; i < n; i++) {
         const prev = (i - 1 + n) % n;
         const vPrev = this.aiSpeedProfile[prev];
-        const slopeAccel = Math.max(6.4, 22.6 - (vPrev / 106.5) * 13.4 - this.tanY[i] * 9.81);
+        const slopeAccel = Math.max(6.2, 23.0 - (vPrev / 107.0) * 13.6 - this.tanY[i] * 9.81);
         const vAccel = Math.sqrt(vPrev * vPrev + 2 * slopeAccel * ds);
         if (vAccel < this.aiSpeedProfile[i]) this.aiSpeedProfile[i] = vAccel;
       }
     }
 
+    // Optimal out-in-out racing line offset (respecting narrower circuits like Monaco)
     const lineRaw = new Float32Array(n);
-    const maxOff = def.width * 0.38;
-    const lookSamples = Math.round(n * 0.02);
+    const maxOff = def.width * (this.hasGravel() ? 0.39 : 0.35);
+    const lookSamples = Math.round(n * 0.019);
+    const exitLookSamples = Math.round(n * 0.014);
     for (let i = 0; i < n; i++) {
       const cHere = this.curvature[i];
       const cAhead = this.curvature[(i + lookSamples) % n];
-      if (Math.abs(cHere) > 0.0036) {
-        lineRaw[i] = -Math.sign(cHere) * Math.min(maxOff, Math.abs(cHere) * 345);
-      } else if (Math.abs(cAhead) > 0.0056) {
-        lineRaw[i] = Math.sign(cAhead) * maxOff * 0.78;
+      const cBehind = this.curvature[(i - exitLookSamples + n) % n];
+      if (Math.abs(cHere) > 0.0034) {
+        // Clip apex on the inside of the turn
+        lineRaw[i] = -Math.sign(cHere) * Math.min(maxOff, Math.abs(cHere) * 355);
+      } else if (Math.abs(cAhead) > 0.0052) {
+        // Swing wide on entry to open the corner radius
+        lineRaw[i] = Math.sign(cAhead) * maxOff * 0.82;
+      } else if (Math.abs(cBehind) > 0.0058) {
+        // Track out wide on corner exit to maximize acceleration
+        lineRaw[i] = Math.sign(cBehind) * maxOff * 0.72;
       } else {
         lineRaw[i] = 0;
       }
@@ -239,13 +267,117 @@ export class TrackData {
     for (let i = 0; i < n; i++) {
       let sum = 0;
       let wSum = 0;
-      for (let k = -7; k <= 7; k++) {
-        const w = 8 - Math.abs(k);
+      for (let k = -8; k <= 8; k++) {
+        const w = 9 - Math.abs(k);
         sum += lineRaw[(i + k + n) % n] * w;
         wSum += w;
       }
       this.aiLineOffset[i] = sum / wSum;
     }
+  }
+
+  /* -------------------------------------------------------------------------- */
+  /*  Per-Track Structural & Surface Helpers (Single Source of Truth)           */
+  /* -------------------------------------------------------------------------- */
+
+  getRunoffWidth(): number {
+    if (this.def.runoffWidth !== undefined) return this.def.runoffWidth;
+    return this.def.id === 'monaco' ? 2.8 : 7.8;
+  }
+
+  getBarrierOffset(): number {
+    return this.def.width * 0.5 + this.getRunoffWidth() + 0.55;
+  }
+
+  getWallHeight(): number {
+    return this.def.wallHeight ?? 1.65;
+  }
+
+  getKerbWidth(): number {
+    return this.def.kerbWidth ?? 1.45;
+  }
+
+  getKerbHeight(): number {
+    return this.def.kerbHeight ?? 0.085;
+  }
+
+  hasGravel(): boolean {
+    return this.def.hasGravel ?? this.def.id !== 'monaco';
+  }
+
+  getGravelGrip(): number {
+    return this.def.gravelGrip ?? 0.44;
+  }
+
+  getGravelDrag(): number {
+    return this.def.gravelDrag ?? 5.8;
+  }
+
+  getKerbGrip(): number {
+    return this.def.kerbGrip ?? 0.90;
+  }
+
+  getKerbBump(): number {
+    return this.def.kerbBump ?? 0.04;
+  }
+
+  /**
+   * Exact height offset relative to the spline centerline height (meters) for any
+   * lateral offset across asphalt, kerb, verge, gravel runoff, or pit lane.
+   */
+  getSurfaceOffsetAtIndex(idx: number, lateral: number): number {
+    const halfW = this.def.width * 0.5;
+    const absLat = Math.abs(lateral);
+    const kerbW = this.getKerbWidth();
+    const kerbH = this.getKerbHeight();
+
+    // Active pit lane ribbon
+    if (this.isPitActive[idx]) {
+      const pitCenter = this.pitOffset[idx];
+      if (Math.abs(lateral - pitCenter) <= 4.3) {
+        return TRACK_SURFACE_Y.pitLane;
+      }
+    }
+
+    // Main asphalt racing surface
+    if (absLat <= halfW) {
+      return TRACK_SURFACE_Y.asphalt;
+    }
+
+    // 3D beveled kerb shoulder (when active on this side)
+    const onKerbSide =
+      (lateral < 0 && this.kerbLeft[idx] === 1) || (lateral > 0 && this.kerbRight[idx] === 1);
+    if (onKerbSide && absLat <= halfW + kerbW) {
+      const t = Math.min(1, Math.max(0, (absLat - halfW) / kerbW));
+      // Smooth sawtooth-like chamfer profile matching the 3D kerb ribbon
+      const ramp = t < 0.72 ? t / 0.72 : 1 - (t - 0.72) / 0.28;
+      return TRACK_SURFACE_Y.asphalt + ramp * kerbH;
+    }
+
+    // Grass/tarmac verge next to track edge
+    if (absLat <= halfW + kerbW + 0.9) {
+      return TRACK_SURFACE_Y.verge;
+    }
+
+    // Runoff (gravel trap or asphalt runoff)
+    return TRACK_SURFACE_Y.gravel;
+  }
+
+  /**
+   * Exact world Y height of the drivable surface at spline coordinate s and lateral offset.
+   * Ensures wheels sit flush with zero sinking or floating on hills, banking, kerbs, or gravel.
+   */
+  getSurfaceHeightAt(s: number, lateral: number): number {
+    const ws = this.wrapS(s);
+    const f = ws * this.sampleCount;
+    const i0 = Math.floor(f) % this.sampleCount;
+    const i1 = (i0 + 1) % this.sampleCount;
+    const a = f - Math.floor(f);
+
+    const baseY = this.posY[i0] + (this.posY[i1] - this.posY[i0]) * a;
+    const bank = this.bank[i0] + (this.bank[i1] - this.bank[i0]) * a;
+    const surfOff = this.getSurfaceOffsetAtIndex(i0, lateral);
+    return baseY + Math.sin(bank) * lateral + surfOff;
   }
 
   wrapS(s: number): number {
@@ -307,109 +439,63 @@ export class TrackData {
 
     const searchRadius = Math.max(28, Math.round(n * 0.04));
     for (let k = -searchRadius; k <= searchRadius; k++) {
-const idx = (center + k + n) % n;
-const dx = x - this.posX[idx];
-const dz = z - this.posZ[idx];
-const d2 = dx * dx + dz * dz;
-if (d2 < bestDistSq) {
-bestDistSq = d2;
-bestIdx = idx;
+      const idx = (center + k + n) % n;
+      const dx = x - this.posX[idx];
+      const dz = z - this.posZ[idx];
+      const d2 = dx * dx + dz * dz;
+      if (d2 < bestDistSq) {
+        bestDistSq = d2;
+        bestIdx = idx;
+      }
+    }
+    if (bestDistSq > 1600) {
+      for (let i = 0; i < n; i++) {
+        const dx = x - this.posX[i];
+        const dz = z - this.posZ[i];
+        const d2 = dx * dx + dz * dz;
+        if (d2 < bestDistSq) {
+          bestDistSq = d2;
+          bestIdx = i;
+        }
+      }
+    }
+    const dx = x - this.posX[bestIdx];
+    const dz = z - this.posZ[bestIdx];
+    const along = dx * this.tanX[bestIdx] + dz * this.tanZ[bestIdx];
+    const s = this.wrapS((bestIdx + along / this.stepMeters) / n);
+    const lateral = dx * this.flatNormX[bestIdx] + dz * this.flatNormZ[bestIdx];
+    out.s = s;
+    out.lateral = lateral;
+    out.idx = bestIdx;
+    out.distSq = bestDistSq;
+  }
+
+  getGroundHeightNear(x: number, z: number, hintS: number): number {
+    const res = { s: hintS, lateral: 0, idx: 0, distSq: 0 };
+    this.findClosest(x, z, hintS, res);
+    return this.getSurfaceHeightAt(res.s, res.lateral);
+  }
 }
-}
-if (bestDistSq > 1600) {
-for (let i = 0; i < n; i++) {
-const dx = x - this.posX[i];
-const dz = z - this.posZ[i];
-const d2 = dx * dx + dz * dz;
-if (d2 < bestDistSq) {
-bestDistSq = d2;
-bestIdx = i;
-}
-}
-}
-const dx = x - this.posX[bestIdx];
-const dz = z - this.posZ[bestIdx];
-const along = dx * this.tanX[bestIdx] + dz * this.tanZ[bestIdx];
-const s = this.wrapS((bestIdx + along / this.stepMeters) / n);
-const lateral = dx * this.flatNormX[bestIdx] + dz * this.flatNormZ[bestIdx];
-out.s = s;
-out.lateral = lateral;
-out.idx = bestIdx;
-out.distSq = bestDistSq;
-}
-getGroundHeightNear(x: number, z: number, hintS: number): number {
-const res = { s: hintS, lateral: 0, idx: 0, distSq: 0 };
-this.findClosest(x, z, hintS, res);
-return this.posY[res.idx] + Math.sin(this.bank[res.idx]) * res.lateral;
-}
-}
+
 export function inWrapRange(s: number, start: number, end: number): boolean {
-if (start <= end) return s >= start && s <= end;
-return s >= start || s <= end;
+  if (start <= end) return s >= start && s <= end;
+  return s >= start || s <= end;
 }
+
 export function forwardWrapDist(from: number, to: number): number {
-let d = to - from;
-if (d < 0) d += 1;
-return d;
+  let d = to - from;
+  if (d < 0) d += 1;
+  return d;
 }
+
 export function wrapDiff(a: number, b: number): number {
-let d = a - b;
-if (d > 0.5) d -= 1;
-if (d < -0.5) d += 1;
-return d;
+  let d = a - b;
+  if (d > 0.5) d -= 1;
+  if (d < -0.5) d += 1;
+  return d;
 }
+
 function smoothstep01(t: number): number {
-const c = Math.max(0, Math.min(1, t));
-return c * c * (3 - 2 * c);
-}
-/* -------------------------------------------------------------------------- /
-/  Compatibility stubs (both Proving Ground tunnels disabled)                /
-/ -------------------------------------------------------------------------- */
-export const PROVING_TUNNEL = {
-startS: -1,
-endS: -1,
-flatHalf: 4.5,
-wallRadius: 6.2,
-wallThickness: 1.4,
-wallArcLen: Math.PI * 6.2,
-fullPerimeterHalf: 9.0 + Math.PI * 6.2,
-halfWidth: 10.7,
-height: 12.4,
-};
-export interface TunnelProfileSample {
-lat: number;
-y: number;
-bank: number;
-nx: number;
-ny: number;
-}
-export function isInProvingTunnel(_trackId: string, _s: number): boolean {
-return false;
-}
-export function sampleTunnelProfile(arcU: number, out: TunnelProfileSample): void {
-out.lat = arcU;
-out.y = 0;
-out.bank = 0;
-out.nx = 0;
-out.ny = 1;
-}
-export const WIND_TUNNEL = {
-startS: -1,
-boxStartS: -1,
-boxEndS: -1,
-endS: -1,
-side: 1 as -1 | 1,
-centerLat: 26.0,
-bayHalfWidth: 8.5,
-chamberHeight: 8.2,
-laneHalfWidth: 5.5,
-};
-export function isInWindTunnelRegion(_trackId: string, _s: number): boolean {
-return false;
-}
-export function isInWindTunnelChamber(_trackId: string, _s: number, _lateral: number): boolean {
-return false;
-}
-export function windTunnelLaneOffset(_s: number): number {
-return 11.5;
+  const c = Math.max(0, Math.min(1, t));
+  return c * c * (3 - 2 * c);
 }

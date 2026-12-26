@@ -27,7 +27,7 @@ export interface WeatherAtmosphere {
   gripMultiplier: number;
   cloudCoverage: number; // 0..1 shift
   goldenGlow: number; // 0..1 volumetric Mie sun warmth
-  ambientParticles: 'wind' | 'pollen' | 'mist' | 'rain';
+  ambientParticles: 'wind' | 'pollen' | 'mist' | 'rain' | 'motes';
   ambientCount: number;
   ambientColor: string;
   ambientOpacity: number;
@@ -47,18 +47,18 @@ export const WEATHER_OPTIONS: Array<{
     id: 'golden',
     label: 'Golden Hour',
     shortLabel: 'Golden',
-    subtitle: 'Low amber sun, warm Mie haze, sunlit dust motes & skid sparks',
-    gripLabel: 'Optimal 100%',
+    subtitle: 'Warm sunset light',
+    gripLabel: 'Dry 100%',
     swatchTop: '#1f325c',
     swatchHorizon: '#f5a957',
     accentHex: '#f59e0b',
   },
   {
     id: 'clear',
-    label: 'Circuit Clear',
+    label: 'Clear',
     shortLabel: 'Clear',
-    subtitle: 'Native track daylight with crisp sky and natural shadow contrast',
-    gripLabel: 'Optimal 100%',
+    subtitle: 'Bright daylight',
+    gripLabel: 'Dry 100%',
     swatchTop: '#24589c',
     swatchHorizon: '#cfe2f4',
     accentHex: '#38bdf8',
@@ -67,7 +67,7 @@ export const WEATHER_OPTIONS: Array<{
     id: 'overcast',
     label: 'Overcast',
     shortLabel: 'Overcast',
-    subtitle: 'Cool diffused European cloud deck with drifting atmospheric mist',
+    subtitle: 'Cool clouds',
     gripLabel: 'Cool 98%',
     swatchTop: '#4a5568',
     swatchHorizon: '#b6c2cf',
@@ -75,9 +75,9 @@ export const WEATHER_OPTIONS: Array<{
   },
   {
     id: 'rain',
-    label: 'Wet Storm',
+    label: 'Rain',
     shortLabel: 'Rain',
-    subtitle: 'Falling rain streaks, wet reflective tarmac, rooster-tail spray',
+    subtitle: 'Wet track',
     gripLabel: 'Wet 89%',
     swatchTop: '#1e293b',
     swatchHorizon: '#64748b',
@@ -94,7 +94,7 @@ export function resolveWeatherAtmosphere(
       preset: 'golden',
       label: 'Golden Hour',
       shortLabel: 'Golden',
-      description: 'Warm low-angle sunlight, amber Mie scattering haze & floating golden dust motes',
+      description: 'Warm low-angle sunlight and amber Mie scattering haze',
       swatchTop: '#1f325c',
       swatchHorizon: '#f5a957',
       accentHex: '#f59e0b',
@@ -117,9 +117,9 @@ export function resolveWeatherAtmosphere(
       cloudCoverage: 0.08,
       goldenGlow: 1.0,
       ambientParticles: 'motes',
-      ambientCount: 220,
+      ambientCount: 0,
       ambientColor: '#ffd480',
-      ambientOpacity: 0.78,
+      ambientOpacity: 0.0,
     };
   }
 
@@ -151,9 +151,9 @@ export function resolveWeatherAtmosphere(
       cloudCoverage: 0.24,
       goldenGlow: 0.08,
       ambientParticles: 'mist',
-      ambientCount: 120,
+      ambientCount: 0,
       ambientColor: '#cbd5e1',
-      ambientOpacity: 0.32,
+      ambientOpacity: 0.0,
     };
   }
 
@@ -222,9 +222,9 @@ export function resolveWeatherAtmosphere(
     cloudCoverage: 0.0,
     goldenGlow: track.environmentType === 'sunset' ? 0.55 : 0.14,
     ambientParticles: 'pollen',
-    ambientCount: 110,
+    ambientCount: 0,
     ambientColor: '#fff4d4',
-    ambientOpacity: 0.38,
+    ambientOpacity: 0.0,
   };
 }
 

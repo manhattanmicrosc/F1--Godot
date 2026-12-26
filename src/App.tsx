@@ -382,20 +382,8 @@ export default function App() {
     engineRef.current?.requestPitEntry(playerNum);
   }, []);
 
-  const handleTeleportCeilingTest = useCallback(() => {
-    engineRef.current?.teleportToCeilingTest();
-  }, []);
-
-  const handleSetWindTunnelSpeed = useCallback((kmh: number) => {
-    engineRef.current?.setWindTunnelSpeed(kmh);
-  }, []);
-
-  const handleToggleWindTunnelSmoke = useCallback(() => {
-    engineRef.current?.toggleWindTunnelSmoke();
-  }, []);
-
-  const handleEnterWindTunnel = useCallback(() => {
-    engineRef.current?.enterWindTunnel();
+  const handleTeleportHighSpeedTest = useCallback(() => {
+    engineRef.current?.teleportToHighSpeedTest();
   }, []);
 
   const handleToggleShowroomCam = useCallback(() => {
@@ -517,16 +505,13 @@ export default function App() {
             onOpenSetup={() => setSetupOpen(true)}
             onSelectNextTire={handleSelectNextTire}
             onTogglePit={handleTogglePit}
-            onTeleportCeilingTest={handleTeleportCeilingTest}
+            onTeleportHighSpeedTest={handleTeleportHighSpeedTest}
             onToggleShowroomCam={handleToggleShowroomCam}
             onCycleWeather={handleCycleWeather}
             onCycleCameraP2={handleCycleCameraP2}
             onSelectNextTireP2={handleSelectNextTireP2}
             onTogglePitP2={handleTogglePitP2}
             onRequestPit={handleRequestPit}
-            onSetWindTunnelSpeed={handleSetWindTunnelSpeed}
-            onToggleWindTunnelSmoke={handleToggleWindTunnelSmoke}
-            onEnterWindTunnel={handleEnterWindTunnel}
             onFinishSession={handleFinishSessionEarly}
           />
         )}

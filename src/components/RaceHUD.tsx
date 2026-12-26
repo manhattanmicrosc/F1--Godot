@@ -6,7 +6,6 @@ import {
   Pause,
   RotateCw,
   Settings2,
-  Wind,
   Zap,
 } from 'lucide-react';
 import { formatLapMs, getRearMirrorRects } from '../game/engine';
@@ -31,16 +30,13 @@ interface RaceHUDProps {
   onOpenSetup: () => void;
   onSelectNextTire: (c: TireCompound) => void;
   onTogglePit: () => void;
-  onTeleportCeilingTest?: () => void;
+  onTeleportHighSpeedTest?: () => void;
   onToggleShowroomCam?: () => void;
   onCycleWeather?: () => void;
   onCycleCameraP2?: () => void;
   onSelectNextTireP2?: (c: TireCompound) => void;
   onTogglePitP2?: () => void;
   onRequestPit?: (playerNum?: 1 | 2) => void;
-  onSetWindTunnelSpeed?: (kmh: number) => void;
-  onToggleWindTunnelSmoke?: () => void;
-  onEnterWindTunnel?: () => void;
   onFinishSession?: () => void;
 }
 
@@ -58,6 +54,7 @@ const FLAG_COLORS: Record<TelemetrySnapshot['flag'], string | null> = {
   yellow: '#facc15',
   blue: '#3b82f6',
   bw: '#f4f4f5',
+  red: '#ef4444',
   chequered: '#ffffff',
 };
 
@@ -235,14 +232,27 @@ function SplitPlayerPane({
               {snap.gear === -1 ? 'R' : snap.gear === 0 ? 'N' : snap.gear}
             </span>
           </div>
-          <div className="mt-1.5 flex items-center justify-between text-[9px] font-bold uppercase tracking-[0.1em]">
+          {/* Mini Throttle / Brake Bars */}
+          <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+            <div className="h-1 w-full overflow-hidden rounded-sm bg-white/10">
+              <div
+                className="h-full bg-emerald-400"
+                style={{ width: `${Math.round(snap.throttle * 100)}%` }}
+              />
+            </div>
+            <div className="h-1 w-full overflow-hidden rounded-sm bg-white/10">
+              <div
+                className="h-full bg-[#e10600]"
+                style={{ width: `${Math.round(snap.brake * 100)}%` }}
+              />
+            </div>
+          </div>
+          <div className="mt-1 flex items-center justify-between text-[9px] font-bold uppercase tracking-[0.1em]">
             <span className={snap.drsActive ? 'text-emerald-300' : snap.drsAvailable ? 'text-amber-300' : 'text-zinc-600'}>
               DRS {snap.drsActive ? 'OPEN' : snap.drsAvailable ? 'RDY' : 'OFF'}
             </span>
-            <span className="font-mono-num text-[9px] text-zinc-400">
-              {snap.steerAngleDeg !== undefined
-                ? `${snap.steerAngleDeg > 0.2 ? 'L' : snap.steerAngleDeg < -0.2 ? 'R' : 'C'} ${Math.abs(snap.steerAngleDeg).toFixed(1)}°`
-                : '0.0°'}
+            <span className="font-mono-num text-[8px] text-zinc-400">
+              {snap.surface.toUpperCase()}
             </span>
             <span className="font-mono-num text-amber-300">
               ERS {Math.round(snap.ersCharge * 100)}%
@@ -260,6 +270,15 @@ function SplitPlayerPane({
               }}
             />
           </div>
+          {/* Compact live keybinding hint */}
+          <div className="mt-1 flex items-center justify-between border-t border-white/10 pt-1 text-[8px] uppercase tracking-[0.08em] text-zinc-400">
+            <span>
+              {formatKeyCode(kb.throttle)}/{formatKeyCode(kb.reverse)}/{formatKeyCode(kb.steerLeft)}/{formatKeyCode(kb.steerRight)}
+            </span>
+            <span>
+              BRK {formatKeyCode(kb.brake)} · DRS {formatKeyCode(kb.drs)}
+            </span>
+          </div>
         </div>
       </div>
     </div>
@@ -275,16 +294,13 @@ export function RaceHUD({
   onOpenSetup,
   onSelectNextTire,
   onTogglePit,
-  onTeleportCeilingTest,
+  onTeleportHighSpeedTest,
   onToggleShowroomCam,
   onCycleWeather,
   onCycleCameraP2,
   onSelectNextTireP2,
   onTogglePitP2,
   onRequestPit,
-  onSetWindTunnelSpeed,
-  onToggleWindTunnelSmoke,
-  onEnterWindTunnel,
   onFinishSession,
 }: RaceHUDProps) {
   const [viewport, setViewport] = useState<{ w: number; h: number }>(() => ({
@@ -493,8 +509,8 @@ export function RaceHUD({
         {/* Top-Left Timing Strip */}
         <div className="flex flex-col gap-2">
           <div className="flex items-stretch overflow-hidden rounded-sm border border-white/12 bg-[#0b0e14]/90">
-            <div className="flex flex-col items-center justify-center border-r border-white/10 bg-[#e10600] px-3 py-1.5 text-white">
-              <span className="text-[9px] font-semibold uppercase tracking-[0.16em] opacity-85">
+            <div className="flex flex-col items-center justify-center border-r border-white/10 bg-[#e10600] px-2 py-1 text-white">
+              <span className="text-[7px] font-semibold uppercase tracking-[0.14em] opacity-85">
                 {isTesting
                   ? 'TEST'
                   : telemetry.sessionMode === 'qualifying'
@@ -503,27 +519,27 @@ export function RaceHUD({
                       ? 'PRAC'
                       : 'POS'}
               </span>
-              <span className="font-mono-num font-display text-2xl font-bold leading-none">
+              <span className="font-mono-num font-display text-lg font-bold leading-none">
                 {isTesting ? 'PG' : `P${telemetry.position}`}
               </span>
             </div>
-            <div className="flex items-center gap-4 px-3.5 py-1.5">
+            <div className="flex items-center gap-2.5 px-2.5 py-1">
               {!isTesting && telemetry.sessionMode === 'qualifying' && telemetry.sessionTimeLeftSec !== undefined ? (
                 <div>
-                  <div className="text-[9px] uppercase tracking-[0.15em] text-amber-300">
+                  <div className="text-[7px] uppercase tracking-[0.14em] text-amber-300">
                     Left
                   </div>
-                  <div className="font-mono-num text-sm font-bold text-amber-200">
+                  <div className="font-mono-num text-xs font-bold leading-tight text-amber-200">
                     {Math.floor(telemetry.sessionTimeLeftSec / 60)}:
                     {String(Math.floor(telemetry.sessionTimeLeftSec % 60)).padStart(2, '0')}
                   </div>
                 </div>
               ) : !isTesting ? (
                 <div>
-                  <div className="text-[9px] uppercase tracking-[0.15em] text-zinc-400">
+                  <div className="text-[7px] uppercase tracking-[0.14em] text-zinc-400">
                     Lap
                   </div>
-                  <div className="font-mono-num text-sm font-bold text-white">
+                  <div className="font-mono-num text-xs font-bold leading-tight text-white">
                     {telemetry.lap}
                     <span className="text-zinc-500">
                       /{telemetry.totalLaps === 0 ? '∞' : telemetry.totalLaps}
@@ -533,32 +549,32 @@ export function RaceHUD({
               ) : null}
               {telemetry.campaignRound && telemetry.campaignTotalRounds && (
                 <div className="hidden md:block">
-                  <div className="text-[9px] uppercase tracking-[0.15em] text-zinc-400">
-                    Round
+                  <div className="text-[7px] uppercase tracking-[0.14em] text-zinc-400">
+                    Rnd
                   </div>
-                  <div className="font-mono-num text-sm font-bold text-white">
+                  <div className="font-mono-num text-xs font-bold leading-tight text-white">
                     {telemetry.campaignRound}/{telemetry.campaignTotalRounds}
                   </div>
                 </div>
               )}
               <div>
-                <div className="text-[9px] uppercase tracking-[0.15em] text-zinc-400">
-                  Current
+                <div className="text-[7px] uppercase tracking-[0.14em] text-zinc-400">
+                  Cur
                 </div>
-                <div className="font-mono-num text-sm font-semibold text-white">
+                <div className="font-mono-num text-xs font-semibold leading-tight text-white">
                   {formatLapMs(telemetry.currentLapMs)}
                 </div>
               </div>
               <div className="hidden sm:block">
-                <div className="text-[9px] uppercase tracking-[0.15em] text-zinc-400">
+                <div className="text-[7px] uppercase tracking-[0.14em] text-zinc-400">
                   Best
                 </div>
-                <div className="font-mono-num text-sm font-semibold text-emerald-300">
+                <div className="font-mono-num text-xs font-semibold leading-tight text-emerald-300">
                   {formatLapMs(telemetry.bestLapMs)}
                 </div>
               </div>
               {telemetry.penaltySec > 0 && (
-                <div className="rounded-sm bg-red-600/25 px-2 py-0.5 font-mono-num text-xs font-bold text-red-300">
+                <div className="rounded-sm bg-red-600/25 px-1.5 py-0.5 font-mono-num text-[10px] font-bold text-red-300">
                   +{telemetry.penaltySec}s
                 </div>
               )}
@@ -567,7 +583,7 @@ export function RaceHUD({
                   <button
                     type="button"
                     onClick={onFinishSession}
-                    className="pointer-events-auto whitespace-nowrap rounded-sm border border-amber-400/50 bg-amber-500/20 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.12em] text-amber-100 transition hover:bg-amber-500/35"
+                    className="pointer-events-auto whitespace-nowrap rounded-sm border border-amber-400/50 bg-amber-500/20 px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.12em] text-amber-100 transition hover:bg-amber-500/35"
                   >
                     Finish
                   </button>
@@ -575,111 +591,41 @@ export function RaceHUD({
             </div>
             {flagColor && (
               <div
-                className="w-2 shrink-0"
+                className="w-1.5 shrink-0"
                 style={{ backgroundColor: flagColor }}
                 title={`Flag: ${telemetry.flag}`}
               />
             )}
           </div>
 
-          {/* Proving Ground Downforce, Tunnel & Wind Tunnel Controls */}
+          {/* Proving Ground Downforce & High-Speed Launch Controls */}
           {isTesting && (
-            <div className="flex flex-col gap-1.5">
-              <div className="flex flex-wrap items-center gap-2.5 rounded-sm border border-amber-400/30 bg-[#0b0e14]/90 px-3 py-1.5 text-[11px]">
-                <div>
-                  <span className="text-[9px] uppercase tracking-[0.12em] text-zinc-400">
-                    DF{' '}
-                  </span>
-                  <span className="font-mono-num font-bold text-amber-300">
-                    {telemetry.downforceKg} kg
-                  </span>
-                </div>
-                <div>
-                  <span className="text-[9px] uppercase tracking-[0.12em] text-zinc-400">
-                    Bank{' '}
-                  </span>
-                  <span className="font-mono-num font-bold text-white">
-                    {telemetry.invertedAngleDeg}°
-                  </span>
-                </div>
-                {onTeleportCeilingTest && (
-                  <button
-                    type="button"
-                    onClick={onTeleportCeilingTest}
-                    className="pointer-events-auto flex items-center gap-1 whitespace-nowrap shrink-0 rounded-sm bg-amber-500/25 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.1em] text-amber-200 hover:bg-amber-500/40"
-                  >
-                    <Zap className="h-3 w-3" />
-                    <span>295 km/h Launch</span>
-                  </button>
-                )}
-                {onEnterWindTunnel && (
-                  <button
-                    type="button"
-                    onClick={onEnterWindTunnel}
-                    className={`pointer-events-auto flex items-center gap-1 whitespace-nowrap shrink-0 rounded-sm border px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.1em] transition ${
-                      telemetry.inWindTunnel
-                        ? 'border-cyan-400 bg-cyan-500/25 text-cyan-100'
-                        : 'border-cyan-400/40 bg-cyan-500/15 text-cyan-200 hover:bg-cyan-500/30'
-                    }`}
-                  >
-                    <Wind className="h-3 w-3" />
-                    <span>
-                      {telemetry.inWindTunnel
-                        ? 'In Wind Tunnel'
-                        : telemetry.windTunnelDistM !== undefined
-                          ? `Wind Tunnel · ${telemetry.windTunnelDistM}m`
-                          : 'Enter Wind Tunnel'}
-                    </span>
-                  </button>
-                )}
+            <div className="flex flex-wrap items-center gap-2.5 rounded-sm border border-amber-400/30 bg-[#0b0e14]/90 px-3 py-1.5 text-[11px]">
+              <div>
+                <span className="text-[9px] uppercase tracking-[0.12em] text-zinc-400">
+                  DF{' '}
+                </span>
+                <span className="font-mono-num font-bold text-amber-300">
+                  {telemetry.downforceKg} kg
+                </span>
               </div>
-
-              {(telemetry.inWindTunnel || onSetWindTunnelSpeed) && (
-                <div className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-sm border border-cyan-400/35 bg-[#071017]/92 px-3 py-1.5 text-[10px]">
-                  <span className="flex items-center gap-1 font-bold uppercase tracking-[0.14em] text-cyan-300">
-                    <Wind className="h-3 w-3" />
-                    Aero Bay
-                  </span>
-                  {onSetWindTunnelSpeed && (
-                    <div className="flex items-center gap-1">
-                      {[0, 150, 250, 320].map((spd) => {
-                        const active = (telemetry.windTunnelSpeedKmh ?? 250) === spd;
-                        return (
-                          <button
-                            key={spd}
-                            type="button"
-                            onClick={() => onSetWindTunnelSpeed(spd)}
-                            className={`rounded-sm border px-1.5 py-0.5 font-mono-num text-[9px] font-bold transition ${
-                              active
-                                ? 'border-cyan-300 bg-cyan-400/25 text-white'
-                                : 'border-white/12 text-zinc-400 hover:border-cyan-400/50 hover:text-zinc-200'
-                            }`}
-                          >
-                            {spd === 0 ? 'OFF' : `${spd}`}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                  {onToggleWindTunnelSmoke && (
-                    <button
-                      type="button"
-                      onClick={onToggleWindTunnelSmoke}
-                      className={`rounded-sm border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.1em] transition ${
-                        telemetry.windTunnelSmoke
-                          ? 'border-sky-300 bg-sky-500/25 text-sky-100'
-                          : 'border-white/12 text-zinc-400 hover:border-white/35'
-                      }`}
-                    >
-                      Smoke {telemetry.windTunnelSmoke ? 'ON' : 'OFF'}
-                    </button>
-                  )}
-                  {telemetry.inWindTunnel && (
-                    <span className="font-mono-num text-cyan-200">
-                      Drag {telemetry.windTunnelDragN ?? 0} N
-                    </span>
-                  )}
-                </div>
+              <div>
+                <span className="text-[9px] uppercase tracking-[0.12em] text-zinc-400">
+                  Bank{' '}
+                </span>
+                <span className="font-mono-num font-bold text-white">
+                  {telemetry.invertedAngleDeg}°
+                </span>
+              </div>
+              {onTeleportHighSpeedTest && (
+                <button
+                  type="button"
+                  onClick={onTeleportHighSpeedTest}
+                  className="pointer-events-auto flex items-center gap-1 whitespace-nowrap shrink-0 rounded-sm bg-amber-500/25 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.1em] text-amber-200 hover:bg-amber-500/40"
+                >
+                  <Zap className="h-3 w-3" />
+                  <span>295 km/h Launch</span>
+                </button>
               )}
             </div>
           )}
@@ -708,6 +654,53 @@ export function RaceHUD({
               ))}
             </div>
           )}
+
+          {telemetry.redFlagActive && (
+            <div className="rounded-sm border border-red-400/80 bg-red-600/90 px-4 py-1 text-center shadow-xl">
+              <div className="text-xs font-extrabold uppercase tracking-[0.2em] text-white">
+                Red Flag
+              </div>
+              {telemetry.redFlagReason && (
+                <div className="text-[10px] font-medium text-red-100">
+                  {telemetry.redFlagReason}
+                </div>
+              )}
+            </div>
+          )}
+
+          {telemetry.startReactionMs !== null &&
+            telemetry.startReactionMs !== undefined &&
+            telemetry.lap === 1 &&
+            telemetry.currentLapMs < 8500 &&
+            telemetry.phase === 'racing' && (
+              <div className="flex items-center gap-2 rounded-sm border border-emerald-400/40 bg-[#0b0e14]/92 px-2.5 py-1 font-mono-num text-[11px] shadow-lg">
+                <span className="text-[8px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
+                  React
+                </span>
+                <span
+                  className={`font-bold ${
+                    telemetry.startReactionLabel === 'JUMP START'
+                      ? 'text-red-400'
+                      : telemetry.startReactionMs < 190
+                        ? 'text-emerald-300'
+                        : telemetry.startReactionMs < 290
+                          ? 'text-cyan-300'
+                          : telemetry.startReactionMs < 420
+                            ? 'text-amber-300'
+                            : 'text-zinc-200'
+                  }`}
+                >
+                  {telemetry.startReactionLabel === 'JUMP START'
+                    ? 'JUMP'
+                    : `${(telemetry.startReactionMs / 1000).toFixed(3)}s`}
+                </span>
+                {telemetry.startReactionLabel && telemetry.startReactionLabel !== 'JUMP START' && (
+                  <span className="rounded-sm bg-white/10 px-1.5 py-[1px] text-[8px] font-bold uppercase tracking-[0.12em] text-zinc-200">
+                    {telemetry.startReactionLabel}
+                  </span>
+                )}
+              </div>
+            )}
 
           {telemetry.wrongWay && (
             <div className="rounded-sm border border-yellow-400/60 bg-yellow-500/20 px-4 py-1 text-xs font-bold uppercase tracking-[0.18em] text-yellow-200">

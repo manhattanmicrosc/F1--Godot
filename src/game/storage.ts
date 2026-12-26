@@ -352,6 +352,15 @@ export function loadCampaignState(): CampaignState | null {
     if (!parsed || !Array.isArray(parsed.driverStandings) || !Array.isArray(parsed.constructorStandings)) {
       return null;
     }
+    const defaults = buildEmptyStandings(parsed.teamId, parsed.driverIndex);
+    const existingDrivers = new Set(parsed.driverStandings.map((d) => d.id));
+    const existingConstructors = new Set(parsed.constructorStandings.map((c) => c.teamId));
+    for (const d of defaults.drivers) {
+      if (!existingDrivers.has(d.id)) parsed.driverStandings.push(d);
+    }
+    for (const c of defaults.constructors) {
+      if (!existingConstructors.has(c.teamId)) parsed.constructorStandings.push(c);
+    }
     return parsed;
   } catch {
     return null;

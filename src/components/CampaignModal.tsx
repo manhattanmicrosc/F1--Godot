@@ -518,72 +518,178 @@ export function CampaignModal({
           )}
 
           {tab === 'drivers' && (
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-white/10 text-[10px] uppercase tracking-[0.14em] text-zinc-400">
-                <tr>
-                  <th className="py-2 pl-2">Pos</th>
-                  <th className="py-2">Driver</th>
-                  <th className="py-2">Team</th>
-                  <th className="py-2 text-center">Wins</th>
-                  <th className="py-2 text-center">Poles</th>
-                  <th className="py-2 text-center">FL</th>
-                  <th className="py-2 pr-2 text-right">Pts</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/5 font-mono-num">
-                {campaign.driverStandings.map((d, idx) => (
-                  <tr
-                    key={d.id}
-                    className={
-                      d.isPlayer ? 'bg-[#e10600]/16 font-semibold text-white' : 'text-zinc-300'
-                    }
-                  >
-                    <td className="py-2 pl-2 font-bold">{idx + 1}</td>
-                    <td className="py-2 font-sans">
-                      <span
-                        className="mr-2 inline-block h-2.5 w-1"
-                        style={{ backgroundColor: d.teamColor }}
-                      />
-                      {d.name}
-                    </td>
-                    <td className="py-2 font-sans text-zinc-400">{d.teamShort}</td>
-                    <td className="py-2 text-center">{d.wins}</td>
-                    <td className="py-2 text-center">{d.poles}</td>
-                    <td className="py-2 text-center">{d.fastestLaps}</td>
-                    <td className="py-2 pr-2 text-right font-bold text-white">{d.points}</td>
-                  </tr>
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-sm border border-white/10 bg-black/30 px-3 py-2 text-[10px]">
+                <span className="font-bold uppercase tracking-[0.14em] text-zinc-400">
+                  FIA Points:
+                </span>
+                {F1_POINTS_TABLE.map((pts, i) => (
+                  <span key={i} className="font-mono-num text-zinc-200">
+                    <span className="text-zinc-500">P{i + 1}:</span>
+                    <span className="font-semibold text-white">{pts}</span>
+                  </span>
                 ))}
-              </tbody>
-            </table>
+                <span className="font-mono-num text-purple-300 font-semibold">
+                  FL: +1 (Top 10)
+                </span>
+              </div>
+              <div className="overflow-x-auto rounded-sm border border-white/10 bg-black/20">
+                <table className="w-full min-w-[680px] text-left text-xs">
+                  <thead className="border-b border-white/10 bg-black/35 text-[9px] uppercase tracking-[0.13em] text-zinc-400">
+                    <tr>
+                      <th className="py-2 pl-2.5">Pos</th>
+                      <th className="py-2">Driver</th>
+                      <th className="py-2">Team</th>
+                      {CAMPAIGN_CALENDAR.map((rnd) => (
+                        <th key={rnd.round} className="px-1 py-2 text-center">
+                          R{rnd.round}
+                        </th>
+                      ))}
+                      <th className="px-1.5 py-2 text-center">W</th>
+                      <th className="px-1.5 py-2 text-center">Pod</th>
+                      <th className="px-1.5 py-2 text-center">FL</th>
+                      <th className="px-1.5 py-2 text-right">Gap</th>
+                      <th className="py-2 pr-2.5 text-right">Pts</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/5 font-mono-num">
+                    {campaign.driverStandings.map((d, idx) => {
+                      const leaderPts = campaign.driverStandings[0]?.points ?? 0;
+                      const gap = idx === 0 ? '—' : `-${leaderPts - d.points}`;
+                      return (
+                        <tr
+                          key={d.id}
+                          className={
+                            d.isPlayer
+                              ? 'bg-[#e10600]/16 font-semibold text-white'
+                              : 'text-zinc-300 hover:bg-white/[0.02]'
+                          }
+                        >
+                          <td className="py-2 pl-2.5 font-bold">{idx + 1}</td>
+                          <td className="whitespace-nowrap py-2 font-sans">
+                            <span
+                              className="mr-2 inline-block h-2.5 w-1"
+                              style={{ backgroundColor: d.teamColor }}
+                            />
+                            {d.name}
+                          </td>
+                          <td className="whitespace-nowrap py-2 font-sans text-zinc-400">
+                            {d.teamShort}
+                          </td>
+                          {CAMPAIGN_CALENDAR.map((rnd, rIdx) => {
+                            const rRes = campaign.roundResults.find(
+                              (rr) => rr.roundIndex === rIdx
+                            );
+                            const entry = rRes?.classification.find((c) => c.id === d.id);
+                            return (
+                              <td
+                                key={rnd.round}
+                                className={`px-1 py-2 text-center text-[10px] ${
+                                  !entry
+                                    ? 'text-zinc-700'
+                                    : entry.points >= 25
+                                      ? 'font-bold text-amber-300'
+                                      : entry.points > 0
+                                        ? 'text-emerald-300'
+                                        : 'text-zinc-500'
+                                }`}
+                              >
+                                {entry ? entry.points : '·'}
+                              </td>
+                            );
+                          })}
+                          <td className="px-1.5 py-2 text-center">{d.wins}</td>
+                          <td className="px-1.5 py-2 text-center">{d.podiums}</td>
+                          <td className="px-1.5 py-2 text-center text-purple-300">
+                            {d.fastestLaps}
+                          </td>
+                          <td className="px-1.5 py-2 text-right text-zinc-400">{gap}</td>
+                          <td className="py-2 pr-2.5 text-right font-bold text-white">
+                            {d.points}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
           )}
 
           {tab === 'constructors' && (
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-white/10 text-[10px] uppercase tracking-[0.14em] text-zinc-400">
-                <tr>
-                  <th className="py-2 pl-2">Pos</th>
-                  <th className="py-2">Constructor</th>
-                  <th className="py-2 text-center">Wins</th>
-                  <th className="py-2 pr-2 text-right">Points</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/5 font-mono-num">
-                {campaign.constructorStandings.map((c, idx) => (
-                  <tr key={c.teamId} className="text-zinc-200">
-                    <td className="py-2.5 pl-2 font-bold">{idx + 1}</td>
-                    <td className="py-2.5 font-sans font-semibold text-white">
-                      <span
-                        className="mr-2 inline-block h-2.5 w-1"
-                        style={{ backgroundColor: c.color }}
-                      />
-                      {c.name}
-                    </td>
-                    <td className="py-2.5 text-center">{c.wins}</td>
-                    <td className="py-2.5 pr-2 text-right font-bold text-white">{c.points}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-sm border border-white/10 bg-black/30 px-3 py-2 text-[10px] text-zinc-400">
+                <span className="font-bold uppercase tracking-[0.14em]">
+                  Constructors Championship
+                </span>
+                <span>Sum of both team drivers&apos; points across all rounds</span>
+              </div>
+              <div className="overflow-x-auto rounded-sm border border-white/10 bg-black/20">
+                <table className="w-full min-w-[620px] text-left text-xs">
+                  <thead className="border-b border-white/10 bg-black/35 text-[9px] uppercase tracking-[0.13em] text-zinc-400">
+                    <tr>
+                      <th className="py-2 pl-2.5">Pos</th>
+                      <th className="py-2">Constructor</th>
+                      {CAMPAIGN_CALENDAR.map((rnd) => (
+                        <th key={rnd.round} className="px-1 py-2 text-center">
+                          R{rnd.round}
+                        </th>
+                      ))}
+                      <th className="px-2 py-2 text-center">Wins</th>
+                      <th className="px-2 py-2 text-right">Gap</th>
+                      <th className="py-2 pr-2.5 text-right">Points</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/5 font-mono-num">
+                    {campaign.constructorStandings.map((c, idx) => {
+                      const leaderPts = campaign.constructorStandings[0]?.points ?? 0;
+                      const gap = idx === 0 ? '—' : `-${leaderPts - c.points}`;
+                      return (
+                        <tr key={c.teamId} className="text-zinc-200 hover:bg-white/[0.02]">
+                          <td className="py-2.5 pl-2.5 font-bold">{idx + 1}</td>
+                          <td className="whitespace-nowrap py-2.5 font-sans font-semibold text-white">
+                            <span
+                              className="mr-2 inline-block h-2.5 w-1"
+                              style={{ backgroundColor: c.color }}
+                            />
+                            {c.name}
+                          </td>
+                          {CAMPAIGN_CALENDAR.map((rnd, rIdx) => {
+                            const rRes = campaign.roundResults.find(
+                              (rr) => rr.roundIndex === rIdx
+                            );
+                            const rPts = rRes
+                              ? rRes.classification
+                                  .filter((e) => e.teamId === c.teamId)
+                                  .reduce((sum, e) => sum + e.points, 0)
+                              : null;
+                            return (
+                              <td
+                                key={rnd.round}
+                                className={`px-1 py-2.5 text-center text-[10px] ${
+                                  rPts === null
+                                    ? 'text-zinc-700'
+                                    : rPts > 0
+                                      ? 'text-emerald-300'
+                                      : 'text-zinc-500'
+                                }`}
+                              >
+                                {rPts === null ? '·' : rPts}
+                              </td>
+                            );
+                          })}
+                          <td className="px-2 py-2.5 text-center">{c.wins}</td>
+                          <td className="px-2 py-2.5 text-right text-zinc-400">{gap}</td>
+                          <td className="py-2.5 pr-2.5 text-right font-bold text-white">
+                            {c.points}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
           )}
         </div>
 

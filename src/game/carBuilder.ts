@@ -70,11 +70,12 @@ export interface SharedCarAssets {
   fwMainGeo: THREE.BufferGeometry;
   fwFlap1Geo: THREE.BufferGeometry;
   fwFlap2Geo: THREE.BufferGeometry;
+  fwFlap3Geo: THREE.BufferGeometry;
   fwEndplateGeo: THREE.ExtrudeGeometry;
   fwDiveplaneGeo: THREE.BoxGeometry;
   rwPylonGeo: THREE.ExtrudeGeometry;
   rwMainGeo: THREE.BufferGeometry;
-  beamWingGeo: THREE.BoxGeometry;
+  beamWingGeo: THREE.BufferGeometry;
   drsFlapGeo: THREE.BufferGeometry;
   drsActuatorGeo: THREE.CylinderGeometry;
   rwEndplateGeo: THREE.ExtrudeGeometry;
@@ -216,7 +217,8 @@ function createLoftedGeometry(sections: LoftSection[], radialSegs = 20): THREE.B
 }
 
 /**
- * Generates a swept curved airfoil wing across X (symmetric around x=0).
+ * Generates a swept, curved, cambered airfoil wing across X (symmetric around x=0)
+ * with realistic F1 spoon dip, tip washout lift, and progressive chord twist.
  */
 function createWingGeometry(
   halfSpan: number,
@@ -226,32 +228,45 @@ function createWingGeometry(
   sweepZ: number,
   archY: number,
   angleOfAttack: number,
-  segmentsX = 18,
+  segmentsX = 24,
+  spoonDip = 0,
+  tipLift = 0,
+  tipTwist = 0,
+  camberRatio = 0.42,
 ): THREE.BufferGeometry {
-  const sections: LoftSection[] = [];
   const positions: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
-  const chordSegs = 12;
+  const chordSegs = 16;
 
   for (let s = 0; s <= segmentsX; s++) {
     const t = s / segmentsX; // 0..1 across span
     const side = t * 2 - 1; // -1..+1
     const absSide = Math.abs(side);
     const x = side * halfSpan;
-    const chord = chordCenter + (chordTip - chordCenter) * Math.pow(absSide, 1.3);
-    const zOffset = -sweepZ * Math.pow(absSide, 1.45);
-    const yOffset = archY * (1 - absSide * absSide);
-    const ca = Math.cos(angleOfAttack);
-    const sa = Math.sin(angleOfAttack);
+    const chord = chordCenter + (chordTip - chordCenter) * Math.pow(absSide, 1.35);
+    const zOffset = -sweepZ * Math.pow(absSide, 1.48);
+    // Authentic modern F1 front wing contour: subtle central spoon dip, gentle Y250 arch, outer tip outwash lift
+    const waveArch = Math.sin(absSide * Math.PI) * archY * 0.42;
+    const yOffset =
+      archY * 0.58 * (1 - absSide * absSide) +
+      waveArch -
+      spoonDip * Math.pow(Math.max(0, 1 - absSide * 1.55), 2.1) +
+      tipLift * Math.pow(absSide, 2.35);
+    const localAoA = angleOfAttack + tipTwist * Math.pow(absSide, 1.55);
+    const ca = Math.cos(localAoA);
+    const sa = Math.sin(localAoA);
 
     for (let i = 0; i <= chordSegs; i++) {
       const v = i / chordSegs;
       const theta = v * Math.PI * 2;
-      const lz = Math.cos(theta) * (chord * 0.5);
-      // Cambered teardrop airfoil profile
-      const camber = thickness * 0.35 * (1 - (lz / (chord * 0.5)) ** 2);
-      const ly = Math.sin(theta) * (thickness * 0.5) + camber;
+      // Bias slightly sharper trailing edge and fuller rounded leading edge
+      const cRaw = Math.cos(theta);
+      const lz = cRaw * (chord * 0.5);
+      const normZ = cRaw; // -1 trailing .. +1 leading
+      const teTaper = 0.55 + 0.45 * (normZ * 0.5 + 0.5);
+      const camber = thickness * camberRatio * (1 - normZ * normZ);
+      const ly = Math.sin(theta) * (thickness * 0.5 * teTaper) + camber;
       const rz = lz * ca - ly * sa + zOffset;
       const ry = lz * sa + ly * ca + yOffset;
       positions.push(x, ry, rz);
@@ -276,7 +291,6 @@ function createWingGeometry(
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.setIndex(indices);
   geo.computeVertexNormals();
-  void sections;
   return geo;
 }
 
@@ -426,13 +440,15 @@ export function createSharedCarAssets(
   // Lay flat on XZ plane with nose pointing +Z (local Y spans -0.10 .. +0.012)
   floorGeo.rotateX(Math.PI / 2);
 
-  // Rear diffuser sculpted tunnel seamlessly meeting floor rear edge
+  // Rear diffuser sculpted expanding Venturi tunnel with upward-kicked exit ramp
   const diffuserGeo = createLoftedGeometry(
     [
-      {z: -2.28, cy: 0.27, rx: 0.54, ryTop: 0.14, ryBot: 0.04, expTop: 3.4, expBot: 4.0},
-      {z: -1.78, cy: 0.2, rx: 0.56, ryTop: 0.075, ryBot: 0.055, expTop: 3.6, expBot: 4.0},
+      {z: -2.36, cy: 0.315, rx: 0.58, ryTop: 0.145, ryBot: 0.032, expTop: 3.4, expBot: 4.2},
+      {z: -2.14, cy: 0.255, rx: 0.565, ryTop: 0.115, ryBot: 0.04, expTop: 3.5, expBot: 4.1},
+      {z: -1.94, cy: 0.215, rx: 0.555, ryTop: 0.088, ryBot: 0.048, expTop: 3.6, expBot: 4.0},
+      {z: -1.72, cy: 0.195, rx: 0.545, ryTop: 0.072, ryBot: 0.056, expTop: 3.6, expBot: 4.0},
     ],
-    14,
+    22,
   );
 
   // Sculpted Monocoque Chassis Tub with raised protective shoulders
@@ -444,27 +460,32 @@ export function createSharedCarAssets(
       {z: 0.90, cy: 0.46, rx: 0.285, ryTop: 0.195, ryBot: 0.235, expTop: 3.1, expBot: 3.3},
       {z: 1.32, cy: 0.425, rx: 0.22, ryTop: 0.145, ryBot: 0.185, expTop: 2.9, expBot: 3.1},
     ],
-    22,
+    24,
   );
 
-  // Sleek low-slung sculpted needle nose curving smoothly onto the front wing mainplane
+  // Authentic modern 2024-2026 low drooped F1 nose cone tapering cleanly inward-down onto the front wing
   const noseGeo = createLoftedGeometry(
     [
-      {z: 1.24, cy: 0.42, rx: 0.22, ryTop: 0.145, ryBot: 0.17, expTop: 2.8, expBot: 2.9},
-      {z: 1.78, cy: 0.34, rx: 0.172, ryTop: 0.115, ryBot: 0.125, expTop: 2.6, expBot: 2.8},
-      {z: 2.30, cy: 0.26, rx: 0.132, ryTop: 0.082, ryBot: 0.088, expTop: 2.4, expBot: 2.6},
-      {z: 2.72, cy: 0.205, rx: 0.098, ryTop: 0.056, ryBot: 0.058, expTop: 2.2, expBot: 2.3},
-      {z: 2.92, cy: 0.188, rx: 0.072, ryTop: 0.036, ryBot: 0.036, expTop: 2.0, expBot: 2.0},
+      {z: 1.22, cy: 0.428, rx: 0.232, ryTop: 0.146, ryBot: 0.172, expTop: 2.8, expBot: 2.6},
+      {z: 1.54, cy: 0.390, rx: 0.202, ryTop: 0.126, ryBot: 0.145, expTop: 2.7, expBot: 2.5},
+      {z: 1.86, cy: 0.336, rx: 0.172, ryTop: 0.104, ryBot: 0.116, expTop: 2.6, expBot: 2.4},
+      {z: 2.16, cy: 0.279, rx: 0.142, ryTop: 0.084, ryBot: 0.090, expTop: 2.5, expBot: 2.3},
+      {z: 2.44, cy: 0.230, rx: 0.120, ryTop: 0.066, ryBot: 0.068, expTop: 2.3, expBot: 2.15},
+      {z: 2.68, cy: 0.194, rx: 0.104, ryTop: 0.052, ryBot: 0.049, expTop: 2.2, expBot: 2.05},
+      {z: 2.84, cy: 0.168, rx: 0.086, ryTop: 0.038, ryBot: 0.034, expTop: 2.05, expBot: 2.0},
     ],
-    20,
+    32,
   );
 
+  // Rounded duckbill F1 nose tip tucked slightly inward & downward onto the front wing mainplane
   const noseTipGeo = createLoftedGeometry(
     [
-      {z: 2.60, cy: 0.215, rx: 0.106, ryTop: 0.06, ryBot: 0.062, expTop: 2.2, expBot: 2.2},
-      {z: 2.94, cy: 0.188, rx: 0.068, ryTop: 0.034, ryBot: 0.034, expTop: 2.0, expBot: 2.0},
+      {z: 2.64, cy: 0.196, rx: 0.106, ryTop: 0.054, ryBot: 0.048, expTop: 2.2, expBot: 2.05},
+      {z: 2.80, cy: 0.170, rx: 0.092, ryTop: 0.040, ryBot: 0.035, expTop: 2.05, expBot: 2.0},
+      {z: 2.90, cy: 0.156, rx: 0.072, ryTop: 0.028, ryBot: 0.024, expTop: 2.0, expBot: 2.0},
+      {z: 2.95, cy: 0.146, rx: 0.044, ryTop: 0.017, ryBot: 0.015, expTop: 2.0, expBot: 2.0},
     ],
-    16,
+    28,
   );
 
   // Sculpted Teardrop Engine Cover tapering aggressively into rear Coke bottle
@@ -505,53 +526,56 @@ export function createSharedCarAssets(
   sharkFinGeo.center();
   sharkFinGeo.rotateY(Math.PI / 2);
 
-  // Sculpted Front Wing Endplates
+  // Razor-thin curved outwash-flared F1 Front Wing Endplates
   const fwEpShape = new THREE.Shape();
-  fwEpShape.moveTo(-0.34, -0.08);
-  fwEpShape.lineTo(0.32, -0.08);
-  fwEpShape.quadraticCurveTo(0.36, 0.08, 0.18, 0.22);
-  fwEpShape.lineTo(-0.28, 0.16);
-  fwEpShape.quadraticCurveTo(-0.36, 0.08, -0.34, -0.08);
+  fwEpShape.moveTo(-0.39, -0.092);
+  fwEpShape.lineTo(0.28, -0.092);
+  fwEpShape.bezierCurveTo(0.41, -0.03, 0.38, 0.17, 0.15, 0.295);
+  fwEpShape.bezierCurveTo(-0.08, 0.325, -0.26, 0.23, -0.37, 0.13);
+  fwEpShape.quadraticCurveTo(-0.41, 0.02, -0.39, -0.092);
   const fwEndplateGeo = new THREE.ExtrudeGeometry(fwEpShape, {
-    depth: 0.026,
+    depth: 0.014,
     bevelEnabled: true,
-    bevelThickness: 0.005,
-    bevelSize: 0.004,
-    bevelSegments: 1,
+    bevelThickness: 0.0035,
+    bevelSize: 0.0025,
+    bevelSegments: 2,
+    curveSegments: 18,
   });
   fwEndplateGeo.center();
   fwEndplateGeo.rotateY(Math.PI / 2);
 
-  // Sculpted Rear Wing Endplates
+  // Sculpted Modern Rolled-Corner Hourglass Rear Wing Endplates
   const rwEpShape = new THREE.Shape();
-  rwEpShape.moveTo(-0.28, -0.26);
-  rwEpShape.lineTo(0.24, -0.26);
-  rwEpShape.quadraticCurveTo(0.32, 0.05, 0.26, 0.28);
-  rwEpShape.lineTo(-0.24, 0.26);
-  rwEpShape.quadraticCurveTo(-0.32, 0.05, -0.28, -0.26);
+  rwEpShape.moveTo(-0.24, -0.28);
+  rwEpShape.quadraticCurveTo(0.02, -0.26, 0.22, -0.28);
+  rwEpShape.bezierCurveTo(0.30, -0.10, 0.34, 0.12, 0.26, 0.30);
+  rwEpShape.quadraticCurveTo(0.02, 0.34, -0.24, 0.28);
+  rwEpShape.bezierCurveTo(-0.34, 0.10, -0.30, -0.12, -0.24, -0.28);
   const rwEndplateGeo = new THREE.ExtrudeGeometry(rwEpShape, {
-    depth: 0.028,
+    depth: 0.026,
     bevelEnabled: true,
-    bevelThickness: 0.006,
-    bevelSize: 0.004,
-    bevelSegments: 1,
+    bevelThickness: 0.007,
+    bevelSize: 0.006,
+    bevelSegments: 2,
+    curveSegments: 16,
   });
   rwEndplateGeo.center();
   rwEndplateGeo.rotateY(Math.PI / 2);
 
-  // Swan-neck Rear Wing Pylon
+  // Sculpted Curved Swan-Neck Rear Wing Pylon
   const pylonShape = new THREE.Shape();
-  pylonShape.moveTo(-0.18, -0.32);
-  pylonShape.lineTo(0.06, -0.32);
-  pylonShape.lineTo(0.18, 0.28);
-  pylonShape.lineTo(0.02, 0.34);
-  pylonShape.closePath();
+  pylonShape.moveTo(-0.18, -0.34);
+  pylonShape.lineTo(-0.02, -0.34);
+  pylonShape.bezierCurveTo(0.06, -0.10, 0.14, 0.10, 0.22, 0.32);
+  pylonShape.quadraticCurveTo(0.18, 0.42, 0.08, 0.38);
+  pylonShape.bezierCurveTo(0.0, 0.16, -0.10, -0.10, -0.18, -0.34);
   const rwPylonGeo = new THREE.ExtrudeGeometry(pylonShape, {
-    depth: 0.03,
+    depth: 0.026,
     bevelEnabled: true,
-    bevelThickness: 0.004,
+    bevelThickness: 0.005,
     bevelSize: 0.004,
-    bevelSegments: 1,
+    bevelSegments: 2,
+    curveSegments: 14,
   });
   rwPylonGeo.center();
   rwPylonGeo.rotateY(Math.PI / 2);
@@ -649,7 +673,7 @@ export function createSharedCarAssets(
     floorEdgeGeo: new THREE.BoxGeometry(0.04, 0.09, 2.05),
     venturiStrakeGeo: new THREE.BoxGeometry(0.022, 0.1, 0.56),
     diffuserGeo,
-    diffuserStrakeGeo: new THREE.BoxGeometry(0.02, 0.15, 0.46),
+    diffuserStrakeGeo: new THREE.BoxGeometry(0.018, 0.19, 0.56),
     monocoqueGeo,
     cockpitTubGeo: new THREE.BoxGeometry(0.42, 0.18, 0.88),
     headrestGeo: new THREE.BoxGeometry(0.46, 0.12, 0.32),
@@ -665,16 +689,17 @@ export function createSharedCarAssets(
     airboxHoleGeo,
     tCamGeo: new THREE.BoxGeometry(0.34, 0.048, 0.12),
     sharkFinGeo,
-    fwMainGeo: createWingGeometry(0.98, 0.38, 0.26, 0.04, 0.18, 0.04, 0.08),
-    fwFlap1Geo: createWingGeometry(0.95, 0.2, 0.15, 0.032, 0.18, 0.035, 0.2),
-    fwFlap2Geo: createWingGeometry(0.9, 0.16, 0.11, 0.028, 0.17, 0.03, 0.32),
+    fwMainGeo: createWingGeometry(1.00, 0.34, 0.23, 0.036, 0.28, 0.038, 0.06, 32, 0.034, 0.042, 0.07, 0.48),
+    fwFlap1Geo: createWingGeometry(0.985, 0.18, 0.135, 0.028, 0.27, 0.040, 0.16, 30, 0.028, 0.052, 0.09, 0.50),
+    fwFlap2Geo: createWingGeometry(0.96, 0.155, 0.115, 0.024, 0.255, 0.036, 0.26, 28, 0.024, 0.060, 0.105, 0.52),
+    fwFlap3Geo: createWingGeometry(0.935, 0.135, 0.092, 0.021, 0.24, 0.032, 0.36, 26, 0.020, 0.066, 0.12, 0.52),
     fwEndplateGeo,
-    fwDiveplaneGeo: new THREE.BoxGeometry(0.08, 0.024, 0.32),
+    fwDiveplaneGeo: new THREE.BoxGeometry(0.09, 0.02, 0.36),
     rwPylonGeo,
-    rwMainGeo: createWingGeometry(0.54, 0.28, 0.28, 0.048, 0.0, 0.025, 0.12, 12),
-    beamWingGeo: new THREE.BoxGeometry(0.92, 0.042, 0.2),
-    drsFlapGeo: createWingGeometry(0.51, 0.2, 0.2, 0.036, 0.0, 0.015, 0.0, 12),
-    drsActuatorGeo: new THREE.CylinderGeometry(0.028, 0.034, 0.26, 10),
+    rwMainGeo: createWingGeometry(0.55, 0.29, 0.26, 0.052, 0.02, 0.018, 0.13, 22, 0.046, 0.024, -0.02, 0.52),
+    beamWingGeo: createWingGeometry(0.49, 0.18, 0.14, 0.034, 0.04, 0.012, 0.22, 18, 0.02, 0.018, 0.0, 0.45),
+    drsFlapGeo: createWingGeometry(0.52, 0.215, 0.195, 0.038, 0.015, 0.014, 0.02, 20, 0.028, 0.016, 0.0, 0.42),
+    drsActuatorGeo: new THREE.CylinderGeometry(0.024, 0.032, 0.28, 12),
     rwEndplateGeo,
     haloCenterGeo: new THREE.TubeGeometry(haloCenterCurve, 12, 0.028, 10, false),
     haloLeftGeo: new THREE.TubeGeometry(haloLeftCurve, 16, 0.03, 10, false),
@@ -850,18 +875,33 @@ export function buildF1Car(
   markShadow(diffuser);
   bodyGroup.add(diffuser);
 
+  // 7-strake fanned expanding rear diffuser + trailing gurney lip for realistic rear aero
   if (isHero) {
-    for (let i = -2; i <= 2; i++) {
+    for (let i = -3; i <= 3; i++) {
       const ds = new THREE.Mesh(assets.diffuserStrakeGeo, assets.carbonGlossMat);
-      ds.position.set(i * 0.2, 0.225, -2.04);
-      ds.rotation.x = 0.22;
+      const frac = i / 3;
+      ds.position.set(i * 0.155, 0.245 + Math.abs(frac) * 0.018, -2.08);
+      ds.rotation.x = 0.28;
+      ds.rotation.y = frac * 0.12;
       bodyGroup.add(ds);
     }
+    const gurneyLip = new THREE.Mesh(assets.fwSlotBracketGeo, accentMat);
+    gurneyLip.scale.set(56, 0.18, 0.45);
+    gurneyLip.position.set(0, 0.445, -2.35);
+    bodyGroup.add(gurneyLip);
+
     for (let s = -1; s <= 1; s += 2) {
       const vs = new THREE.Mesh(assets.venturiStrakeGeo, assets.carbonGlossMat);
       vs.position.set(s * 0.62, 0.21, 0.72);
       vs.rotation.y = s * -0.16;
       bodyGroup.add(vs);
+      // Diffuser side flick-up winglet
+      const dFlick = new THREE.Mesh(assets.fwDiveplaneGeo, assets.carbonGlossMat);
+      dFlick.scale.set(0.5, 0.65, 0.85);
+      dFlick.position.set(s * 0.59, 0.27, -2.2);
+      dFlick.rotation.z = s * 0.35;
+      dFlick.rotation.x = 0.24;
+      bodyGroup.add(dFlick);
     }
   }
 
@@ -883,11 +923,26 @@ export function buildF1Car(
   bodyGroup.add(nose);
 
   const noseTip = new THREE.Mesh(assets.noseTipGeo, accentMat);
+  markShadow(noseTip);
   bodyGroup.add(noseTip);
+
+  // Subtle nose-mounted onboard FIA camera pods & cooling duct inlet
+  for (let s = -1; s <= 1; s += 2) {
+    const camPod = new THREE.Mesh(assets.fwSlotBracketGeo, assets.carbonGlossMat);
+    camPod.scale.set(2.4, 0.32, 1.8);
+    camPod.position.set(s * 0.145, 0.275, 2.08);
+    camPod.rotation.y = s * -0.06;
+    camPod.rotation.z = s * -0.18;
+    bodyGroup.add(camPod);
+  }
+  const noseDuct = new THREE.Mesh(assets.intakeDarkGeo, assets.carbonMat);
+  noseDuct.scale.set(0.19, 0.20, 0.30);
+  noseDuct.position.set(0, 0.174, 2.89);
+  bodyGroup.add(noseDuct);
 
   if (isHero) {
     const pitot = new THREE.Mesh(assets.pitotGeo, assets.titaniumMat);
-    pitot.position.set(0, 0.62, 1.38);
+    pitot.position.set(0, 0.56, 1.44);
     bodyGroup.add(pitot);
   }
 
@@ -988,80 +1043,126 @@ export function buildF1Car(
   sharkFin.position.set(0, 0.82, -1.12);
   bodyGroup.add(sharkFin);
 
-  // 5. Multi-Element Curved Front Wing (3 stacked cambered elements + endplates + diveplanes + slot brackets)
+  // 5. Modern 4-Element Swept Wavy F1 Front Wing + Nose Pylons + Slot Separators + Outwash Endplates
   const fwMain = new THREE.Mesh(assets.fwMainGeo, assets.carbonMat);
-  fwMain.position.set(0, 0.14, 2.74);
+  fwMain.position.set(0, 0.132, 2.82);
   markShadow(fwMain);
   bodyGroup.add(fwMain);
 
   const fwFlap1 = new THREE.Mesh(assets.fwFlap1Geo, paintMat);
-  fwFlap1.position.set(0, 0.2, 2.48);
-  const fwFlap2 = new THREE.Mesh(assets.fwFlap2Geo, accentMat);
-  fwFlap2.position.set(0, 0.25, 2.28);
-  bodyGroup.add(fwFlap1, fwFlap2);
+  fwFlap1.position.set(0, 0.168, 2.61);
+  markShadow(fwFlap1);
+  const fwFlap2 = new THREE.Mesh(assets.fwFlap2Geo, paintMat);
+  fwFlap2.position.set(0, 0.214, 2.43);
+  markShadow(fwFlap2);
+  const fwFlap3 = new THREE.Mesh(assets.fwFlap3Geo, accentMat);
+  fwFlap3.position.set(0, 0.264, 2.27);
+  markShadow(fwFlap3);
+  bodyGroup.add(fwFlap1, fwFlap2, fwFlap3);
 
+  // Sculpted twin nose-to-mainplane pylons tucked smoothly beneath the rounded duckbill tip
+  for (let s = -1; s <= 1; s += 2) {
+    const fwPylon = new THREE.Mesh(assets.fwSlotBracketGeo, assets.carbonGlossMat);
+    fwPylon.scale.set(0.65, 1.1, 2.6);
+    fwPylon.position.set(s * 0.068, 0.16, 2.74);
+    fwPylon.rotation.z = s * 0.14;
+    bodyGroup.add(fwPylon);
+  }
+
+  // Visible titanium slot-gap separator brackets linking the 4 curved elements
   if (isHero) {
-    for (const bx of [-0.68, -0.38, 0.38, 0.68]) {
+    for (const bx of [-0.76, -0.52, -0.28, 0.28, 0.52, 0.76]) {
       const br = new THREE.Mesh(assets.fwSlotBracketGeo, assets.titaniumMat);
-      br.position.set(bx, 0.2, 2.46);
+      br.scale.set(0.55, 1.25, 1.4);
+      const zCurve = -0.25 * Math.pow(Math.abs(bx) / 0.98, 1.48);
+      br.position.set(bx, 0.21, 2.52 + zCurve);
+      br.rotation.x = 0.22;
       bodyGroup.add(br);
     }
   }
 
   for (let s = -1; s <= 1; s += 2) {
     const ep = new THREE.Mesh(assets.fwEndplateGeo, accentMat);
-    ep.position.set(s * 0.985, 0.24, 2.52);
-    ep.rotation.y = s * -0.04;
+    ep.position.set(s * 0.995, 0.268, 2.48);
+    ep.rotation.y = s * -0.075;
+    ep.rotation.z = s * -0.18;
+    markShadow(ep);
     bodyGroup.add(ep);
     if (isHero) {
+      // Slim swept upper outwash diveplane
       const dive = new THREE.Mesh(assets.fwDiveplaneGeo, assets.carbonGlossMat);
-      dive.position.set(s * 0.955, 0.22, 2.54);
+      dive.scale.set(0.72, 0.58, 1.04);
+      dive.position.set(s * 0.99, 0.252, 2.50);
       dive.rotation.x = 0.22;
+      dive.rotation.y = s * -0.11;
       bodyGroup.add(dive);
+      // Slim lower curved footplate outwash strake
+      const foot = new THREE.Mesh(assets.fwDiveplaneGeo, assets.carbonMat);
+      foot.scale.set(0.80, 0.36, 1.12);
+      foot.position.set(s * 1.01, 0.145, 2.49);
+      foot.rotation.y = s * -0.12;
+      bodyGroup.add(foot);
+      // Subtle inboard vortex trim fin
+      const trim = new THREE.Mesh(assets.fwSlotBracketGeo, assets.carbonGlossMat);
+      trim.scale.set(0.32, 0.52, 2.2);
+      trim.position.set(s * 0.89, 0.18, 2.44);
+      trim.rotation.y = s * -0.16;
+      bodyGroup.add(trim);
     }
   }
 
-  // 6. Rear Wing with Twin Swan-Neck Pylons, Beam Wing & Properly HINGED DRS Flap Pivot!
+  // 6. Curved Spoon Rear Wing + Twin Swan-Neck Pylons + Dual Beam Wing + Hinged DRS Flap
   for (let s = -1; s <= 1; s += 2) {
     const py = new THREE.Mesh(assets.rwPylonGeo, assets.carbonMat);
-    py.position.set(s * 0.11, 0.62, -2.06);
+    py.position.set(s * 0.105, 0.64, -2.06);
     bodyGroup.add(py);
   }
-  const beamWing = new THREE.Mesh(assets.beamWingGeo, assets.carbonGlossMat);
-  beamWing.position.set(0, 0.44, -2.18);
-  beamWing.rotation.x = 0.18;
-  bodyGroup.add(beamWing);
+  const beamWingUpper = new THREE.Mesh(assets.beamWingGeo, assets.carbonGlossMat);
+  beamWingUpper.position.set(0, 0.48, -2.2);
+  beamWingUpper.rotation.x = 0.18;
+  bodyGroup.add(beamWingUpper);
+
+  const beamWingLower = new THREE.Mesh(assets.beamWingGeo, assets.carbonMat);
+  beamWingLower.position.set(0, 0.39, -2.08);
+  beamWingLower.scale.set(0.95, 0.85, 0.9);
+  beamWingLower.rotation.x = 0.26;
+  bodyGroup.add(beamWingLower);
 
   const rwMain = new THREE.Mesh(assets.rwMainGeo, paintMat);
-  rwMain.position.set(0, 0.86, -2.2);
+  rwMain.position.set(0, 0.88, -2.2);
   markShadow(rwMain);
   bodyGroup.add(rwMain);
 
-  // TRUE trailing-edge DRS hinge group so flap opens smoothly without dropping into the slot gap!
+  // TRUE trailing-edge DRS hinge group so curved flap opens cleanly without clipping slot gap
   const drsHinge = new THREE.Group();
-  drsHinge.position.set(0, 1.03, -2.35);
+  drsHinge.position.set(0, 1.045, -2.35);
   drsHinge.rotation.x = 0.34;
   const drsFlapMesh = new THREE.Mesh(assets.drsFlapGeo, accentMat);
-  drsFlapMesh.position.set(0, 0, 0.1); // Forward of hinge axis
+  drsFlapMesh.position.set(0, 0, 0.105);
   markShadow(drsFlapMesh);
   drsHinge.add(drsFlapMesh);
   bodyGroup.add(drsHinge);
 
   const actuator = new THREE.Mesh(assets.drsActuatorGeo, assets.titaniumMat);
-  actuator.position.set(0, 0.99, -2.26);
+  actuator.position.set(0, 1.005, -2.25);
   bodyGroup.add(actuator);
 
   for (let s = -1; s <= 1; s += 2) {
     const rwEp = new THREE.Mesh(assets.rwEndplateGeo, secondaryMat);
-    rwEp.position.set(s * 0.545, 0.88, -2.22);
+    rwEp.position.set(s * 0.552, 0.88, -2.22);
     bodyGroup.add(rwEp);
     if (isHero) {
-      // Modern flared rear-wing edge trim stripe
       const rwTrim = new THREE.Mesh(assets.fwSlotBracketGeo, accentMat);
-      rwTrim.scale.set(1.8, 0.32, 9.8);
-      rwTrim.position.set(s * 0.556, 1.07, -2.22);
+      rwTrim.scale.set(1.8, 0.32, 10.6);
+      rwTrim.position.set(s * 0.562, 1.1, -2.22);
       rwTrim.rotation.x = 0.08;
       bodyGroup.add(rwTrim);
+      // Lower rear-wing cooling gill edge strake
+      const gill = new THREE.Mesh(assets.fwSlotBracketGeo, assets.carbonGlossMat);
+      gill.scale.set(1.5, 0.25, 7.2);
+      gill.position.set(s * 0.56, 0.78, -2.22);
+      gill.rotation.x = 0.18;
+      bodyGroup.add(gill);
     }
   }
 

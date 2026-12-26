@@ -1,6 +1,6 @@
 {
   "name": "Redline GP",
-  "description": "3D Formula 1 racing simulator featuring 9 iconic circuits, 12 teams including BMW and Audi, permanent rear camera, golden hour weather, 2-player split-screen, and a proving ground wind tunnel.",
+  "description": "3D Formula 1 racing simulator featuring 9 iconic circuits, 12 teams including BMW and Audi, permanent rear camera, golden hour weather, 2-player split-screen, and a proving ground test circuit.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

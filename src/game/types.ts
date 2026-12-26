@@ -36,6 +36,7 @@ export type FlagState =
   | 'yellow'
   | 'blue'
   | 'bw'
+  | 'red'
   | 'chequered';
 
 export type AIDifficulty = 'rookie' | 'club' | 'pro' | 'legend';
@@ -175,7 +176,7 @@ export interface CampaignState {
   currentRound: number;
   practiceDone: boolean;
   qualifyingDone: boolean;
-  qualifyingGrid: string[]; // driver ids ordered P1..P24
+  qualifyingGrid: string[]; // driver ids ordered P1..P28
   qualifyingBestLaps: Record<string, number>; // driver id -> best lap ms
   playerGridPos: number | null;
   roundResults: CampaignRoundResult[];
@@ -245,7 +246,17 @@ export interface TrackDefinition {
   downforceLevel: string;
   description: string;
   controlPoints: Array<[number, number, number]>; // [x, y, z] loop points
-  bankingPoints?: Array<{ s: number; angle: number }>; // subtle corner banking in radians
+  bankingPoints?: Array<{ s: number; angle: number; span?: number }>; // corner banking in radians
+  bankingSpan?: number; // default normalized spline span for banking interpolation
+  runoffWidth?: number; // meters from road edge to barrier wall
+  wallHeight?: number; // barrier wall height in meters
+  kerbWidth?: number; // 3D kerb width in meters
+  kerbHeight?: number; // 3D kerb rise height in meters
+  hasGravel?: boolean; // gravel traps vs asphalt/street runoff
+  gravelGrip?: number; // surface grip multiplier in gravel
+  gravelDrag?: number; // rolling drag factor in gravel
+  kerbGrip?: number; // surface grip multiplier on kerbs
+  kerbBump?: number; // kerb rumble/vibration intensity
   asphaltTone: string;
   bestLapRef: number; // seconds reference for difficulty scaling
 }
@@ -340,11 +351,6 @@ export interface TelemetrySnapshot {
   airborne?: boolean;
   pitEntryDistM?: number;
   pitApproach?: boolean;
-  inWindTunnel?: boolean;
-  windTunnelSpeedKmh?: number;
-  windTunnelSmoke?: boolean;
-  windTunnelDragN?: number;
-  windTunnelDistM?: number;
   steerAngleDeg?: number;
   maxSteerAngleDeg?: number;
   weather?: WeatherPreset;
@@ -354,6 +360,10 @@ export interface TelemetrySnapshot {
   sessionTimeLeftSec?: number;
   campaignRound?: number;
   campaignTotalRounds?: number;
+  startReactionMs?: number | null;
+  startReactionLabel?: string | null;
+  redFlagActive?: boolean;
+  redFlagReason?: string | null;
 }
 
 export const TIRE_SPECS: Record<
@@ -407,7 +417,7 @@ export const AI_DIFFICULTY_SCALE: Record<AIDifficulty, number> = {
 export const DEFAULT_KEYBINDINGS: KeyBindings = {
   throttle: 'KeyW',
   brake: 'Space',
-  reverse: 'ArrowDown',
+  reverse: 'KeyS',
   steerLeft: 'KeyA',
   steerRight: 'KeyD',
   drs: 'KeyQ',
@@ -421,18 +431,18 @@ export const DEFAULT_KEYBINDINGS: KeyBindings = {
 };
 
 export const DEFAULT_KEYBINDINGS_P2: KeyBindings = {
-  throttle: 'KeyI',
-  brake: 'KeyH',
-  reverse: 'KeyK',
-  steerLeft: 'KeyJ',
-  steerRight: 'KeyL',
-  drs: 'KeyU',
-  pit: 'KeyY',
-  ers: 'KeyO',
-  gearUp: 'KeyM',
-  gearDown: 'KeyN',
-  camera: 'KeyP',
-  lookBack: 'Semicolon',
+  throttle: 'ArrowUp',
+  brake: 'ShiftRight',
+  reverse: 'ArrowDown',
+  steerLeft: 'ArrowLeft',
+  steerRight: 'ArrowRight',
+  drs: 'Slash',
+  pit: 'Quote',
+  ers: 'Period',
+  gearUp: 'BracketRight',
+  gearDown: 'BracketLeft',
+  camera: 'KeyM',
+  lookBack: 'KeyN',
   pause: 'Escape',
 };
 
@@ -473,6 +483,13 @@ export function formatKeyCode(code: string): string {
   if (code === 'ArrowDown') return 'Arrow Down';
   if (code === 'ArrowLeft') return 'Arrow Left';
   if (code === 'ArrowRight') return 'Arrow Right';
+  if (code === 'Slash') return '/';
+  if (code === 'Period') return '.';
+  if (code === 'Comma') return ',';
+  if (code === 'Quote') return "'";
+  if (code === 'Semicolon') return ';';
+  if (code === 'BracketLeft') return '[';
+  if (code === 'BracketRight') return ']';
   if (code.startsWith('Key')) return code.slice(3);
   if (code.startsWith('Digit')) return code.slice(5);
   return code;

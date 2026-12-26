@@ -65,12 +65,10 @@ export function TeamGarageModal({
         <div className="flex items-center justify-between border-b border-white/10 px-5 py-3.5">
           <div>
             <h2 className="font-display text-2xl font-bold uppercase tracking-[0.1em] text-white">
-              Team Garage
+              Garage
             </h2>
             <p className="text-[11px] text-zinc-400">
-              {activeSlot === 'p2' ? 'Player 2 · ' : ''}
-              {activeTeam.name} · #{activeTeam.drivers[currentDriverIdx].number}{' '}
-              {activeTeam.drivers[currentDriverIdx].code}
+              {F1_TEAMS.length} teams · {F1_TEAMS.length * 2} cars · {activeTeam.shortName} #{activeTeam.drivers[currentDriverIdx].number}
             </p>
           </div>
           <button
