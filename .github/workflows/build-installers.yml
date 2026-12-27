@@ -88,13 +88,17 @@ jobs:
             ### Downloads
             - **Linux:** `.deb` or `.AppImage`
             - **Windows:** `.msi` or `-setup.exe`
+            - **Android:** `.apk`
           releaseDraft: false
           prerelease: false
 
   build-android:
+    needs: publish-tauri
     if: >-
-      (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || github.ref == 'refs/heads/mobile')) ||
-      (github.event_name == 'workflow_dispatch' && (inputs.target == 'all' || inputs.target == 'android' || inputs.target == ''))
+      always() && (
+        (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || github.ref == 'refs/heads/mobile')) ||
+        (github.event_name == 'workflow_dispatch' && (inputs.target == 'all' || inputs.target == 'android' || inputs.target == ''))
+      )
     runs-on: ubuntu-22.04
     permissions:
       contents: write
@@ -160,9 +164,19 @@ jobs:
       - name: Build Android APK
         run: npx tauri android build --apk --ci
 
-      - name: Upload Android APK artifact
-        uses: actions/upload-artifact@v4
+      - name: Get App Version
+        id: version
+        shell: bash
+        run: echo "APP_VERSION=$(node -p "require('./package.json').version")" >> $GITHUB_OUTPUT
+
+      - name: Attach Android APK to GitHub Release
+        uses: softprops/action-gh-release@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          name: redline-gp-android-apk
-          path: src-tauri/gen/android/app/build/outputs/apk/**/*.apk
-          if-no-files-found: error
+          tag_name: v${{ steps.version.outputs.APP_VERSION }}
+          name: Redline GP v${{ steps.version.outputs.APP_VERSION }}
+          files: |
+            src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk
+            src-tauri/gen/android/app/build/outputs/apk/universal/debug/*.apk
+          fail_on_unmatched_files: true
