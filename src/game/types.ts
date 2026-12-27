@@ -87,6 +87,7 @@ export interface ControlSettings {
   quality: QualityPreset;
   masterVolume: number; // 0 - 1
   muted: boolean;
+  commentaryEnabled?: boolean;
   keyBindings: KeyBindings;
   keyBindingsP2?: KeyBindings;
 }
@@ -364,6 +365,12 @@ export interface TelemetrySnapshot {
   startReactionLabel?: string | null;
   redFlagActive?: boolean;
   redFlagReason?: string | null;
+  commentary?: {
+    id: number;
+    text: string;
+    tag: string;
+    tone: 'hype' | 'info' | 'alert' | 'podium';
+  } | null;
 }
 
 export const TIRE_SPECS: Record<
@@ -467,6 +474,7 @@ export const DEFAULT_CONTROL_SETTINGS: ControlSettings = {
   quality: 'medium',
   masterVolume: 0.55,
   muted: false,
+  commentaryEnabled: true,
   keyBindings: { ...DEFAULT_KEYBINDINGS },
   keyBindingsP2: { ...DEFAULT_KEYBINDINGS_P2 },
 };

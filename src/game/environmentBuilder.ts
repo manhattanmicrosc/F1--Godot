@@ -5,7 +5,7 @@ import {
   createCrowdTexture,
   createGroundTexture,
 } from './textures';
-import { QualityPreset, WeatherPreset } from './types';
+import { QualityPreset, TrackDefinition, WeatherPreset } from './types';
 import { resolveWeatherAtmosphere, WeatherAtmosphere } from './weather';
 
 export interface EnvironmentRig {
@@ -581,7 +581,7 @@ export function buildCircuitEnvironment(
 
   const groundTex = trackD(createGroundTexture(def, maxAnisotropy));
   const groundSize = Math.max(4800, Math.ceil((trackMaxRad * 2 + 3400) / 200) * 200);
-  const groundSegs = quality === 'high' ? 200 : quality === 'medium' ? 148 : 104;
+  const groundSegs = quality === 'high' ? 180 : quality === 'medium' ? 128 : 80;
   const groundGeo = trackD(new THREE.PlaneGeometry(groundSize, groundSize, groundSegs, groundSegs));
   groundGeo.rotateX(-Math.PI / 2);
 
@@ -621,7 +621,8 @@ export function buildCircuitEnvironment(
 
   let seaMatRef: THREE.ShaderMaterial | null = null;
   if (def.environmentType === 'harbour') {
-    const seaGeo = trackD(new THREE.PlaneGeometry(2500, 2500, 56, 56));
+    const seaSegs = quality === 'low' ? 24 : 40;
+    const seaGeo = trackD(new THREE.PlaneGeometry(2500, 2500, seaSegs, seaSegs));
     const seaMat = trackD(
       new THREE.ShaderMaterial({
         uniforms: {
@@ -977,7 +978,7 @@ export function buildCircuitEnvironment(
   /* ------------------------------------------------------------------------ */
   /* 5. Organic Multi-Tone Foliage + Trackside Scrub OR Textured Villas       */
   /* ------------------------------------------------------------------------ */
-  const treeTargetCount = quality === 'low' ? 140 : quality === 'medium' ? 280 : 460;
+  const treeTargetCount = quality === 'low' ? 96 : quality === 'medium' ? 220 : 420;
 
   if (def.environmentType !== 'harbour') {
     const isPine = def.environmentType === 'forest';
@@ -1391,6 +1392,178 @@ export function buildCircuitEnvironment(
     updateSky,
     dispose: () => {
       disposables.forEach((d) => d.dispose());
+    },
+  };
+}
+
+/**
+ * Builds a procedural HDR-scaled reflection environment scene matching the visible sky,
+ * layered clouds, trackside horizon silhouettes (grandstands, trees/hills, sea for harbour),
+ * and sunlit asphalt ground bounce so curved automotive clearcoat shows realistic highlights.
+ */
+export function createReflectionEnvironmentScene(
+  atmo: WeatherAtmosphere,
+  trackDef: TrackDefinition
+): { scene: THREE.Scene; dispose: () => void } {
+  const envScene = new THREE.Scene();
+  const elevRad = THREE.MathUtils.degToRad(atmo.sunElevation);
+  const azRad = THREE.MathUtils.degToRad(atmo.sunAzimuth);
+  const sunDir = new THREE.Vector3(
+    Math.cos(elevRad) * Math.sin(azRad),
+    Math.sin(elevRad),
+    Math.cos(elevRad) * Math.cos(azRad)
+  ).normalize();
+
+  const isHarbour = trackDef.environmentType === 'harbour';
+  const isForest = trackDef.environmentType === 'forest';
+  const isWet = atmo.preset === 'rain';
+
+  const ridgeTint = isHarbour
+    ? new THREE.Color('#285578')
+    : isForest
+    ? new THREE.Color('#1c2a1e')
+    : new THREE.Color('#2f3530');
+
+  const asphaltTint = isWet
+    ? new THREE.Color('#1b222c')
+    : new THREE.Color(atmo.hemiGround).multiplyScalar(0.42);
+
+  const domeGeo = new THREE.SphereGeometry(24, 32, 20);
+  const domeMat = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    uniforms: {
+      uTop: { value: new THREE.Color(atmo.skyTop) },
+      uMid: { value: new THREE.Color(atmo.skyMid) },
+      uHorizon: { value: new THREE.Color(atmo.skyHorizon) },
+      uGround: { value: asphaltTint },
+      uRidge: { value: ridgeTint },
+      uSunColor: { value: new THREE.Color(atmo.sunColor) },
+      uSunDir: { value: sunDir },
+      uCloud: { value: atmo.cloudCoverage },
+      uGolden: { value: atmo.goldenGlow },
+      uWet: { value: isWet ? 1.0 : 0.0 },
+      uHarbour: { value: isHarbour ? 1.0 : 0.0 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec3 vDir;
+      void main() {
+        vDir = normalize(position);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uTop;
+      uniform vec3 uMid;
+      uniform vec3 uHorizon;
+      uniform vec3 uGround;
+      uniform vec3 uRidge;
+      uniform vec3 uSunColor;
+      uniform vec3 uSunDir;
+      uniform float uCloud;
+      uniform float uGolden;
+      uniform float uWet;
+      uniform float uHarbour;
+      varying vec3 vDir;
+
+      float hash3(vec3 p) {
+        p = fract(p * 0.3183099 + 0.1);
+        p *= 17.0;
+        return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+      }
+
+      float noise3(vec3 x) {
+        vec3 i = floor(x);
+        vec3 f = fract(x);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(
+            mix(hash3(i + vec3(0,0,0)), hash3(i + vec3(1,0,0)), f.x),
+            mix(hash3(i + vec3(0,1,0)), hash3(i + vec3(1,1,0)), f.x),
+            f.y
+          ),
+          mix(
+            mix(hash3(i + vec3(0,0,1)), hash3(i + vec3(1,0,1)), f.x),
+            mix(hash3(i + vec3(0,1,1)), hash3(i + vec3(1,1,1)), f.x),
+            f.y
+          ),
+          f.z
+        );
+      }
+
+      float fbmClouds(vec3 p) {
+        float v = 0.0;
+        float a = 0.5;
+        for (int i = 0; i < 3; i++) {
+          v += a * noise3(p);
+          p *= 2.07;
+          a *= 0.5;
+        }
+        return v;
+      }
+
+      void main() {
+        vec3 d = normalize(vDir);
+        float h = d.y;
+        float ang = atan(d.z, d.x);
+        float sunDot = max(dot(d, uSunDir), 0.0);
+
+        vec3 col;
+        if (h >= 0.0) {
+          float tMid = smoothstep(0.0, 0.32, h);
+          float tTop = smoothstep(0.24, 0.92, h);
+          col = mix(uHorizon, uMid, tMid);
+          col = mix(col, uTop, tTop);
+
+          // Soft natural atmospheric horizon scatter
+          float horBand = exp(-h * 8.0);
+          col += mix(uHorizon, uSunColor, 0.28) * horBand * (0.34 + uGolden * 0.34);
+
+          // Multi-octave organic sky clouds matched to circuit atmosphere
+          vec3 cloudCoord = vec3(d.xz / (h + 0.28) * 1.15, h * 0.6);
+          float cVal = fbmClouds(cloudCoord);
+          float cloudThresh = mix(0.56, 0.32, clamp(uCloud, 0.0, 1.0));
+          float cloudPatch = smoothstep(cloudThresh, cloudThresh + 0.28, cVal);
+          float cloudBandMask = smoothstep(0.04, 0.22, h) * (1.0 - smoothstep(0.72, 0.98, h));
+          vec3 cloudGlow = mix(vec3(0.95, 0.96, 0.98), uSunColor, 0.18 + uGolden * 0.36);
+          cloudGlow *= mix(1.0, 0.72, uWet);
+          col = mix(col, cloudGlow, cloudPatch * cloudBandMask * (0.28 + uCloud * 0.38));
+
+          // Distant treeline / hillside / harbour horizon silhouette
+          float ridgeH = 0.026 + 0.018 * abs(sin(ang * 4.0 + 0.6)) + 0.012 * abs(cos(ang * 9.0 - 0.3));
+          float ridgeMask = 1.0 - smoothstep(ridgeH - 0.012, ridgeH + 0.022, h);
+          vec3 tracksideCol = mix(uRidge, uHorizon * 0.48, 0.42);
+          col = mix(col, tracksideCol, ridgeMask * 0.72);
+
+          // Subtle anti-solar rose warmth during golden hour
+          float antiSun = pow(max(dot(d, -uSunDir), 0.0), 2.4) * uGolden * (1.0 - smoothstep(0.0, 0.28, h));
+          col += vec3(0.32, 0.16, 0.24) * antiSun * 0.32;
+        } else {
+          // Ground hemisphere: soft dark asphalt bounce with natural horizon transition
+          float tg = smoothstep(0.0, -0.35, h);
+          vec3 baseGround = mix(uGround, uRidge * 0.78, uHarbour * 0.5);
+          col = mix(uHorizon * 0.34, baseGround, tg);
+          float lowerRim = exp(h * 11.0) * (0.2 + uWet * 0.22);
+          col += uHorizon * lowerRim;
+        }
+
+        // Restrained natural solar corona & disc (avoids harsh plastic blown-out glare)
+        float crispSun = pow(sunDot, 220.0) * (1.0 - uCloud * 0.68) * 4.2;
+        float softSun = pow(sunDot, 16.0) * (0.28 + uGolden * 0.48) * (1.0 - uCloud * 0.45);
+        col += uSunColor * (crispSun + softSun);
+
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
+  const dome = new THREE.Mesh(domeGeo, domeMat);
+  envScene.add(dome);
+
+  return {
+    scene: envScene,
+    dispose: () => {
+      domeGeo.dispose();
+      domeMat.dispose();
     },
   };
 }

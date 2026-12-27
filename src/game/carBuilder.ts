@@ -346,43 +346,48 @@ export function createSharedCarAssets(
   const carbonMat = new THREE.MeshStandardMaterial({
     map: carbonTex,
     bumpMap: carbonBumpTex ?? null,
-    bumpScale: 0.008,
-    roughness: 0.42,
-    metalness: 0.28,
+    bumpScale: 0.005,
+    roughness: 0.58,
+    metalness: 0.14,
+    envMapIntensity: 0.62,
   });
 
   const carbonGlossMat = new THREE.MeshStandardMaterial({
     map: carbonTex,
-    roughness: 0.22,
-    metalness: 0.42,
-    envMapIntensity: 1.25,
+    bumpMap: carbonBumpTex ?? null,
+    bumpScale: 0.003,
+    roughness: 0.36,
+    metalness: 0.22,
+    envMapIntensity: 0.84,
   });
 
   const darkMetalMat = new THREE.MeshStandardMaterial({
     color: 0x262b34,
-    roughness: 0.26,
-    metalness: 0.9,
-    envMapIntensity: 1.2,
+    roughness: 0.30,
+    metalness: 0.86,
+    envMapIntensity: 1.05,
   });
 
   const titaniumMat = new THREE.MeshStandardMaterial({
     color: 0x9aa4b4,
-    roughness: 0.19,
-    metalness: 0.95,
-    envMapIntensity: 1.65,
+    roughness: 0.22,
+    metalness: 0.94,
+    envMapIntensity: 1.35,
   });
 
   const tireTreadMat = new THREE.MeshStandardMaterial({
     map: tireTreadTex,
-    roughness: 0.84,
-    metalness: 0.04,
+    roughness: 0.90,
+    metalness: 0.02,
+    envMapIntensity: 0.42,
   });
 
   const makeSidewall = (tex: THREE.CanvasTexture) =>
     new THREE.MeshStandardMaterial({
       map: tex,
-      roughness: 0.68,
-      metalness: 0.08,
+      roughness: 0.78,
+      metalness: 0.03,
+      envMapIntensity: 0.50,
       side: THREE.DoubleSide,
     });
 
@@ -394,26 +399,30 @@ export function createSharedCarAssets(
 
   const wheelCoverMat = new THREE.MeshStandardMaterial({
     color: 0x161920,
-    roughness: 0.38,
-    metalness: 0.55,
+    roughness: 0.48,
+    metalness: 0.38,
+    envMapIntensity: 0.72,
   });
 
   // Authentic F1 left/right reverse-thread wheel nut colors
   const nutLeftMat = new THREE.MeshStandardMaterial({
     color: 0xdc2626,
-    roughness: 0.25,
-    metalness: 0.82,
+    roughness: 0.28,
+    metalness: 0.80,
+    envMapIntensity: 1.05,
   });
   const nutRightMat = new THREE.MeshStandardMaterial({
     color: 0x2563eb,
-    roughness: 0.25,
-    metalness: 0.82,
+    roughness: 0.28,
+    metalness: 0.80,
+    envMapIntensity: 1.05,
   });
 
   const caliperMat = new THREE.MeshStandardMaterial({
     color: 0xd4a017,
-    roughness: 0.32,
-    metalness: 0.72,
+    roughness: 0.36,
+    metalness: 0.68,
+    envMapIntensity: 0.95,
   });
 
   // Stepped Venturi floor plank shape (top-down XZ extruded along Y)
@@ -744,6 +753,37 @@ export function createSharedCarAssets(
   };
 }
 
+export function disposeSharedCarAssets(assets: SharedCarAssets): void {
+  assets.carbonMat.map?.dispose();
+  assets.carbonMat.bumpMap?.dispose();
+  assets.tireTreadMat.map?.dispose();
+  for (const m of Object.values(assets.tireSidewallByCompound)) {
+    m.map?.dispose();
+    m.dispose();
+  }
+  assets.shadowTex.dispose();
+  assets.brakeDiscTex?.dispose();
+
+  const mats: THREE.Material[] = [
+    assets.carbonMat,
+    assets.carbonGlossMat,
+    assets.darkMetalMat,
+    assets.titaniumMat,
+    assets.tireTreadMat,
+    assets.wheelCoverMat,
+    assets.nutLeftMat,
+    assets.nutRightMat,
+    assets.caliperMat,
+  ];
+  for (const m of mats) m.dispose();
+
+  for (const val of Object.values(assets)) {
+    if (val instanceof THREE.BufferGeometry) {
+      val.dispose();
+    }
+  }
+}
+
 /**
  * Builds an upgraded sculpted 3D Formula 1 car with 100% API compatibility
  * with the original F1CarRig contract. Car faces +Z, tires rest flush at y = 0.
@@ -757,21 +797,24 @@ export function buildF1Car(
   castShadow: boolean,
   detailLevel: CarDetailLevel = isPlayer ? 'hero' : 'ai',
   useClearcoat = false,
+  receiveShadow = castShadow,
 ): F1CarRig {
   const isHero = detailLevel === 'hero';
   const root = new THREE.Group();
+  root.rotation.order = 'YXZ';
   const bodyGroup = new THREE.Group();
   root.add(bodyGroup);
 
   const disposableMaterials: THREE.Material[] = [];
   const disposableTextures: THREE.Texture[] = [];
+  const disposableGeometries: THREE.BufferGeometry[] = [];
 
   // Ground contact shadow plane
   const shadowMat = new THREE.MeshBasicMaterial({
     map: assets.shadowTex,
     transparent: true,
     depthWrite: false,
-    opacity: 0.62,
+    opacity: 0.58,
   });
   disposableMaterials.push(shadowMat);
   const shadowMesh = new THREE.Mesh(assets.shadowGeo, shadowMat);
@@ -779,83 +822,123 @@ export function buildF1Car(
   shadowMesh.position.set(0, 0.022, 0.12);
   root.add(shadowMesh);
 
-  // Team paint PBR materials (fast MeshStandardMaterial, crisp clearcoat-like specular response)
+  // Physically calibrated automotive paint (smooth clearcoat highlights without plastic glare)
   const liveryTex = createTeamLiveryTexture(team, driver.number, assets.maxAnisotropy);
   disposableTextures.push(liveryTex);
 
-  const paintRoughness =
-    team.chassisStyle === 'matte' ? 0.44 : team.chassisStyle === 'metallic' ? 0.2 : 0.16;
-  const paintMetalness =
-    team.chassisStyle === 'metallic' ? 0.72 : team.chassisStyle === 'gloss' ? 0.44 : 0.2;
+  const isMatte = team.chassisStyle === 'matte';
+  const isMetallic = team.chassisStyle === 'metallic';
+  const paintRoughness = isMatte ? 0.48 : isMetallic ? 0.26 : 0.22;
+  const paintMetalness = isMetallic ? 0.64 : isMatte ? 0.14 : 0.18;
+  const coatStrength = isMatte ? 0.28 : isMetallic ? 0.95 : 1.0;
+  const coatRough = isMatte ? 0.36 : isMetallic ? 0.08 : 0.06;
+  const coatIor = isMetallic ? 1.52 : isMatte ? 1.46 : 1.50;
+  const coatReflect = isMatte ? 0.55 : isMetallic ? 0.90 : 0.85;
+  const coatEnv = isMatte ? 0.88 : isMetallic ? 1.32 : 1.25;
 
-  const enableClearcoat = useClearcoat || isHero;
+  const enableClearcoat = useClearcoat;
   const paintMat = enableClearcoat
     ? new THREE.MeshPhysicalMaterial({
         color: new THREE.Color(team.primaryColor),
         roughness: paintRoughness,
         metalness: paintMetalness,
-        clearcoat: team.chassisStyle === 'matte' ? 0.16 : 1.0,
-        clearcoatRoughness: team.chassisStyle === 'matte' ? 0.44 : 0.032,
-        reflectivity: 1.0,
-        envMapIntensity: 1.5,
+        clearcoat: coatStrength,
+        clearcoatRoughness: coatRough,
+        ior: coatIor,
+        reflectivity: coatReflect,
+        envMapIntensity: coatEnv,
       })
     : new THREE.MeshStandardMaterial({
         color: new THREE.Color(team.primaryColor),
-        roughness: paintRoughness,
+        roughness: paintRoughness + 0.04,
         metalness: paintMetalness,
-        envMapIntensity: 1.25,
+        envMapIntensity: coatEnv * 0.86,
       });
   const liveryPlateMat = enableClearcoat
     ? new THREE.MeshPhysicalMaterial({
         map: liveryTex,
-        roughness: paintRoughness,
-        metalness: paintMetalness * 0.72,
-        clearcoat: team.chassisStyle === 'matte' ? 0.16 : 1.0,
-        clearcoatRoughness: team.chassisStyle === 'matte' ? 0.44 : 0.042,
-        reflectivity: 1.0,
-        envMapIntensity: 1.4,
+        roughness: paintRoughness + 0.02,
+        metalness: paintMetalness * 0.65,
+        clearcoat: coatStrength * 0.92,
+        clearcoatRoughness: coatRough + 0.02,
+        ior: coatIor,
+        reflectivity: coatReflect,
+        envMapIntensity: coatEnv * 0.9,
         polygonOffset: true,
         polygonOffsetFactor: -1,
         polygonOffsetUnits: -1,
       })
     : new THREE.MeshStandardMaterial({
         map: liveryTex,
-        roughness: paintRoughness,
-        metalness: paintMetalness * 0.72,
-        envMapIntensity: 1.2,
+        roughness: paintRoughness + 0.05,
+        metalness: paintMetalness * 0.65,
+        envMapIntensity: coatEnv * 0.82,
         polygonOffset: true,
         polygonOffsetFactor: -1,
         polygonOffsetUnits: -1,
       });
-  const accentMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color(team.accentColor),
-    roughness: 0.22,
-    metalness: 0.42,
-    envMapIntensity: 1.25,
-  });
-  const secondaryMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color(team.secondaryColor),
-    roughness: 0.3,
-    metalness: 0.32,
-    envMapIntensity: 1.15,
-  });
-  const helmetMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color(driver.helmetColor),
-    roughness: 0.14,
-    metalness: 0.35,
-    envMapIntensity: 1.35,
-  });
+  const accentMat = enableClearcoat
+    ? new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color(team.accentColor),
+        roughness: 0.25,
+        metalness: 0.28,
+        clearcoat: 0.85,
+        clearcoatRoughness: 0.09,
+        ior: 1.50,
+        reflectivity: 0.82,
+        envMapIntensity: 1.15,
+      })
+    : new THREE.MeshStandardMaterial({
+        color: new THREE.Color(team.accentColor),
+        roughness: 0.28,
+        metalness: 0.28,
+        envMapIntensity: 0.98,
+      });
+  const secondaryMat = enableClearcoat
+    ? new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color(team.secondaryColor),
+        roughness: 0.34,
+        metalness: 0.22,
+        clearcoat: 0.55,
+        clearcoatRoughness: 0.18,
+        ior: 1.48,
+        reflectivity: 0.72,
+        envMapIntensity: 1.02,
+      })
+    : new THREE.MeshStandardMaterial({
+        color: new THREE.Color(team.secondaryColor),
+        roughness: 0.38,
+        metalness: 0.22,
+        envMapIntensity: 0.9,
+      });
+  const helmetMat = enableClearcoat
+    ? new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color(driver.helmetColor),
+        roughness: 0.16,
+        metalness: 0.24,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.04,
+        ior: 1.52,
+        reflectivity: 0.88,
+        envMapIntensity: 1.28,
+      })
+    : new THREE.MeshStandardMaterial({
+        color: new THREE.Color(driver.helmetColor),
+        roughness: 0.20,
+        metalness: 0.26,
+        envMapIntensity: 1.08,
+      });
   const visorMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color(driver.visorColor),
-    roughness: 0.035,
-    metalness: 0.96,
-    envMapIntensity: 1.9,
+    roughness: 0.05,
+    metalness: 0.92,
+    envMapIntensity: 1.55,
   });
   disposableMaterials.push(paintMat, liveryPlateMat, accentMat, secondaryMat, helmetMat, visorMat);
 
   const markShadow = (m: THREE.Object3D) => {
     m.castShadow = castShadow;
-    m.receiveShadow = false;
+    m.receiveShadow = receiveShadow;
   };
   // 1. Stepped Venturi Floor, Edge Wings, Vortex Strakes & 5-Strake Rear Diffuser
   // Attached directly to bodyGroup and raised so top (y=0.257) embeds cleanly inside monocoque (0.21-0.22)
@@ -910,13 +993,94 @@ export function buildF1Car(
   markShadow(monocoque);
   bodyGroup.add(monocoque);
 
+  // Recessed open cockpit tub (floor well below wheel/arms so steering wheel sits in open space)
   const cockpitTub = new THREE.Mesh(assets.cockpitTubGeo, assets.carbonMat);
-  cockpitTub.position.set(0, 0.62, 0.22);
+  cockpitTub.scale.set(1.06, 0.36, 1.05);
+  cockpitTub.position.set(0, 0.44, 0.36);
+  markShadow(cockpitTub);
   bodyGroup.add(cockpitTub);
 
   const headrest = new THREE.Mesh(assets.headrestGeo, secondaryMat);
-  headrest.position.set(0, 0.71, -0.02);
+  headrest.scale.set(0.98, 0.9, 0.72);
+  headrest.position.set(0, 0.70, -0.09);
+  markShadow(headrest);
   bodyGroup.add(headrest);
+
+  if (isHero) {
+    const alcantaraMat = new THREE.MeshStandardMaterial({
+      color: 0x171a20,
+      roughness: 0.95,
+      metalness: 0.02,
+    });
+    const aeroScreenMat = new THREE.MeshPhysicalMaterial({
+      color: 0xcbe2f8,
+      transparent: true,
+      opacity: 0.24,
+      roughness: 0.05,
+      metalness: 0.05,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.02,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const trimPanelMat = new THREE.MeshStandardMaterial({
+      color: 0x222730,
+      roughness: 0.58,
+      metalness: 0.35,
+    });
+    disposableMaterials.push(alcantaraMat, aeroScreenMat, trimPanelMat);
+
+    // Wide sculpted cockpit side coaming walls & padded Alcantara shoulder bolsters
+    for (let s = -1; s <= 1; s += 2) {
+      const sideWall = new THREE.Mesh(assets.floorEdgeGeo, assets.carbonMat);
+      sideWall.scale.set(0.95, 1.85, 0.42);
+      sideWall.position.set(s * 0.265, 0.565, 0.34);
+      sideWall.rotation.z = s * -0.14;
+      markShadow(sideWall);
+      bodyGroup.add(sideWall);
+
+      const bolster = new THREE.Mesh(assets.headrestGeo, alcantaraMat);
+      bolster.scale.set(0.16, 1.15, 1.15);
+      bolster.position.set(s * 0.228, 0.695, 0.04);
+      bolster.rotation.y = s * -0.08;
+      bodyGroup.add(bolster);
+
+      // Subtle inner cockpit switch / brake-bias dial panel accent
+      const panel = new THREE.Mesh(assets.fwSlotBracketGeo, trimPanelMat);
+      panel.scale.set(0.85, 0.95, 2.4);
+      panel.position.set(s * 0.232, 0.605, 0.46);
+      panel.rotation.y = s * -0.06;
+      bodyGroup.add(panel);
+
+      // Coaming carbon lip framing the wide cockpit opening
+      const lip = new THREE.Mesh(assets.floorEdgeGeo, assets.carbonGlossMat);
+      lip.scale.set(0.92, 0.26, 0.38);
+      lip.position.set(s * 0.252, 0.672, 0.40);
+      lip.rotation.z = s * -0.1;
+      bodyGroup.add(lip);
+    }
+
+    // Forward dash bulkhead well ahead of the steering wheel for generous wheel room
+    const dashBulkhead = new THREE.Mesh(assets.cockpitTubGeo, alcantaraMat);
+    dashBulkhead.scale.set(1.02, 1.18, 0.09);
+    dashBulkhead.position.set(0, 0.58, 0.785);
+    dashBulkhead.rotation.x = 0.14;
+    markShadow(dashBulkhead);
+    bodyGroup.add(dashBulkhead);
+
+    // Subtle carbon nose cowling brow + translucent curved aero windscreen lip
+    const cowlingBrow = new THREE.Mesh(assets.headrestGeo, assets.carbonGlossMat);
+    cowlingBrow.scale.set(1.0, 0.28, 0.42);
+    cowlingBrow.position.set(0, 0.688, 0.775);
+    cowlingBrow.rotation.x = -0.12;
+    bodyGroup.add(cowlingBrow);
+
+    const aeroScreen = new THREE.Mesh(assets.sidepodLiveryPlateGeo, aeroScreenMat);
+    aeroScreen.scale.set(0.32, 0.19, 1.0);
+    aeroScreen.position.set(0, 0.715, 0.735);
+    aeroScreen.rotation.x = -0.78;
+    bodyGroup.add(aeroScreen);
+  }
 
   const nose = new THREE.Mesh(assets.noseGeo, paintMat);
   markShadow(nose);
@@ -1150,6 +1314,7 @@ export function buildF1Car(
   for (let s = -1; s <= 1; s += 2) {
     const rwEp = new THREE.Mesh(assets.rwEndplateGeo, secondaryMat);
     rwEp.position.set(s * 0.552, 0.88, -2.22);
+    markShadow(rwEp);
     bodyGroup.add(rwEp);
     if (isHero) {
       const rwTrim = new THREE.Mesh(assets.fwSlotBracketGeo, accentMat);
@@ -1229,24 +1394,23 @@ export function buildF1Car(
     disposableMaterials.push(suitMat, gloveMat);
 
     const shoulders = new THREE.Mesh(assets.shoulderGeo, suitMat);
-    shoulders.position.set(0, 0.56, 0.19);
+    shoulders.scale.set(1.08, 0.82, 0.86);
+    shoulders.position.set(0, 0.50, 0.14);
     bodyGroup.add(shoulders);
 
     for (let s = -1; s <= 1; s += 2) {
       const belt = new THREE.Mesh(assets.beltGeo, gloveMat);
-      belt.position.set(s * 0.085, 0.635, 0.22);
-      belt.rotation.x = 0.22;
+      belt.position.set(s * 0.095, 0.565, 0.17);
+      belt.rotation.x = 0.28;
       bodyGroup.add(belt);
 
+      // Keep upper forearms wide and low along cockpit walls so steering wheel has wide open space
       const arm = new THREE.Mesh(assets.armSleeveGeo, suitMat);
-      arm.position.set(s * 0.145, 0.605, 0.42);
-      arm.rotation.x = Math.PI / 2 - 0.14;
-      arm.rotation.z = s * -0.06;
+      arm.scale.set(0.86, 0.92, 0.86);
+      arm.position.set(s * 0.195, 0.552, 0.42);
+      arm.rotation.x = Math.PI / 2 - 0.16;
+      arm.rotation.z = s * -0.14;
       bodyGroup.add(arm);
-
-      const glove = new THREE.Mesh(assets.gloveGeo, gloveMat);
-      glove.position.set(s * 0.148, 0.65, 0.55);
-      bodyGroup.add(glove);
     }
   }
 
@@ -1408,64 +1572,129 @@ export function buildF1Car(
   }
   const brakeDiscs: [THREE.Mesh, THREE.Mesh, THREE.Mesh, THREE.Mesh] = [dFL, dFR, dRL, dRR];
 
-  // 12. Detailed Sculpted Butterfly F1 Steering Wheel (Hero / Player cockpit)
+  // 12. Detailed Sculpted Butterfly F1 Steering Wheel & Quick-Release Column (Hero / Player cockpit)
   let steeringWheelGroup: THREE.Group | null = null;
   let steeringScreen: SteeringWheelScreen | null = null;
   if (isHero) {
-    steeringWheelGroup = new THREE.Group();
-    steeringWheelGroup.position.set(0, 0.655, 0.56);
-    steeringWheelGroup.rotation.x = -0.2;
+    // Fixed machined titanium steering column + anodized quick-release collar joining dash bulkhead to wheel
+    const colGeo = new THREE.CylinderGeometry(0.021, 0.025, 0.175, 16);
+    disposableGeometries.push(colGeo);
+    const colMat = assets.titaniumMat;
+    const column = new THREE.Mesh(colGeo, colMat);
+    column.rotation.x = Math.PI / 2 - 0.2;
+    column.position.set(0, 0.632, 0.725);
+    bodyGroup.add(column);
 
-    const yoke = new THREE.Mesh(assets.wheelYokeGeo, assets.carbonMat);
+    const collarGeo = new THREE.CylinderGeometry(0.032, 0.032, 0.034, 16);
+    disposableGeometries.push(collarGeo);
+    const collar = new THREE.Mesh(collarGeo, accentMat);
+    collar.rotation.x = Math.PI / 2 - 0.2;
+    collar.position.set(0, 0.648, 0.665);
+    bodyGroup.add(collar);
+
+    steeringWheelGroup = new THREE.Group();
+    steeringWheelGroup.position.set(0, 0.654, 0.632);
+    steeringWheelGroup.rotation.x = -0.22;
+    steeringWheelGroup.scale.set(1.06, 1.06, 1.0);
+
+    const yoke = new THREE.Mesh(assets.wheelYokeGeo, assets.carbonGlossMat);
+    markShadow(yoke);
     steeringWheelGroup.add(yoke);
 
     const gripMat = new THREE.MeshStandardMaterial({
-      color: 0x16181c,
-      roughness: 0.92,
-      metalness: 0.04,
+      color: 0x15181e,
+      roughness: 0.94,
+      metalness: 0.03,
     });
-    disposableMaterials.push(gripMat);
-    const gripL = new THREE.Mesh(assets.wheelGripGeo, gripMat);
-    gripL.position.set(0.148, -0.004, 0);
-    gripL.rotation.z = 0.08;
-    const gripR = new THREE.Mesh(assets.wheelGripGeo, gripMat);
-    gripR.position.set(-0.148, -0.004, 0);
-    gripR.rotation.z = -0.08;
-    steeringWheelGroup.add(gripL, gripR);
+    const dialBezelMat = new THREE.MeshStandardMaterial({
+      color: 0xb8c0cc,
+      roughness: 0.24,
+      metalness: 0.88,
+    });
+    const gloveRimMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(team.accentColor),
+      roughness: 0.78,
+      metalness: 0.05,
+    });
+    disposableMaterials.push(gripMat, dialBezelMat, gloveRimMat);
+
+    // Ergonomic Alcantara side grips + subtle thumb marker bands
+    for (let s = -1; s <= 1; s += 2) {
+      const grip = new THREE.Mesh(assets.wheelGripGeo, gripMat);
+      grip.position.set(s * 0.148, -0.004, 0);
+      grip.rotation.z = s * 0.08;
+      steeringWheelGroup.add(grip);
+
+      const stripe = new THREE.Mesh(assets.wheelGripGeo, accentMat);
+      stripe.scale.set(1.08, 0.12, 1.08);
+      stripe.position.set(s * 0.146, 0.032, 0);
+      stripe.rotation.z = s * 0.08;
+      steeringWheelGroup.add(stripe);
+
+      // Subtle race glove wrapped cleanly around outer rim so it turns WITH the wheel
+      const glove = new THREE.Mesh(assets.gloveGeo, gloveRimMat);
+      glove.scale.set(0.76, 1.02, 0.92);
+      glove.position.set(s * 0.162, -0.008, -0.008);
+      steeringWheelGroup.add(glove);
+
+      // Upper gear shift paddle + lower clutch paddle
+      const shiftPaddle = new THREE.Mesh(assets.wheelPaddleGeo, assets.titaniumMat);
+      shiftPaddle.position.set(s * 0.096, 0.022, 0.026);
+      steeringWheelGroup.add(shiftPaddle);
+
+      const clutchPaddle = new THREE.Mesh(assets.wheelPaddleGeo, assets.carbonMat);
+      clutchPaddle.scale.set(0.82, 0.78, 1.0);
+      clutchPaddle.position.set(s * 0.082, -0.032, 0.026);
+      steeringWheelGroup.add(clutchPaddle);
+    }
 
     const brow = new THREE.Mesh(assets.wheelBrowGeo, accentMat);
-    brow.position.set(0, 0.068, -0.002);
+    brow.position.set(0, 0.072, -0.003);
     steeringWheelGroup.add(brow);
 
-    const paddleL = new THREE.Mesh(assets.wheelPaddleGeo, assets.titaniumMat);
-    paddleL.position.set(0.092, 0.018, 0.024);
-    const paddleR = new THREE.Mesh(assets.wheelPaddleGeo, assets.titaniumMat);
-    paddleR.position.set(-0.092, 0.018, 0.024);
-    steeringWheelGroup.add(paddleL, paddleR);
+    // Thin carbon bezel framing the crisp live OLED telemetry screen
+    const bezel = new THREE.Mesh(assets.wheelBrowGeo, assets.carbonMat);
+    bezel.scale.set(0.95, 4.1, 0.8);
+    bezel.position.set(0, 0.019, -0.011);
+    steeringWheelGroup.add(bezel);
 
     steeringScreen = new SteeringWheelScreen(assets.maxAnisotropy);
-    const screenMat = new THREE.MeshBasicMaterial({map: steeringScreen.texture});
+    const screenMat = new THREE.MeshBasicMaterial({ map: steeringScreen.texture });
     disposableMaterials.push(screenMat);
-    const screenMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.155, 0.074), screenMat);
-    screenMesh.position.set(0, 0.019, -0.016);
+    const screenGeo = new THREE.PlaneGeometry(0.155, 0.074);
+    disposableGeometries.push(screenGeo);
+    const screenMesh = new THREE.Mesh(screenGeo, screenMat);
+    screenMesh.position.set(0, 0.019, -0.018);
     screenMesh.rotation.y = Math.PI;
     steeringWheelGroup.add(screenMesh);
 
-    const addBtn = (x: number, y: number, colorHex: number, r = 0.0085) => {
-      const bm = new THREE.MeshBasicMaterial({color: colorHex});
+    const addBtn = (x: number, y: number, colorHex: number, r = 0.008) => {
+      const bm = new THREE.MeshBasicMaterial({ color: colorHex });
+      const bg = new THREE.CylinderGeometry(r, r, 0.012, 10);
       disposableMaterials.push(bm);
-      const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.014, 8), bm);
+      disposableGeometries.push(bg);
+      const m = new THREE.Mesh(bg, bm);
       m.rotation.x = Math.PI / 2;
-      m.position.set(x, y, -0.016);
+      m.position.set(x, y, -0.018);
       steeringWheelGroup!.add(m);
     };
-    addBtn(0.105, 0.032, 0x22c55e, 0.0075); // DRS
-    addBtn(-0.105, 0.032, 0xf59e0b, 0.0075); // PIT
-    addBtn(0.105, 0.0, 0x38bdf8, 0.007); // ERS
-    addBtn(-0.105, 0.0, 0xe10600, 0.007); // Overtake
-    addBtn(0.048, -0.038, 0xe10600, 0.0115); // BBAL
-    addBtn(0.0, -0.036, 0xfacc15, 0.0115); // STRAT
-    addBtn(-0.048, -0.038, 0x06b6d4, 0.0115); // DIFF
+    const addRotary = (x: number, y: number, colorHex: number) => {
+      const rg = new THREE.CylinderGeometry(0.0135, 0.0135, 0.01, 14);
+      disposableGeometries.push(rg);
+      const ring = new THREE.Mesh(rg, dialBezelMat);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.set(x, y, -0.016);
+      steeringWheelGroup!.add(ring);
+      addBtn(x, y, colorHex, 0.009);
+    };
+
+    addBtn(0.106, 0.036, 0x22c55e, 0.0072); // DRS
+    addBtn(-0.106, 0.036, 0xf59e0b, 0.0072); // PIT
+    addBtn(0.108, 0.002, 0x38bdf8, 0.0068); // ERS
+    addBtn(-0.108, 0.002, 0xe10600, 0.0068); // Overtake
+    addRotary(0.052, -0.04, 0xe10600); // BBAL
+    addRotary(0.0, -0.038, 0xfacc15); // STRAT
+    addRotary(-0.052, -0.04, 0x06b6d4); // DIFF
 
     bodyGroup.add(steeringWheelGroup);
   }
@@ -1556,6 +1785,7 @@ export function buildF1Car(
 
   const dispose = () => {
     steeringScreen?.dispose();
+    for (const g of disposableGeometries) g.dispose();
     for (const m of disposableMaterials) m.dispose();
     for (const t of disposableTextures) t.dispose();
   };

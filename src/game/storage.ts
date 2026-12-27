@@ -24,6 +24,7 @@ const CONTROLS_KEY = 'apexgp_controls_v1';
 const RACE_CONFIG_KEY = 'apexgp_race_config_v1';
 const BEST_LAPS_KEY = 'apexgp_best_laps_v1';
 const TRAINING_LAB_UNLOCKED_KEY = 'apexgp_training_lab_unlocked_v1';
+const STEWARD_DEFAULT_KEY = 'apexgp_steward_default_off_v1';
 
 export function loadTrainingLabUnlocked(): boolean {
   try {
@@ -49,7 +50,7 @@ export const DEFAULT_RACE_CONFIG: RaceConfig = {
   aiDifficulty: 'pro',
   startTire: 'medium',
   gridStart: 'mid',
-  fiaRules: true,
+  fiaRules: false,
   weather: 'golden',
   twoPlayer: false,
   p2TeamId: 'redbull',
@@ -169,6 +170,10 @@ export function normalizeControlSettings(raw: unknown): ControlSettings {
       : DEFAULT_CONTROL_SETTINGS.quality,
     masterVolume: clampNum(p.masterVolume, DEFAULT_CONTROL_SETTINGS.masterVolume, 0, 1),
     muted: typeof p.muted === 'boolean' ? p.muted : DEFAULT_CONTROL_SETTINGS.muted,
+    commentaryEnabled:
+      typeof p.commentaryEnabled === 'boolean'
+        ? p.commentaryEnabled
+        : DEFAULT_CONTROL_SETTINGS.commentaryEnabled ?? true,
     keyBindings: normalizeKeyBindings(p.keyBindings, DEFAULT_KEYBINDINGS),
     keyBindingsP2: normalizeKeyBindings(p.keyBindingsP2, DEFAULT_KEYBINDINGS_P2),
   };
@@ -203,9 +208,14 @@ export function loadRaceConfig(): RaceConfig {
       : DEFAULT_RACE_CONFIG.weather;
     const labUnlocked = loadTrainingLabUnlocked();
     const isLockedLab = !labUnlocked && (parsed.trackId === 'proving_ground' || Boolean(parsed.isTestingGround));
+    const stewardMigrated = localStorage.getItem(STEWARD_DEFAULT_KEY) === '1';
+    if (!stewardMigrated) {
+      localStorage.setItem(STEWARD_DEFAULT_KEY, '1');
+    }
     return {
       ...DEFAULT_RACE_CONFIG,
       ...parsed,
+      fiaRules: stewardMigrated ? Boolean(parsed.fiaRules) : false,
       trackId: isLockedLab ? 'monza' : (parsed.trackId ?? DEFAULT_RACE_CONFIG.trackId),
       isTestingGround: isLockedLab ? false : parsed.isTestingGround,
       sessionMode: isLockedLab ? 'race' : parsed.sessionMode,

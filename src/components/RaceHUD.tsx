@@ -248,8 +248,8 @@ function SplitPlayerPane({
             </div>
           </div>
           <div className="mt-1 flex items-center justify-between text-[9px] font-bold uppercase tracking-[0.1em]">
-            <span className={snap.drsActive ? 'text-emerald-300' : snap.drsAvailable ? 'text-amber-300' : 'text-zinc-600'}>
-              DRS {snap.drsActive ? 'OPEN' : snap.drsAvailable ? 'RDY' : 'OFF'}
+            <span className={snap.drsActive ? 'text-emerald-300' : 'text-zinc-500'}>
+              DRS {snap.drsActive ? 'OPEN' : 'OFF'}
             </span>
             <span className="font-mono-num text-[8px] text-zinc-400">
               {snap.surface.toUpperCase()}
@@ -357,34 +357,38 @@ export function RaceHUD({
     const kb2 = settings.keyBindingsP2 ?? DEFAULT_KEYBINDINGS_P2;
     return (
       <div className="pointer-events-none fixed inset-0 z-20 flex select-none">
-        {/* Permanent Rear Camera Bezels (transparent centers let WebGL scissor show through) */}
-        <div
-          className="pointer-events-none fixed rounded-sm border border-white/35 shadow-[0_6px_20px_rgba(0,0,0,0.55)]"
-          style={{
-            left: mirrorRects.p1.left,
-            top: mirrorRects.p1.top,
-            width: mirrorRects.p1.width,
-            height: mirrorRects.p1.height,
-          }}
-        >
-          <span className="absolute -bottom-3.5 left-1/2 -translate-x-1/2 rounded-sm bg-[#0b0e14]/90 px-1.5 py-[1px] text-[8px] font-bold uppercase tracking-[0.16em] text-zinc-300">
-            P1 Rear Cam
-          </span>
-        </div>
-        {mirrorRects.p2 && (
-          <div
-            className="pointer-events-none fixed rounded-sm border border-cyan-300/45 shadow-[0_6px_20px_rgba(0,0,0,0.55)]"
-            style={{
-              left: mirrorRects.p2.left,
-              top: mirrorRects.p2.top,
-              width: mirrorRects.p2.width,
-              height: mirrorRects.p2.height,
-            }}
-          >
-            <span className="absolute -bottom-3.5 left-1/2 -translate-x-1/2 rounded-sm bg-[#0b0e14]/90 px-1.5 py-[1px] text-[8px] font-bold uppercase tracking-[0.16em] text-cyan-200">
-              P2 Rear Cam
-            </span>
-          </div>
+        {/* Permanent Rear Camera Bezels (skipped on Low quality to halve draw calls) */}
+        {settings.quality !== 'low' && (
+          <>
+            <div
+              className="pointer-events-none fixed rounded-sm border border-white/35 shadow-[0_6px_20px_rgba(0,0,0,0.55)]"
+              style={{
+                left: mirrorRects.p1.left,
+                top: mirrorRects.p1.top,
+                width: mirrorRects.p1.width,
+                height: mirrorRects.p1.height,
+              }}
+            >
+              <span className="absolute -bottom-3.5 left-1/2 -translate-x-1/2 rounded-sm bg-[#0b0e14]/90 px-1.5 py-[1px] text-[8px] font-bold uppercase tracking-[0.16em] text-zinc-300">
+                P1 Rear Cam
+              </span>
+            </div>
+            {mirrorRects.p2 && (
+              <div
+                className="pointer-events-none fixed rounded-sm border border-cyan-300/45 shadow-[0_6px_20px_rgba(0,0,0,0.55)]"
+                style={{
+                  left: mirrorRects.p2.left,
+                  top: mirrorRects.p2.top,
+                  width: mirrorRects.p2.width,
+                  height: mirrorRects.p2.height,
+                }}
+              >
+                <span className="absolute -bottom-3.5 left-1/2 -translate-x-1/2 rounded-sm bg-[#0b0e14]/90 px-1.5 py-[1px] text-[8px] font-bold uppercase tracking-[0.16em] text-cyan-200">
+                  P2 Rear Cam
+                </span>
+              </div>
+            )}
+          </>
         )}
 
         {/* Left Half — Player 1 */}
@@ -489,20 +493,22 @@ export function RaceHUD({
 
   return (
     <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-4 select-none">
-      {/* Permanent Top-Center Rear-View Camera Bezel (WebGL scissor renders inside) */}
-      <div
-        className="pointer-events-none fixed rounded-sm border border-white/35 shadow-[0_8px_28px_rgba(0,0,0,0.65)]"
-        style={{
-          left: mirrorRects.p1.left,
-          top: mirrorRects.p1.top,
-          width: mirrorRects.p1.width,
-          height: mirrorRects.p1.height,
-        }}
-      >
-        <div className="absolute -bottom-3.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-sm border border-white/15 bg-[#0b0e14]/92 px-2 py-[1px] text-[8px] font-bold uppercase tracking-[0.18em] text-zinc-200">
-          Rear Cam
+      {/* Permanent Top-Center Rear-View Camera Bezel (skipped on Low quality to halve draw calls) */}
+      {settings.quality !== 'low' && (
+        <div
+          className="pointer-events-none fixed rounded-sm border border-white/35 shadow-[0_8px_28px_rgba(0,0,0,0.65)]"
+          style={{
+            left: mirrorRects.p1.left,
+            top: mirrorRects.p1.top,
+            width: mirrorRects.p1.width,
+            height: mirrorRects.p1.height,
+          }}
+        >
+          <div className="absolute -bottom-3.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-sm border border-white/15 bg-[#0b0e14]/92 px-2 py-[1px] text-[8px] font-bold uppercase tracking-[0.18em] text-zinc-200">
+            Rear Cam
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Top Row: Timing Tower / Race Control + Action Icons */}
       <div className="flex items-start justify-between gap-4">
@@ -634,7 +640,10 @@ export function RaceHUD({
         {/* Center Countdown Lights / Notices (offset cleanly below the permanent Rear Cam) */}
         <div
           className="flex flex-col items-center gap-2"
-          style={{ marginTop: mirrorRects.p1.top + mirrorRects.p1.height + 10 }}
+          style={{
+            marginTop:
+              settings.quality === 'low' ? 12 : mirrorRects.p1.top + mirrorRects.p1.height + 10,
+          }}
         >
           {telemetry.phase === 'countdown' && telemetry.countdownLights >= 0 && (
             <div className="flex items-center gap-2.5 rounded-sm border border-white/15 bg-[#0b0e14]/95 px-5 py-3 shadow-xl">
@@ -884,6 +893,30 @@ export function RaceHUD({
           </div>
         </div>
 
+        {/* Bottom-Center Live Race Commentary Box */}
+        {settings.commentaryEnabled !== false && telemetry.commentary && (
+          <div className="mx-3 mb-0.5 hidden max-w-lg flex-1 overflow-hidden rounded-sm border border-white/15 bg-[#0b0e14]/92 shadow-xl md:block">
+            <div className="flex items-stretch">
+              <div
+                className={`flex shrink-0 items-center px-2.5 text-[9px] font-extrabold uppercase tracking-[0.16em] text-white ${
+                  telemetry.commentary.tone === 'alert'
+                    ? 'bg-[#e10600]'
+                    : telemetry.commentary.tone === 'podium'
+                      ? 'bg-amber-500 text-black'
+                      : telemetry.commentary.tone === 'hype'
+                        ? 'bg-emerald-600'
+                        : 'bg-zinc-700'
+                }`}
+              >
+                {telemetry.commentary.tag}
+              </div>
+              <div className="flex-1 px-3 py-1.5 text-[11px] font-semibold leading-snug tracking-[0.01em] text-zinc-100">
+                {telemetry.commentary.text}
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Bottom-Right F1 Speed / Gear / DRS / ERS Cluster */}
         <div className="flex flex-col items-end gap-1.5">
           {/* Compact Bound Key Hint Row */}
@@ -1000,14 +1033,10 @@ export function RaceHUD({
             <div className="mt-2 flex items-center justify-between text-[10px] font-bold uppercase tracking-[0.14em]">
               <span
                 className={
-                  telemetry.drsActive
-                    ? 'text-emerald-300'
-                    : telemetry.drsAvailable
-                      ? 'text-amber-300'
-                      : 'text-zinc-600'
+                  telemetry.drsActive ? 'text-emerald-300' : 'text-zinc-500'
                 }
               >
-                DRS {telemetry.drsActive ? 'OPEN' : telemetry.drsAvailable ? 'READY' : 'OFF'}
+                DRS {telemetry.drsActive ? 'OPEN' : 'OFF'}
               </span>
               <span className="font-mono-num text-[10px] font-medium text-zinc-400">
                 {telemetry.surface.toUpperCase()}

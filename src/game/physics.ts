@@ -800,17 +800,15 @@ export function stepCarPhysics(
     car.pitSpeedPenalized = false;
   }
 
-  const isTesting = Boolean(raceConfig.isTestingGround);
-  car.drsAvailable =
-    isTesting ||
-    (drsEnabledByRace &&
-      car.drsZone &&
-      !car.inPitLane &&
-      (raceConfig.laps === 0 || car.drsEligibleForZone || !raceConfig.fiaRules));
-  car.drsActive =
-    car.drsAvailable &&
-    car.drsRequested &&
-    (isTesting || (car.throttleActual > 0.35 && car.brakeActual < 0.15));
+  const isHuman = Boolean(car.isPlayer || car.isPlayer2);
+  // DRS is completely manual on/off with no track-zone checks
+  car.drsAvailable = true;
+  car.drsActive = isHuman
+    ? car.drsRequested
+    : drsEnabledByRace &&
+      car.drsRequested &&
+      car.throttleActual > 0.35 &&
+      car.brakeActual < 0.15;
 
   const mass = 798 + car.fuelKg;
   if (car.throttleActual > 0.2 && car.speed > 10) {
@@ -882,7 +880,6 @@ export function stepCarPhysics(
 
   if (car.shiftCooldown > 0) car.shiftCooldown -= dt;
 
-  const isHuman = car.isPlayer || Boolean(car.isPlayer2);
   // Smooth 8-speed seamless gearbox with anti-hunt hysteresis
   if (!isHuman || settings.gearbox === 'auto') {
     if (car.gear === -1 && vLong <= 0.8) {

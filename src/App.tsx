@@ -247,7 +247,7 @@ export default function App() {
         weather: cal.defaultWeather,
         aiDifficulty: camp.aiDifficulty,
         laps: sessionMode === 'race' ? camp.raceLaps : 0,
-        fiaRules: sessionMode === 'race',
+        fiaRules: sessionMode === 'race' ? Boolean(raceConfigRef.current.fiaRules) : false,
         twoPlayer: false,
         isTestingGround: false,
         sessionMode,

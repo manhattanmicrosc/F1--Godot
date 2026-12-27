@@ -500,6 +500,38 @@ export function OpeningOverlay({
                 </div>
               </div>
 
+              <div className="flex items-center justify-between rounded-sm border border-white/10 bg-white/[0.02] px-3 py-2">
+                <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
+                  Stewards
+                </span>
+                <div className="flex gap-1">
+                  <button
+                    type="button"
+                    disabled={sessionMode !== 'race'}
+                    onClick={() => onChangeConfig({ ...raceConfig, fiaRules: false })}
+                    className={`rounded-sm border px-3 py-1 text-[10px] font-bold uppercase transition disabled:opacity-35 ${
+                      !raceConfig.fiaRules
+                        ? 'border-white/60 bg-white/14 text-white'
+                        : 'border-white/10 text-zinc-400 hover:border-white/30'
+                    }`}
+                  >
+                    Off
+                  </button>
+                  <button
+                    type="button"
+                    disabled={sessionMode !== 'race'}
+                    onClick={() => onChangeConfig({ ...raceConfig, fiaRules: true })}
+                    className={`rounded-sm border px-3 py-1 text-[10px] font-bold uppercase transition disabled:opacity-35 ${
+                      raceConfig.fiaRules
+                        ? 'border-[#e10600] bg-[#e10600]/25 text-white'
+                        : 'border-white/10 text-zinc-400 hover:border-white/30'
+                    }`}
+                  >
+                    On
+                  </button>
+                </div>
+              </div>
+
               <button
                 type="button"
                 onClick={() => onStartRace(sessionMode)}
@@ -656,6 +688,40 @@ export function OpeningOverlay({
                       )
                     )}
                   </div>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between rounded-sm border border-white/10 bg-white/[0.02] px-3 py-2">
+                <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
+                  Stewards
+                </span>
+                <div className="flex gap-1">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onChangeConfig({ ...raceConfig, twoPlayer: true, fiaRules: false })
+                    }
+                    className={`rounded-sm border px-3 py-1 text-[10px] font-bold uppercase transition ${
+                      !raceConfig.fiaRules
+                        ? 'border-cyan-400 bg-cyan-500/20 text-white'
+                        : 'border-white/10 text-zinc-400 hover:border-white/30'
+                    }`}
+                  >
+                    Off
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onChangeConfig({ ...raceConfig, twoPlayer: true, fiaRules: true })
+                    }
+                    className={`rounded-sm border px-3 py-1 text-[10px] font-bold uppercase transition ${
+                      raceConfig.fiaRules
+                        ? 'border-cyan-400 bg-cyan-500/20 text-white'
+                        : 'border-white/10 text-zinc-400 hover:border-white/30'
+                    }`}
+                  >
+                    On
+                  </button>
                 </div>
               </div>
 

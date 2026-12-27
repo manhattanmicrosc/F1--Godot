@@ -411,21 +411,21 @@ export function createCarbonTextures(maxAnisotropy: number): {
       const isWarp = phase < 2;
       if (isWarp) {
         const g = c.createLinearGradient(x, y, x + cell, y);
-        g.addColorStop(0, '#0e1015');
-        g.addColorStop(0.5, '#313847');
-        g.addColorStop(1, '#0e1015');
+        g.addColorStop(0, '#0f1217');
+        g.addColorStop(0.5, '#222731');
+        g.addColorStop(1, '#0f1217');
         c.fillStyle = g;
         c.fillRect(x, y, cell, cell);
-        b.fillStyle = '#e0e0e0';
+        b.fillStyle = '#c8c8c8';
         b.fillRect(x + 1, y + 1, cell - 2, cell - 2);
       } else {
         const g = c.createLinearGradient(x, y, x, y + cell);
-        g.addColorStop(0, '#0b0d12');
-        g.addColorStop(0.5, '#262c38');
-        g.addColorStop(1, '#0b0d12');
+        g.addColorStop(0, '#0c0e13');
+        g.addColorStop(0.5, '#1c2029');
+        g.addColorStop(1, '#0c0e13');
         c.fillStyle = g;
         c.fillRect(x, y, cell, cell);
-        b.fillStyle = '#7c7c7c';
+        b.fillStyle = '#707070';
         b.fillRect(x + 1, y + 1, cell - 2, cell - 2);
       }
     }
@@ -433,12 +433,12 @@ export function createCarbonTextures(maxAnisotropy: number): {
 
   const map = new THREE.CanvasTexture(colorCanvas);
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.repeat.set(9, 9);
+  map.repeat.set(12, 12);
   configureColorTexture(map, maxAnisotropy);
 
   const bumpMap = new THREE.CanvasTexture(bumpCanvas);
   bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
-  bumpMap.repeat.set(9, 9);
+  bumpMap.repeat.set(12, 12);
   configureDataTexture(bumpMap, maxAnisotropy);
 
   return { map, bumpMap };
@@ -728,54 +728,50 @@ export function createTeamLiveryTexture(
   driverNumber: number,
   maxAnisotropy: number
 ): THREE.CanvasTexture {
-  const w = 1024;
-  const h = 512;
+  const w = 512;
+  const h = 256;
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d')!;
+  ctx.scale(0.5, 0.5);
+  const vw = 1024;
+  const vh = 512;
 
   ctx.fillStyle = team.primaryColor;
-  ctx.fillRect(0, 0, w, h);
+  ctx.fillRect(0, 0, vw, vh);
 
-  const sheen = ctx.createLinearGradient(0, 0, 0, h * 0.42);
-  sheen.addColorStop(0, 'rgba(255,255,255,0.2)');
-  sheen.addColorStop(0.6, 'rgba(255,255,255,0.03)');
-  sheen.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = sheen;
-  ctx.fillRect(0, 0, w, h * 0.42);
-
-  const carbonFade = ctx.createLinearGradient(0, h * 0.56, 0, h);
+  const carbonFade = ctx.createLinearGradient(0, vh * 0.56, 0, vh);
   carbonFade.addColorStop(0, 'rgba(14,16,21,0)');
   carbonFade.addColorStop(0.48, 'rgba(14,16,21,0.78)');
   carbonFade.addColorStop(1, '#0d0f14');
   ctx.fillStyle = carbonFade;
-  ctx.fillRect(0, h * 0.56, w, h * 0.44);
+  ctx.fillRect(0, vh * 0.56, vw, vh * 0.44);
 
   ctx.fillStyle = team.secondaryColor;
   ctx.beginPath();
-  ctx.moveTo(w * 0.48, 0);
-  ctx.lineTo(w * 0.78, 0);
-  ctx.lineTo(w * 0.56, h);
-  ctx.lineTo(w * 0.26, h);
+  ctx.moveTo(vw * 0.48, 0);
+  ctx.lineTo(vw * 0.78, 0);
+  ctx.lineTo(vw * 0.56, vh);
+  ctx.lineTo(vw * 0.26, vh);
   ctx.closePath();
   ctx.fill();
 
   ctx.fillStyle = team.accentColor;
   ctx.beginPath();
-  ctx.moveTo(0, h * 0.62);
-  ctx.lineTo(w, h * 0.34);
-  ctx.lineTo(w, h * 0.4);
-  ctx.lineTo(0, h * 0.68);
+  ctx.moveTo(0, vh * 0.62);
+  ctx.lineTo(vw, vh * 0.34);
+  ctx.lineTo(vw, vh * 0.4);
+  ctx.lineTo(0, vh * 0.68);
   ctx.closePath();
   ctx.fill();
 
   ctx.globalAlpha = 0.55;
   ctx.beginPath();
-  ctx.moveTo(0, h * 0.71);
-  ctx.lineTo(w, h * 0.43);
-  ctx.lineTo(w, h * 0.45);
-  ctx.lineTo(0, h * 0.73);
+  ctx.moveTo(0, vh * 0.71);
+  ctx.lineTo(vw, vh * 0.43);
+  ctx.lineTo(vw, vh * 0.45);
+  ctx.lineTo(0, vh * 0.73);
   ctx.closePath();
   ctx.fill();
   ctx.globalAlpha = 1;
@@ -805,18 +801,18 @@ export function createTeamLiveryTexture(
   ctx.fillStyle = team.accentColor;
   ctx.font = '900 148px sans-serif';
   ctx.textAlign = 'right';
-  ctx.fillText(String(driverNumber), w - 76, 232);
+  ctx.fillText(String(driverNumber), vw - 76, 232);
 
   ctx.strokeStyle = 'rgba(0,0,0,0.4)';
   ctx.lineWidth = 4;
   ctx.beginPath();
-  ctx.moveTo(w * 0.34, 0);
-  ctx.lineTo(w * 0.31, h);
+  ctx.moveTo(vw * 0.34, 0);
+  ctx.lineTo(vw * 0.31, vh);
   ctx.stroke();
 
   ctx.fillStyle = 'rgba(220,230,245,0.45)';
-  for (let y = 32; y < h; y += 52) {
-    const rx = w * 0.34 - (y / h) * (w * 0.03) - 10;
+  for (let y = 32; y < vh; y += 52) {
+    const rx = vw * 0.34 - (y / vh) * (vw * 0.03) - 10;
     ctx.beginPath();
     ctx.arc(rx, y, 3, 0, Math.PI * 2);
     ctx.fill();
@@ -846,24 +842,48 @@ export function createBrakeBoardTexture(label: string, maxAnisotropy: number): T
 }
 
 export function createContactShadowTexture(): THREE.CanvasTexture {
-  const w = 256;
-  const h = 512;
+  const w = 128;
+  const h = 256;
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d')!;
 
   ctx.clearRect(0, 0, w, h);
+
+  // Soft underbody floor ambient occlusion
   ctx.save();
   ctx.scale(1, h / w);
-  const grad = ctx.createRadialGradient(w / 2, w / 2, 18, w / 2, w / 2, w * 0.48);
-  grad.addColorStop(0, 'rgba(0,0,0,0.95)');
-  grad.addColorStop(0.45, 'rgba(0,0,0,0.62)');
-  grad.addColorStop(0.75, 'rgba(0,0,0,0.22)');
-  grad.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = grad;
+  const bodyGrad = ctx.createRadialGradient(w / 2, w / 2 + 4, 8, w / 2, w / 2 + 4, w * 0.44);
+  bodyGrad.addColorStop(0, 'rgba(0,0,0,0.88)');
+  bodyGrad.addColorStop(0.42, 'rgba(0,0,0,0.56)');
+  bodyGrad.addColorStop(0.74, 'rgba(0,0,0,0.18)');
+  bodyGrad.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = bodyGrad;
   ctx.fillRect(0, 0, w, w);
   ctx.restore();
+
+  // Four subtle grounded tire contact shadow lobes
+  const tireSpots: Array<[number, number, number, number]> = [
+    [w * 0.18, h * 0.25, 18, 22],
+    [w * 0.82, h * 0.25, 18, 22],
+    [w * 0.17, h * 0.78, 21, 24],
+    [w * 0.83, h * 0.78, 21, 24],
+  ];
+  for (const [cx, cy, rx, ry] of tireSpots) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(1, ry / rx);
+    const tg = ctx.createRadialGradient(0, 0, 2, 0, 0, rx);
+    tg.addColorStop(0, 'rgba(0,0,0,0.72)');
+    tg.addColorStop(0.55, 'rgba(0,0,0,0.34)');
+    tg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = tg;
+    ctx.beginPath();
+    ctx.arc(0, 0, rx, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.needsUpdate = true;

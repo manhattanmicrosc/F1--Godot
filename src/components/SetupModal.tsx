@@ -45,7 +45,7 @@ const KEYBIND_LABELS: Array<{ action: KeybindAction; label: string; hint: string
   { action: 'reverse', label: 'Reverse', hint: 'Slow down then engage reverse' },
   { action: 'steerLeft', label: 'Steer Left', hint: 'Speed-sensitive lock' },
   { action: 'steerRight', label: 'Steer Right', hint: 'Speed-sensitive lock' },
-  { action: 'drs', label: 'DRS Flap', hint: 'Open rear wing inside DRS zone' },
+  { action: 'drs', label: 'DRS Flap', hint: 'Toggle rear wing open / off anytime' },
   { action: 'ers', label: 'ERS Deploy', hint: 'Hold for MGU-K battery boost' },
   { action: 'pit', label: 'Pit Limiter', hint: 'Request stop / 80 km/h cap' },
   { action: 'gearUp', label: 'Gear Up', hint: 'Manual gearbox upshift' },
@@ -639,6 +639,25 @@ export function SetupModal({
                     </div>
                   );
                 })}
+                <div className="mt-4 flex items-center justify-between border-t border-white/10 pt-4">
+                  <span className="text-xs text-zinc-400">Live Commentary</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDraft((p) => ({
+                        ...p,
+                        commentaryEnabled: p.commentaryEnabled === false ? true : false,
+                      }))
+                    }
+                    className={`rounded-sm border px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] transition ${
+                      draft.commentaryEnabled !== false
+                        ? 'border-[#e10600] bg-[#e10600]/20 text-white'
+                        : 'border-white/15 text-zinc-400 hover:border-white/35'
+                    }`}
+                  >
+                    {draft.commentaryEnabled !== false ? 'On' : 'Off'}
+                  </button>
+                </div>
               </div>
             </div>
           )}
