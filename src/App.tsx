@@ -1,5 +1,4 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { CloudSun, Flag, Home, Play, RotateCcw, Settings2 } from 'lucide-react';
 import type { TouchInputPatch } from './components/TouchControls';
 import { ApexGameEngine } from './game/engine';
 
@@ -11,6 +10,9 @@ const FinishOverlay = lazy(() =>
 );
 const OpeningOverlay = lazy(() =>
   import('./components/OpeningOverlay').then((m) => ({ default: m.OpeningOverlay }))
+);
+const PauseMenu = lazy(() =>
+  import('./components/PauseMenu').then((m) => ({ default: m.PauseMenu }))
 );
 const RaceHUD = lazy(() =>
   import('./components/RaceHUD').then((m) => ({ default: m.RaceHUD }))
@@ -52,7 +54,6 @@ import {
   TireCompound,
   WeatherPreset,
 } from './game/types';
-import { WEATHER_OPTIONS } from './game/weather';
 
 const WEATHER_ORDER: WeatherPreset[] = ['golden', 'clear', 'overcast', 'rain'];
 
@@ -77,6 +78,7 @@ export default function App() {
   const [setupOpen, setSetupOpen] = useState(false);
   const [garageOpen, setGarageOpen] = useState(false);
   const [campaignOpen, setCampaignOpen] = useState(false);
+  const setupListeningRef = useRef(false);
   const [isTouchDevice, setIsTouchDevice] = useState(false);
 
   useEffect(() => {
@@ -104,6 +106,31 @@ export default function App() {
   useEffect(() => {
     campaignRef.current = campaign;
   }, [campaign]);
+
+  // Tell engine when a modal window is open so Escape closes the window instead of pausing underneath
+  useEffect(() => {
+    engineRef.current?.setModalOpen(setupOpen || garageOpen || campaignOpen);
+  }, [setupOpen, garageOpen, campaignOpen]);
+
+  // Global Escape key: close topmost open modal window like clicking the X button
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code !== 'Escape' || e.repeat) return;
+      if (setupListeningRef.current) return;
+      if (setupOpen) {
+        e.preventDefault();
+        setSetupOpen(false);
+      } else if (garageOpen) {
+        e.preventDefault();
+        setGarageOpen(false);
+      } else if (campaignOpen) {
+        e.preventDefault();
+        setCampaignOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [setupOpen, garageOpen, campaignOpen]);
 
   // Mount Three.js engine once inside isolated ref container
   useEffect(() => {
@@ -430,6 +457,7 @@ export default function App() {
   }, []);
 
   const handleListeningChange = useCallback((listening: boolean) => {
+    setupListeningRef.current = listening;
     engineRef.current?.setListeningForKey(listening);
   }, []);
 
@@ -579,102 +607,31 @@ export default function App() {
           />
         )}
 
-        {/* Pause Overlay with Live Weather Switcher */}
+        {/* GTA-Styled Pause Screen */}
         {phase === 'paused' && (
-          <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/72 p-4">
-            <div className="w-full max-w-md rounded-sm border border-white/15 bg-[#0b0e14] p-6 text-zinc-100 shadow-2xl">
-              <div className="mb-5">
-                <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#e10600]">
-                  {currentTrack.name} ·{' '}
-                  {activeSessionMode === 'qualifying'
-                    ? 'Qualifying'
-                    : activeSessionMode === 'practice'
-                      ? 'Practice'
-                      : activeSessionMode === 'testing'
-                        ? 'Testing Ground'
-                        : 'Grand Prix'}
-                </div>
-                <h2 className="font-display text-3xl font-bold uppercase tracking-wide text-white">
-                  Session Paused
-                </h2>
-              </div>
-
-              <div className="mb-5 rounded-sm border border-white/10 bg-white/[0.025] p-3">
-                <div className="mb-2 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
-                  <CloudSun className="h-3.5 w-3.5 text-amber-400" />
-                  <span>Live Weather</span>
-                </div>
-                <div className="grid grid-cols-4 gap-1.5">
-                  {WEATHER_OPTIONS.map((w) => (
-                    <button
-                      key={w.id}
-                      type="button"
-                      onClick={() => handleChangeWeather(w.id)}
-                      className={`rounded-sm border py-1.5 text-[10px] font-bold uppercase tracking-wide transition ${
-                        activeWeather === w.id
-                          ? 'border-amber-400 bg-amber-500/20 text-white'
-                          : 'border-white/10 text-zinc-400 hover:border-white/30'
-                      }`}
-                    >
-                      {w.shortLabel}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="flex flex-col gap-2">
-                <button
-                  type="button"
-                  onClick={handleTogglePause}
-                  className="flex items-center justify-center gap-2 rounded-sm bg-[#e10600] py-2.5 text-xs font-bold uppercase tracking-[0.16em] text-white transition hover:bg-[#ff1e14]"
-                >
-                  <Play className="h-3.5 w-3.5 fill-current" />
-                  <span>Resume</span>
-                </button>
-                {(activeSessionMode === 'practice' ||
-                  activeSessionMode === 'qualifying') && (
-                  <button
-                    type="button"
-                    onClick={handleFinishSessionEarly}
-                    className="flex items-center justify-center gap-2 rounded-sm border border-amber-400/50 bg-amber-500/15 py-2 text-xs font-bold uppercase tracking-[0.14em] text-amber-100 transition hover:bg-amber-500/25"
-                  >
-                    <Flag className="h-3.5 w-3.5" />
-                    <span>Finish & Classify</span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setSetupOpen(true)}
-                  className="flex items-center justify-center gap-2 rounded-sm border border-white/15 py-2 text-xs font-semibold uppercase tracking-[0.14em] text-zinc-200 transition hover:border-white/35"
-                >
-                  <Settings2 className="h-3.5 w-3.5" />
-                  <span>Setup & Controls</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    isTestingSession
-                      ? handleStartTestingGround()
-                      : isCampaignSession
-                        ? handleStartCampaignSession(activeSessionMode)
-                        : handleStartRace(activeSessionMode)
-                  }
-                  className="flex items-center justify-center gap-2 rounded-sm border border-white/15 py-2 text-xs font-semibold uppercase tracking-[0.14em] text-zinc-200 transition hover:border-white/35"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  <span>Restart Session</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleReturnOpening}
-                  className="flex items-center justify-center gap-2 rounded-sm border border-white/10 py-2 text-xs font-semibold uppercase tracking-[0.14em] text-zinc-400 transition hover:border-white/30 hover:text-white"
-                >
-                  <Home className="h-3.5 w-3.5" />
-                  <span>Return to Menu</span>
-                </button>
-              </div>
-            </div>
-          </div>
+          <PauseMenu
+            trackName={currentTrack.name}
+            trackLengthM={currentTrack.lengthMeters}
+            sessionMode={activeSessionMode}
+            activeWeather={activeWeather}
+            telemetry={telemetry}
+            trackOutline={trackOutline}
+            settings={settings}
+            disabledKeys={setupOpen || garageOpen || campaignOpen}
+            onResume={handleTogglePause}
+            onRestart={() =>
+              isTestingSession
+                ? handleStartTestingGround()
+                : isCampaignSession
+                  ? handleStartCampaignSession(activeSessionMode)
+                  : handleStartRace(activeSessionMode)
+            }
+            onOpenSetup={() => setSetupOpen(true)}
+            onReturnMenu={handleReturnOpening}
+            onFinishSession={handleFinishSessionEarly}
+            onChangeWeather={handleChangeWeather}
+            onUpdateSettings={handleSaveSettings}
+          />
         )}
 
         {/* Race / Qualifying / Practice Finish Classification */}

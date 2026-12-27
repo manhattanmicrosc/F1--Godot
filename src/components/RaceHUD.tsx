@@ -59,6 +59,7 @@ const FLAG_COLORS: Record<TelemetrySnapshot['flag'], string | null> = {
   blue: '#3b82f6',
   bw: '#f4f4f5',
   red: '#ef4444',
+  black: '#111827',
   chequered: '#ffffff',
 };
 
@@ -368,8 +369,8 @@ export function RaceHUD({
     const kb2 = settings.keyBindingsP2 ?? DEFAULT_KEYBINDINGS_P2;
     return (
       <div className="pointer-events-none fixed inset-0 z-20 flex select-none">
-        {/* Permanent Rear Camera Bezels (skipped on Low quality to halve draw calls) */}
-        {settings.quality !== 'low' && (
+        {/* Permanent Rear Camera Bezels (respects Mirrors visual option) */}
+        {(settings.mirrors ?? settings.quality !== 'low') && (
           <>
             <div
               className="pointer-events-none fixed rounded-sm border border-white/35 shadow-[0_6px_20px_rgba(0,0,0,0.55)]"
@@ -512,8 +513,39 @@ export function RaceHUD({
         paddingRight: 'max(0.75rem, env(safe-area-inset-right))',
       }}
     >
-      {/* Permanent Top-Center Rear-View Camera Bezel (skipped on Low quality to halve draw calls) */}
-      {settings.quality !== 'low' && (
+      {/* Zero-WebGL-cost screen rain droplets & speed streaks during Rain weather */}
+      {activeWeather === 'rain' && (settings.rainEffects ?? settings.quality !== 'low') && (
+        <div className="pointer-events-none fixed inset-0 overflow-hidden" aria-hidden="true">
+          {((settings.detailLevel ?? settings.quality) === 'low' ? 10 : 18) > 0 &&
+            Array.from({ length: (settings.detailLevel ?? settings.quality) === 'low' ? 10 : 18 }).map((_, idx) => {
+              const seed = (idx * 37 + 13) % 100;
+              const leftPct = (seed * 7.3) % 98;
+              const topPct = (idx * 19.7 + 7) % 92;
+              const speedFactor = Math.min(1, telemetry.speedKmh / 240);
+              const size = 2.5 + (idx % 3) * 1.4;
+              const streakH = size + speedFactor * (14 + (idx % 4) * 6);
+              return (
+                <span
+                  key={idx}
+                  className="absolute rounded-full"
+                  style={{
+                    left: `${leftPct}%`,
+                    top: `${topPct}%`,
+                    width: `${size}px`,
+                    height: `${streakH}px`,
+                    opacity: 0.16 + speedFactor * 0.22,
+                    transform: `rotate(${(leftPct - 50) * 0.28}deg)`,
+                    background:
+                      'linear-gradient(180deg, rgba(210,232,255,0.08) 0%, rgba(220,238,255,0.72) 85%, rgba(255,255,255,0.88) 100%)',
+                  }}
+                />
+              );
+            })}
+        </div>
+      )}
+
+      {/* Permanent Top-Center Rear-View Camera Bezel (respects Mirrors visual option) */}
+      {(settings.mirrors ?? settings.quality !== 'low') && (
         <div
           className="pointer-events-none fixed rounded-sm border border-white/35 shadow-[0_8px_28px_rgba(0,0,0,0.65)]"
           style={{
@@ -711,7 +743,9 @@ export function RaceHUD({
           className="flex flex-col items-center gap-2"
           style={{
             marginTop:
-              settings.quality === 'low' ? 12 : mirrorRects.p1.top + mirrorRects.p1.height + 10,
+              !(settings.mirrors ?? settings.quality !== 'low')
+                ? 12
+                : mirrorRects.p1.top + mirrorRects.p1.height + 10,
           }}
         >
           {telemetry.phase === 'countdown' && telemetry.countdownLights >= 0 && (
@@ -743,6 +777,21 @@ export function RaceHUD({
                   {telemetry.redFlagReason}
                 </div>
               )}
+            </div>
+          )}
+
+          {(telemetry.blackFlagBanner || telemetry.disqualified) && (
+            <div className="overflow-hidden rounded-sm border-2 border-white bg-[#0a0c10] px-5 py-2 text-center shadow-2xl">
+              <div className="flex items-center justify-center gap-2 text-xs font-black uppercase tracking-[0.22em] text-white">
+                <span className="inline-block h-2.5 w-2.5 border border-white/70 bg-black" />
+                <span className="text-[#ff2a22]">Black Flag — Disqualified</span>
+                <span className="inline-block h-2.5 w-2.5 border border-white/70 bg-black" />
+              </div>
+              <div className="mt-0.5 text-[11px] font-semibold text-zinc-200">
+                {telemetry.blackFlagBanner
+                  ? `${telemetry.blackFlagBanner.isPlayer ? 'YOU' : telemetry.blackFlagBanner.culpritCode} (${telemetry.blackFlagBanner.teamShort}) · ${telemetry.blackFlagBanner.reason}`
+                  : `Removed from classification · ${telemetry.dsqReason ?? 'Repeated FIA infractions'}`}
+              </div>
             </div>
           )}
 
@@ -820,6 +869,27 @@ export function RaceHUD({
 
         {/* Top-Right Quick Actions */}
         <div className="pointer-events-auto flex items-center gap-1.5">
+          {settings.showFps && (
+            <div
+              className="flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-sm border border-white/15 bg-[#0b0e14]/90 px-2 py-1.5 font-mono-num text-[10px] font-bold"
+              title="Live frame rate & frame time"
+            >
+              <span
+                className={
+                  telemetry.fps >= 52
+                    ? 'text-emerald-300'
+                    : telemetry.fps >= 38
+                      ? 'text-amber-300'
+                      : 'text-red-400'
+                }
+              >
+                {telemetry.fps} FPS
+              </span>
+              {telemetry.frameTimeMs !== undefined && (
+                <span className="text-zinc-400">{telemetry.frameTimeMs.toFixed(1)}ms</span>
+              )}
+            </div>
+          )}
           {onCycleWeather && (
             <button
               type="button"

@@ -193,8 +193,12 @@ export class PostProcessingPipeline {
     return this.enabled;
   }
 
-  public setQuality(quality: QualityPreset): void {
-    this.enabled = quality !== 'low';
+  public setEnabled(enabled: boolean): void {
+    this.enabled = enabled;
+  }
+
+  public setQuality(quality: QualityPreset, enabledOverride?: boolean): void {
+    this.enabled = enabledOverride !== undefined ? enabledOverride : quality !== 'low';
     this.aoPass.enabled = quality === 'high';
     this.smaaPass.enabled = quality === 'high';
     this.bloomPass.enabled = quality !== 'low';
@@ -215,7 +219,7 @@ export class PostProcessingPipeline {
       this.bloomPass.strength = 0.22;
       this.bloomPass.radius = 0.40;
       this.bloomPass.threshold = 0.96;
-      this.aoPass.uniforms.uIntensity.value = 0.62;
+      this.aoPass.uniforms.uIntensity.value = 0.60;
     } else {
       this.bloomPass.strength = 0.24;
       this.bloomPass.radius = 0.42;

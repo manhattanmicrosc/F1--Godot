@@ -37,6 +37,9 @@ export interface CommentaryInput {
   trackName: string;
   reactionMs: number | null;
   reactionLabel: string | null;
+  weather?: string;
+  wetness?: number;
+  tireTemp?: number;
 }
 
 function pick<T>(items: T[], seed: number): T {
@@ -66,6 +69,8 @@ export class RaceCommentaryEngine {
   private lastPitActive = false;
   private reactionCalled = false;
   private topSpeedCalled = false;
+  private lastWeather = '';
+  private lastPhraseIdx: Record<string, number> = {};
 
   public reset(): void {
     this.current = null;
@@ -78,6 +83,17 @@ export class RaceCommentaryEngine {
     this.lastPitActive = false;
     this.reactionCalled = false;
     this.topSpeedCalled = false;
+    this.lastWeather = '';
+    this.lastPhraseIdx = {};
+  }
+
+  private pickFresh(key: string, items: string[]): string {
+    if (items.length <= 1) return items[0] ?? '';
+    const prev = this.lastPhraseIdx[key] ?? -1;
+    let idx = Math.floor(Math.random() * items.length);
+    if (idx === prev) idx = (idx + 1 + Math.floor(Math.random() * (items.length - 1))) % items.length;
+    this.lastPhraseIdx[key] = idx;
+    return items[idx];
   }
 
   public getCurrent(nowMs: number): CommentaryLine | null {
@@ -144,12 +160,94 @@ export class RaceCommentaryEngine {
         ];
     this.emit(
       'contact',
-      pick(lines, nowMs + culpritCode.length),
+      this.pickFresh('contact', lines),
       heavy ? 'INCIDENT' : 'CONTACT',
       'alert',
       nowMs,
       heavy ? 'urgent' : 'high',
       heavy ? 3200 : 4200
+    );
+  }
+
+  public onPenalty(
+    driverCode: string,
+    teamShort: string,
+    penaltyLabel: string,
+    reason: string,
+    nowMs: number
+  ): void {
+    const lines = [
+      `STEWARDS DECISION! ${penaltyLabel} handed to ${driverCode} (${teamShort}) — ${reason}!`,
+      `Race Control drops the hammer: ${penaltyLabel} for ${driverCode} after ${reason}!`,
+      `Unmistakable from the FIA stewards — ${driverCode} picks up ${penaltyLabel} for ${reason}!`,
+    ];
+    this.emit(
+      `pen_${driverCode}`,
+      this.pickFresh('penalty', lines),
+      'STEWARDS',
+      'alert',
+      nowMs,
+      'high',
+      3800
+    );
+  }
+
+  public onBlackFlag(
+    driverCode: string,
+    teamShort: string,
+    reason: string,
+    isPlayer: boolean,
+    nowMs: number
+  ): void {
+    const lines = isPlayer
+      ? [
+          `BLACK FLAG!! Race Control has DISQUALIFIED ${driverCode} for ${reason}! Race over!`,
+          `STUNNING SCENES! Black flag waved at ${driverCode} (${teamShort}) — removed from classification!`,
+        ]
+      : [
+          `BLACK FLAG! ${driverCode} of ${teamShort} is DISQUALIFIED for ${reason}!`,
+          `DISQUALIFIED! Stewards throw the black flag at ${driverCode} — straight off the classification!`,
+        ];
+    this.emit(
+      'black_flag',
+      this.pickFresh('black_flag', lines),
+      'BLACK FLAG',
+      'alert',
+      nowMs,
+      'urgent',
+      1500
+    );
+  }
+
+  public onWeatherShift(weather: string, trackName: string, nowMs: number): void {
+    const map: Record<string, string[]> = {
+      rain: [
+        `DARK CLOUDS roll over ${trackName}! Spray erupting off the rear tires — grip dropping fast!`,
+        `THE HEAVENS OPEN at ${trackName}! Mirror-wet tarmac out there — watch the braking zones!`,
+      ],
+      overcast: [
+        `Thick grey cloud cover moving across ${trackName} — track temperatures cooling down.`,
+        `Diffused light and heavy skies over ${trackName} — teams watching the radar nervously.`,
+      ],
+      golden: [
+        `Low golden sunlight slicing across ${trackName} — dazzling reflections down the main straight!`,
+        `Golden hour magic at ${trackName}, visibility dropping into the low-sun corners!`,
+      ],
+      clear: [
+        `Bright blue skies over ${trackName}! Crisp grip and peak track temperature for pure attack!`,
+        `Conditions clearing fast at ${trackName} — dry line lighting up with rubber!`,
+      ],
+    };
+    const pool = map[weather];
+    if (!pool) return;
+    this.emit(
+      `wx_${weather}`,
+      this.pickFresh(`wx_${weather}`, pool),
+      'WEATHER',
+      weather === 'rain' ? 'alert' : 'info',
+      nowMs,
+      'high',
+      6000
     );
   }
 
@@ -410,14 +508,76 @@ export class RaceCommentaryEngine {
       );
     }
 
+    // 8b. Weather change & wet-track grip struggles / tire overheating / DRS train
+    if (inp.weather && inp.weather !== this.lastWeather) {
+      if (this.lastWeather !== '') {
+        this.onWeatherShift(inp.weather, inp.trackName, nowMs);
+      }
+      this.lastWeather = inp.weather;
+    }
+
+    if ((inp.wetness ?? 0) > 0.5 && inp.speedKmh > 130 && (inp.surface === 'kerb' || inp.surface === 'grass')) {
+      this.emit(
+        'wet_slip',
+        this.pickFresh('wet_slip', [
+          `Aquaplaning risk! ${inp.driverCode} fighting for traction on the soaked tarmac!`,
+          `Zero grip on the wet kerbs — heroic car control from ${inp.driverCode}!`,
+        ]),
+        'WET GRIP',
+        'alert',
+        nowMs,
+        'normal',
+        9000
+      );
+    }
+
+    if ((inp.tireTemp ?? 95) >= 118 && inp.speedKmh > 120) {
+      this.emit(
+        'tire_hot',
+        this.pickFresh('tire_hot', [
+          `Rear tires overheating on ${inp.driverCode}'s ${inp.teamShort} — blistering risk!`,
+          `Thermal degradation biting hard for ${inp.driverCode} — manage the traction zones!`,
+        ]),
+        'TIRES',
+        'alert',
+        nowMs,
+        'low',
+        15000
+      );
+    }
+
+    if (
+      inp.gapAheadSec !== null &&
+      inp.gapAheadSec > 0.45 &&
+      inp.gapAheadSec < 1.0 &&
+      inp.gapBehindSec !== null &&
+      inp.gapBehindSec > 0.4 &&
+      inp.gapBehindSec < 1.0 &&
+      inp.speedKmh > 180
+    ) {
+      this.emit(
+        'drs_train',
+        this.pickFresh('drs_train', [
+          `Classic DRS TRAIN! ${inp.driverCode} sandwiched between ${inp.aheadCode ?? 'ahead'} and ${inp.behindCode ?? 'behind'}!`,
+          `Bumper to bumper in a high-speed DRS train — one late-braking dive will break it open!`,
+        ]),
+        'DRS TRAIN',
+        'hype',
+        nowMs,
+        'normal',
+        13000
+      );
+    }
+
     // 9. Keep commentary lively if quiet for > 10s
     if (inp.speedKmh > 140 && nowMs - this.lastLineAtMs > 10500) {
       const lines = [
         `${inp.driverCode} flat out in P${inp.position} — ${Math.round(inp.speedKmh)} km/h on the charge!`,
         `Clean rhythm from the ${inp.teamShort}, hunting down every apex!`,
         `Committed! ${inp.driverCode} carrying massive speed through this sector!`,
+        `Late on the brakes, crisp turn-in — ${inp.driverCode} maximizing every meter of track!`,
       ];
-      this.emit('pace', pick(lines, nowMs), 'LIVE', 'info', nowMs, 'low', 11000);
+      this.emit('pace', this.pickFresh('pace', lines), 'LIVE', 'info', nowMs, 'low', 11000);
     }
 
     return this.getCurrent(nowMs);

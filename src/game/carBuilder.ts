@@ -41,6 +41,7 @@ export interface F1CarRig {
   steeringWheelGroup: THREE.Group | null;
   steeringScreen: SteeringWheelScreen | null;
   driverHeadGroup: THREE.Group;
+  sideMirrorGlassMeshes: THREE.Mesh[];
   tireSidewallMats: THREE.MeshStandardMaterial[];
   damageParts?: CarDamageParts;
   setTireCompound: (compound: TireCompound) => void;
@@ -57,6 +58,8 @@ export interface F1CarRig {
     rpmRatio: number,
     pitLimiter: boolean,
     dt?: number,
+    ersCharge?: number,
+    redlineFlash?: boolean,
   ) => void;
   dispose: () => void;
 }
@@ -371,23 +374,29 @@ export function createSharedCarAssets(
   maxAnisotropy: number,
   carbonBumpTex?: THREE.CanvasTexture,
   brakeDiscTex?: THREE.CanvasTexture,
+  carbonNormalTex?: THREE.CanvasTexture,
+  carbonRoughnessTex?: THREE.CanvasTexture,
 ): SharedCarAssets {
   const carbonMat = new THREE.MeshStandardMaterial({
     map: carbonTex,
-    bumpMap: carbonBumpTex ?? null,
-    bumpScale: 0.005,
-    roughness: 0.58,
-    metalness: 0.14,
-    envMapIntensity: 0.62,
+    ...(carbonNormalTex
+      ? { normalMap: carbonNormalTex, normalScale: new THREE.Vector2(0.55, 0.55) }
+      : { bumpMap: carbonBumpTex ?? null, bumpScale: 0.005 }),
+    roughnessMap: carbonRoughnessTex ?? null,
+    roughness: 0.38,
+    metalness: 0.25,
+    envMapIntensity: 0.92,
   });
 
   const carbonGlossMat = new THREE.MeshStandardMaterial({
     map: carbonTex,
-    bumpMap: carbonBumpTex ?? null,
-    bumpScale: 0.003,
-    roughness: 0.36,
-    metalness: 0.22,
-    envMapIntensity: 0.84,
+    ...(carbonNormalTex
+      ? { normalMap: carbonNormalTex, normalScale: new THREE.Vector2(0.35, 0.35) }
+      : { bumpMap: carbonBumpTex ?? null, bumpScale: 0.003 }),
+    roughnessMap: carbonRoughnessTex ?? null,
+    roughness: 0.32,
+    metalness: 0.28,
+    envMapIntensity: 1.05,
   });
 
   const darkMetalMat = new THREE.MeshStandardMaterial({
@@ -406,17 +415,17 @@ export function createSharedCarAssets(
 
   const tireTreadMat = new THREE.MeshStandardMaterial({
     map: tireTreadTex,
-    roughness: 0.90,
+    roughness: 0.85,
     metalness: 0.02,
-    envMapIntensity: 0.42,
+    envMapIntensity: 0.38,
   });
 
   const makeSidewall = (tex: THREE.CanvasTexture) =>
     new THREE.MeshStandardMaterial({
       map: tex,
-      roughness: 0.78,
+      roughness: 0.85,
       metalness: 0.03,
-      envMapIntensity: 0.50,
+      envMapIntensity: 0.42,
       side: THREE.DoubleSide,
     });
 
@@ -864,6 +873,8 @@ export function createSharedCarAssets(
 export function disposeSharedCarAssets(assets: SharedCarAssets): void {
   assets.carbonMat.map?.dispose();
   assets.carbonMat.bumpMap?.dispose();
+  assets.carbonMat.normalMap?.dispose();
+  assets.carbonMat.roughnessMap?.dispose();
   assets.tireTreadMat.map?.dispose();
   for (const m of Object.values(assets.tireSidewallByCompound)) {
     m.map?.dispose();
@@ -917,12 +928,12 @@ export function buildF1Car(
   const disposableTextures: THREE.Texture[] = [];
   const disposableGeometries: THREE.BufferGeometry[] = [];
 
-  // Ground contact shadow plane
+  // Ground contact AO plane (subtle when real directional sun shadows are active)
   const shadowMat = new THREE.MeshBasicMaterial({
     map: assets.shadowTex,
     transparent: true,
     depthWrite: false,
-    opacity: 0.68,
+    opacity: castShadow ? 0.36 : 0.68,
   });
   disposableMaterials.push(shadowMat);
   const shadowMesh = new THREE.Mesh(assets.shadowGeo, shadowMat);
@@ -936,13 +947,13 @@ export function buildF1Car(
 
   const isMatte = team.chassisStyle === 'matte';
   const isMetallic = team.chassisStyle === 'metallic';
-  const paintRoughness = isMatte ? 0.48 : isMetallic ? 0.26 : 0.22;
-  const paintMetalness = isMetallic ? 0.64 : isMatte ? 0.14 : 0.18;
-  const coatStrength = isMatte ? 0.28 : isMetallic ? 0.95 : 1.0;
-  const coatRough = isMatte ? 0.36 : isMetallic ? 0.08 : 0.06;
+  const paintRoughness = isMatte ? 0.44 : isMetallic ? 0.24 : 0.20;
+  const paintMetalness = isMetallic ? 0.66 : isMatte ? 0.14 : 0.18;
+  const coatStrength = isMatte ? 0.42 : 1.0;
+  const coatRough = isMatte ? 0.28 : 0.10;
   const coatIor = isMetallic ? 1.52 : isMatte ? 1.46 : 1.50;
-  const coatReflect = isMatte ? 0.55 : isMetallic ? 0.90 : 0.85;
-  const coatEnv = isMatte ? 1.0 : isMetallic ? 1.58 : 1.48;
+  const coatReflect = isMetallic ? 0.92 : isMatte ? 0.58 : 0.88;
+  const coatEnv = isMatte ? 1.05 : isMetallic ? 1.68 : 1.56;
 
   const enableClearcoat = useClearcoat;
   const paintMat = enableClearcoat
@@ -1624,8 +1635,24 @@ export function buildF1Car(
     }
   }
 
-  // 10. Sculpted Suspension Wishbones, Pushrods & Side Mirrors
+  // 10. Sculpted Suspension Wishbones, Pushrods & Functional Side Mirrors
   // Terminated cleanly at inboard brake ducts (zero clipping through rims/tires during steering & travel)
+  const sideMirrorGlassMeshes: THREE.Mesh[] = [];
+  const mirrorGlassGeo = new THREE.PlaneGeometry(0.185, 0.052);
+  const mgUv = mirrorGlassGeo.attributes.uv as THREE.BufferAttribute;
+  for (let u = 0; u < mgUv.count; u++) {
+    mgUv.setX(u, 1.0 - mgUv.getX(u));
+  }
+  mgUv.needsUpdate = true;
+  const mirrorGlassMat = new THREE.MeshStandardMaterial({
+    color: 0xdce7f2,
+    roughness: 0.04,
+    metalness: 0.96,
+    envMapIntensity: 1.85,
+  });
+  disposableGeometries.push(mirrorGlassGeo);
+  disposableMaterials.push(mirrorGlassMat);
+
   for (let s = -1; s <= 1; s += 2) {
     const fUp = new THREE.Mesh(assets.armFrontUpperGeo, assets.carbonMat);
     fUp.position.set(s * 0.49, 0.415, 1.62);
@@ -1645,7 +1672,13 @@ export function buildF1Car(
     bodyGroup.add(fUp, fLo, fPush, rUp, rLo);
 
     const mirror = new THREE.Mesh(assets.mirrorGeo, paintMat);
-    mirror.position.set(s * 0.54, 0.67, 0.72);
+    mirror.position.set(s * 0.54, 0.675, 0.72);
+    const mirrorGlass = new THREE.Mesh(mirrorGlassGeo, mirrorGlassMat);
+    mirrorGlass.position.set(0, 0, -0.062);
+    mirrorGlass.rotation.y = Math.PI + s * -0.08;
+    mirror.add(mirrorGlass);
+    sideMirrorGlassMeshes.push(mirrorGlass);
+
     const stay = new THREE.Mesh(assets.mirrorStayGeo, assets.carbonMat);
     stay.position.set(s * 0.44, 0.65, 0.72);
     stay.rotation.z = s * 0.16;
@@ -1863,7 +1896,25 @@ export function buildF1Car(
     markShadow(yoke);
     steeringWheelGroup.add(yoke);
 
-    // Ergonomic perforated Alcantara side grips + subtle stitched collar rings (zero false glove blobs)
+    // Sculpted Nomex driver gloves & forearms gripping the wheel sides
+    const gloveBaseMat = new THREE.MeshStandardMaterial({
+      color: 0x161a21,
+      roughness: 0.76,
+      metalness: 0.06,
+    });
+    const gloveAccentMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(team.accentColor),
+      roughness: 0.62,
+      metalness: 0.08,
+    });
+    const palmGeo = new THREE.CapsuleGeometry(0.023, 0.056, 6, 12);
+    const thumbGeo = new THREE.CapsuleGeometry(0.011, 0.028, 4, 8);
+    const fingerGeo = new THREE.CapsuleGeometry(0.0085, 0.028, 4, 8);
+    const wristGeo = new THREE.CylinderGeometry(0.025, 0.032, 0.14, 12);
+    const stripeGeo = new THREE.CylinderGeometry(0.027, 0.028, 0.016, 12);
+    disposableMaterials.push(gloveBaseMat, gloveAccentMat);
+    disposableGeometries.push(palmGeo, thumbGeo, fingerGeo, wristGeo, stripeGeo);
+
     for (let s = -1; s <= 1; s += 2) {
       const grip = new THREE.Mesh(assets.wheelGripGeo, gripMat);
       grip.position.set(s * 0.149, -0.004, -0.002);
@@ -1881,6 +1932,46 @@ export function buildF1Car(
       botRing.position.set(s * 0.152, -0.052, -0.002);
       botRing.rotation.z = s * 0.08;
       steeringWheelGroup.add(botRing);
+
+      // Gloved driver hand wrapping naturally around each ergonomic wheel grip
+      const handGroup = new THREE.Group();
+      handGroup.position.set(s * 0.152, -0.008, -0.014);
+      handGroup.rotation.z = s * 0.08;
+
+      const palm = new THREE.Mesh(palmGeo, gloveBaseMat);
+      palm.scale.set(0.86, 1.0, 1.08);
+      palm.position.set(s * 0.006, 0, -0.008);
+      handGroup.add(palm);
+
+      // Wrapped fingers gripping the front face of the wheel
+      for (let f = 0; f < 3; f++) {
+        const finger = new THREE.Mesh(fingerGeo, gloveBaseMat);
+        finger.rotation.z = Math.PI * 0.45 * s;
+        finger.position.set(s * -0.008, 0.018 - f * 0.018, 0.018);
+        handGroup.add(finger);
+      }
+
+      // Thumb resting naturally near top rotary/DRS buttons
+      const thumb = new THREE.Mesh(thumbGeo, gloveAccentMat);
+      thumb.rotation.z = s * 0.85;
+      thumb.rotation.x = 0.25;
+      thumb.position.set(s * -0.018, 0.024, -0.022);
+      handGroup.add(thumb);
+
+      // Forearm cuff angling back toward the cockpit shoulders
+      const wrist = new THREE.Mesh(wristGeo, gloveBaseMat);
+      wrist.rotation.x = Math.PI * 0.42;
+      wrist.rotation.z = s * -0.22;
+      wrist.position.set(s * 0.024, -0.026, -0.082);
+      handGroup.add(wrist);
+
+      const cuffStripe = new THREE.Mesh(stripeGeo, gloveAccentMat);
+      cuffStripe.rotation.x = Math.PI * 0.42;
+      cuffStripe.rotation.z = s * -0.22;
+      cuffStripe.position.set(s * 0.012, -0.015, -0.044);
+      handGroup.add(cuffStripe);
+
+      steeringWheelGroup.add(handGroup);
 
       // Brushed titanium shift paddles + carbon clutch paddles behind the wheel
       const shiftPaddle = new THREE.Mesh(assets.wheelPaddleGeo, assets.titaniumMat);
@@ -2106,6 +2197,8 @@ export function buildF1Car(
     rpmRatio: number,
     pitLimiter: boolean,
     dt = 1 / 60,
+    ersCharge = 0.8,
+    redlineFlash = false,
   ) => {
     bodyGroup.rotation.x = pitch;
     bodyGroup.rotation.z = roll;
@@ -2164,16 +2257,18 @@ export function buildF1Car(
     const drsK = 1 - Math.exp(-16 * Math.min(0.05, dt));
     drsHinge.rotation.x += (targetDrsRot - drsHinge.rotation.x) * drsK;
 
-    if (isHero) {
-      const glow =
-        brakeIntensity > 0.2 && speedKmh > 55
-          ? Math.min(2.6, (brakeIntensity - 0.12) * 2.8)
-          : 0;
-      if (Math.abs(glow - lastGlow) > 0.03) {
-        lastGlow = glow;
-        for (let i = 0; i < 4; i++) {
-          (brakeDiscs[i].material as THREE.MeshStandardMaterial).emissiveIntensity = glow;
-        }
+    // Subtle emissive orange-red front brake disc glow under heavy braking
+    const targetGlow =
+      brakeIntensity > 0.22 && speedKmh > 52
+        ? Math.min(2.8, (brakeIntensity - 0.14) * 3.1)
+        : 0;
+    const glow = lastGlow + (targetGlow - lastGlow) * (1 - Math.exp(-(targetGlow > lastGlow ? 10 : 3.2) * Math.min(0.05, dt)));
+    if (Math.abs(glow - lastGlow) > 0.025) {
+      lastGlow = glow;
+      for (let i = 0; i < 4; i++) {
+        const bm = brakeDiscs[i].material as THREE.MeshStandardMaterial;
+        bm.emissive.setHex(i < 2 ? 0xff420a : 0xd92b04);
+        bm.emissiveIntensity = i < 2 ? glow : glow * 0.52;
       }
     }
 
@@ -2183,7 +2278,7 @@ export function buildF1Car(
       steeringWheelGroup.rotation.z = Math.max(-1.45, Math.min(1.45, -steerAngle * 3.85));
     }
     if (steeringScreen) {
-      steeringScreen.update(gear, speedKmh, rpmRatio, drsOpen, pitLimiter);
+      steeringScreen.update(gear, speedKmh, rpmRatio, drsOpen, pitLimiter, ersCharge, redlineFlash);
     }
   };
 
@@ -2207,6 +2302,7 @@ export function buildF1Car(
     steeringWheelGroup,
     steeringScreen,
     driverHeadGroup,
+    sideMirrorGlassMeshes,
     tireSidewallMats: Object.values(assets.tireSidewallByCompound),
     damageParts: damagePartsObj,
     setTireCompound,

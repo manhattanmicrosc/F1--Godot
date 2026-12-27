@@ -26,6 +26,7 @@ export interface TrackBuildResult {
   wallHeight: number;
   runoffWidth: number;
   applyWeather: (atmo: WeatherAtmosphere) => void;
+  updateRain?: (dt: number) => void;
   bannerMat: THREE.MeshStandardMaterial;
   pwConcreteMat: THREE.MeshStandardMaterial;
   gantrySteel: THREE.MeshStandardMaterial;
@@ -462,29 +463,107 @@ export function buildTrackGeometry(
   const trackGeo = trackD(
     buildSplineRibbon(track, -halfW, halfW, TRACK_SURFACE_Y.asphalt, 16, true)
   );
-  const trackMat = trackD(
-    new THREE.MeshPhysicalMaterial({
-      map: asphalt.map,
-      roughnessMap: asphalt.roughnessMap,
-      roughness: THREE.MathUtils.clamp(atmosphere.asphaltRoughnessMul, 0.18, 1.0),
-      metalness: 0.12 + atmosphere.asphaltMetalnessAdd,
-      clearcoat: atmosphere.preset === 'rain' ? 0.85 : atmosphere.preset === 'golden' ? 0.16 : 0.08,
-      clearcoatRoughness: atmosphere.preset === 'rain' ? 0.14 : 0.48,
-      ior: 1.48,
-      envMapIntensity:
-        atmosphere.preset === 'rain' ? 2.45 : atmosphere.preset === 'golden' ? 1.78 : 1.32,
-      side: THREE.DoubleSide,
-      polygonOffset: true,
-      polygonOffsetFactor: 0,
-      polygonOffsetUnits: 0,
-      ...(quality !== 'low'
-        ? {
-            normalMap: asphalt.normalMap,
-            normalScale: new THREE.Vector2(0.85, 0.85),
-          }
-        : {}),
-    })
+  const usePhysicalTrack = quality === 'high';
+  const trackMat: THREE.MeshStandardMaterial = trackD(
+    usePhysicalTrack
+      ? new THREE.MeshPhysicalMaterial({
+          map: asphalt.map,
+          roughnessMap: asphalt.roughnessMap,
+          roughness: THREE.MathUtils.clamp(atmosphere.asphaltRoughnessMul, 0.18, 1.0),
+          metalness: 0.08 + atmosphere.asphaltMetalnessAdd,
+          clearcoat: atmosphere.preset === 'rain' ? 0.96 : atmosphere.preset === 'golden' ? 0.22 : 0.08,
+          clearcoatRoughness: atmosphere.preset === 'rain' ? 0.06 : atmosphere.preset === 'golden' ? 0.36 : 0.52,
+          ior: 1.50,
+          envMapIntensity:
+            atmosphere.preset === 'rain'
+              ? 2.05
+              : atmosphere.preset === 'golden'
+                ? 1.32
+                : atmosphere.preset === 'overcast'
+                  ? 0.72
+                  : 0.80,
+          side: THREE.DoubleSide,
+          polygonOffset: true,
+          polygonOffsetFactor: 0,
+          polygonOffsetUnits: 0,
+          normalMap: asphalt.normalMap,
+          normalScale: new THREE.Vector2(0.14, 0.14),
+        })
+      : new THREE.MeshStandardMaterial({
+          map: asphalt.map,
+          roughnessMap: asphalt.roughnessMap,
+          roughness: THREE.MathUtils.clamp(atmosphere.asphaltRoughnessMul, 0.14, 1.0),
+          metalness: atmosphere.preset === 'rain' ? 0.26 : 0.08 + atmosphere.asphaltMetalnessAdd,
+          envMapIntensity:
+            atmosphere.preset === 'rain'
+              ? 1.85
+              : atmosphere.preset === 'golden'
+                ? 1.18
+                : atmosphere.preset === 'overcast'
+                  ? 0.68
+                  : 0.76,
+          side: THREE.DoubleSide,
+          polygonOffset: true,
+          polygonOffsetFactor: 0,
+          polygonOffsetUnits: 0,
+          ...(quality !== 'low'
+            ? {
+                normalMap: asphalt.normalMap,
+                normalScale: new THREE.Vector2(0.14, 0.14),
+              }
+            : {}),
+        })
   );
+  const rainShaderUniforms = {
+    uRainTime: { value: 0 },
+    uRainWetness: { value: atmosphere.preset === 'rain' ? 1.0 : 0.0 },
+  };
+  if (quality !== 'low') {
+    trackMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uRainTime = rainShaderUniforms.uRainTime;
+      shader.uniforms.uRainWetness = rainShaderUniforms.uRainWetness;
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          '#include <common>\nvarying vec3 vTrackWorldPos;'
+        )
+        .replace(
+          '#include <worldpos_vertex>',
+          '#include <worldpos_vertex>\nvTrackWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;'
+        );
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+          uniform float uRainTime;
+          uniform float uRainWetness;
+          varying vec3 vTrackWorldPos;`
+        )
+        .replace(
+          '#include <roughnessmap_fragment>',
+          `#include <roughnessmap_fragment>
+          if (uRainWetness > 0.02) {
+            vec2 wp = vTrackWorldPos.xz;
+            // Broad wet puddle patches (dark smooth mirror pools vs damp aggregate)
+            float puddle = smoothstep(-0.18, 0.55, sin(wp.x * 0.085) * cos(wp.y * 0.072) + 0.35 * sin((wp.x + wp.y) * 0.043));
+            roughnessFactor = mix(roughnessFactor, 0.06, puddle * uRainWetness * 0.65);
+          }`
+        )
+        .replace(
+          '#include <dithering_fragment>',
+          `if (uRainWetness > 0.02) {
+            vec2 rCell = floor(vTrackWorldPos.xz * 0.65);
+            vec2 rLocal = fract(vTrackWorldPos.xz * 0.65) - 0.5;
+            float rHash = fract(sin(dot(rCell, vec2(127.1, 311.7))) * 43758.5453);
+            float rPhase = fract(uRainTime * 1.15 + rHash);
+            float rDist = length(rLocal);
+            float ring = smoothstep(0.06, 0.0, abs(rDist - rPhase * 0.44)) * (1.0 - rPhase);
+            gl_FragColor.rgb += vec3(0.45, 0.58, 0.72) * ring * uRainWetness * 0.16;
+          }
+          #include <dithering_fragment>`
+        );
+    };
+  }
   const trackMesh = new THREE.Mesh(trackGeo, trackMat);
   trackMesh.receiveShadow = quality !== 'low';
   group.add(trackMesh);
@@ -492,21 +571,34 @@ export function buildTrackGeometry(
   const grooveGeo = trackD(
     buildRacingLineRibbon(track, def.width * 0.44, TRACK_SURFACE_Y.asphalt + 0.012, 18)
   );
-  const grooveMat = trackD(
-    new THREE.MeshPhysicalMaterial({
-      map: racingLineTex,
-      transparent: true,
-      opacity: atmosphere.preset === 'rain' ? 0.62 : 0.78,
-      roughness: atmosphere.preset === 'rain' ? 0.16 : 0.34,
-      metalness: atmosphere.preset === 'rain' ? 0.24 : 0.12,
-      clearcoat: atmosphere.preset === 'rain' ? 0.92 : 0.32,
-      clearcoatRoughness: atmosphere.preset === 'rain' ? 0.10 : 0.34,
-      envMapIntensity: atmosphere.preset === 'rain' ? 2.35 : 1.65,
-      depthWrite: false,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1,
-    })
+  const grooveMat: THREE.MeshStandardMaterial = trackD(
+    usePhysicalTrack
+      ? new THREE.MeshPhysicalMaterial({
+          map: racingLineTex,
+          transparent: true,
+          opacity: atmosphere.preset === 'rain' ? 0.62 : 0.78,
+          roughness: atmosphere.preset === 'rain' ? 0.16 : 0.34,
+          metalness: atmosphere.preset === 'rain' ? 0.24 : 0.12,
+          clearcoat: atmosphere.preset === 'rain' ? 0.92 : 0.32,
+          clearcoatRoughness: atmosphere.preset === 'rain' ? 0.10 : 0.34,
+          envMapIntensity: atmosphere.preset === 'rain' ? 2.35 : 1.65,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -1,
+        })
+      : new THREE.MeshStandardMaterial({
+          map: racingLineTex,
+          transparent: true,
+          opacity: atmosphere.preset === 'rain' ? 0.60 : 0.74,
+          roughness: atmosphere.preset === 'rain' ? 0.16 : 0.38,
+          metalness: atmosphere.preset === 'rain' ? 0.26 : 0.10,
+          envMapIntensity: atmosphere.preset === 'rain' ? 1.95 : 1.32,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -1,
+        })
   );
   const grooveMesh = new THREE.Mesh(grooveGeo, grooveMat);
   grooveMesh.receiveShadow = quality !== 'low';
@@ -599,21 +691,79 @@ export function buildTrackGeometry(
   );
   const leftRunoff = new THREE.Mesh(leftRunoffGeo, runoffMat);
   const rightRunoff = new THREE.Mesh(rightRunoffGeo, runoffMat);
-  leftRunoff.receiveShadow = quality === 'high';
-  rightRunoff.receiveShadow = quality === 'high';
+  leftRunoff.receiveShadow = quality !== 'low';
+  rightRunoff.receiveShadow = quality !== 'low';
   group.add(leftRunoff, rightRunoff);
 
-  // Subtle recessed roadbed embankment skirt so floating track edges never expose gaps
+  // Deep roadbed embankment retaining wall so lifted sections (e.g. Spa Eau Rouge / Raidillon) never float or sink
+  const hasHighElevation = (() => {
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (let i = 0; i < track.sampleCount; i += 4) {
+      const y = track.posY[i];
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+    return maxY - minY > 6;
+  })();
+  const skirtDepth = hasHighElevation ? 28.0 : 5.2;
   const skirtMat = trackD(
-    new THREE.MeshStandardMaterial({ color: 0x383d44, roughness: 0.95, metalness: 0.0 })
+    new THREE.MeshStandardMaterial({ color: 0x3b4048, roughness: 0.94, metalness: 0.02 })
   );
   const leftSkirtGeo = trackD(
-    buildBarrierWall(track, -bOffset - 0.15, 3.2, -3.25, 16, pitSide === -1)
+    buildBarrierWall(track, -bOffset - 0.12, skirtDepth, -skirtDepth - 0.08, 16, pitSide === -1, true)
   );
   const rightSkirtGeo = trackD(
-    buildBarrierWall(track, bOffset + 0.15, 3.2, -3.25, 16, pitSide === 1)
+    buildBarrierWall(track, bOffset + 0.12, skirtDepth, -skirtDepth - 0.08, 16, pitSide === 1, true)
   );
   group.add(new THREE.Mesh(leftSkirtGeo, skirtMat), new THREE.Mesh(rightSkirtGeo, skirtMat));
+
+  // Solid underside roadbed cap + concrete support piers beneath elevated sections
+  if (hasHighElevation) {
+    const deckUnderGeo = trackD(
+      buildSplineRibbon(track, -bOffset - 0.15, bOffset + 0.15, -0.32, 16, true, false)
+    );
+    const deckUnderMesh = new THREE.Mesh(deckUnderGeo, skirtMat);
+    group.add(deckUnderMesh);
+
+    const pierGeo = trackD(new THREE.BoxGeometry(2.8, 1.0, 2.2));
+    const pierMat = trackD(
+      new THREE.MeshStandardMaterial({ color: 0x626973, roughness: 0.88, metalness: 0.04 })
+    );
+    const pierTransforms: Array<{ x: number; y: number; z: number; h: number; yaw: number }> = [];
+    const stepP = Math.max(8, Math.floor(28 / Math.max(1, track.stepMeters)));
+    for (let i = 0; i < track.sampleCount; i += stepP) {
+      const py = track.posY[i];
+      if (py > 4.5) {
+        const pierH = py + 8.0;
+        const yaw = Math.atan2(track.tanX[i], track.tanZ[i]);
+        for (let s = -1; s <= 1; s += 2) {
+          const lat = computeWallLateral(track, i, s * (halfW + 1.8), pitSide === s);
+          pierTransforms.push({
+            x: track.posX[i] + track.flatNormX[i] * lat,
+            y: py - pierH * 0.5 - 0.25,
+            z: track.posZ[i] + track.flatNormZ[i] * lat,
+            h: pierH,
+            yaw,
+          });
+        }
+      }
+    }
+    if (pierTransforms.length > 0) {
+      const pierInst = new THREE.InstancedMesh(pierGeo, pierMat, pierTransforms.length);
+      const pDummy = new THREE.Object3D();
+      pierTransforms.forEach((pt, idx) => {
+        pDummy.position.set(pt.x, pt.y, pt.z);
+        pDummy.rotation.set(0, pt.yaw, 0);
+        pDummy.scale.set(1, pt.h, 1);
+        pDummy.updateMatrix();
+        pierInst.setMatrixAt(idx, pDummy.matrix);
+      });
+      pierInst.instanceMatrix.needsUpdate = true;
+      pierInst.computeBoundingSphere();
+      group.add(pierInst);
+    }
+  }
 
   const kerbMat = trackD(
     new THREE.MeshStandardMaterial({
@@ -1309,13 +1459,17 @@ export function buildTrackGeometry(
         group.add(cg);
 
         if (hasGravel) {
-          // Tire stacks sit flush against the barrier wall face, never out in the middle of gravel
-          tirePositions.push({
-            x: track.posX[idx] + track.flatNormX[idx] * side * (bOffset - 0.82),
-            y: track.posY[idx] + wallH * 0.45,
-            z: track.posZ[idx] + track.flatNormZ[idx] * side * (bOffset - 0.82),
-            yaw: Math.atan2(track.tanX[idx], track.tanZ[idx]),
-          });
+          // Tire stacks sit flush behind the clamped barrier face, never extending onto the road on sharp turns
+          const wallLat = computeWallLateral(track, idx, side * bOffset, pitSide === side);
+          const tireLat = Math.sign(wallLat) * Math.max(halfW + kerbW + 0.85, Math.abs(wallLat) - 0.85);
+          if (Math.abs(tireLat) > halfW + kerbW + 0.65) {
+            tirePositions.push({
+              x: track.posX[idx] + track.flatNormX[idx] * tireLat,
+              y: track.posY[idx] + wallH * 0.45,
+              z: track.posZ[idx] + track.flatNormZ[idx] * tireLat,
+              yaw: Math.atan2(track.tanX[idx], track.tanZ[idx]),
+            });
+          }
         }
       }
 
@@ -1366,66 +1520,86 @@ export function buildTrackGeometry(
   }
 
   const applyWeather = (atmo: WeatherAtmosphere) => {
+    const tPhys = trackMat as THREE.MeshPhysicalMaterial;
+    const gPhys = grooveMat as THREE.MeshPhysicalMaterial;
     if (atmo.preset === 'rain') {
-      trackMat.roughness = THREE.MathUtils.clamp(atmo.asphaltRoughnessMul * 0.68, 0.20, 0.36);
-      trackMat.metalness = 0.18 + atmo.asphaltMetalnessAdd;
-      trackMat.clearcoat = 0.85;
-      trackMat.clearcoatRoughness = 0.14;
-      trackMat.envMapIntensity = 2.35;
-      grooveMat.opacity = 0.62;
-      grooveMat.roughness = 0.16;
-      grooveMat.metalness = 0.24;
-      grooveMat.clearcoat = 0.92;
-      grooveMat.clearcoatRoughness = 0.10;
-      grooveMat.envMapIntensity = 2.25;
-      kerbMat.roughness = 0.34;
-      kerbMat.metalness = 0.15;
-      kerbMat.envMapIntensity = 1.55;
+      rainShaderUniforms.uRainWetness.value = 1.0;
+      trackMat.roughness = 0.15;
+      trackMat.metalness = 0.22 + atmo.asphaltMetalnessAdd * 0.45;
+      if (usePhysicalTrack) {
+        tPhys.clearcoat = 0.96;
+        tPhys.clearcoatRoughness = 0.06;
+        gPhys.clearcoat = 1.0;
+        gPhys.clearcoatRoughness = 0.05;
+      }
+      trackMat.envMapIntensity = usePhysicalTrack ? 2.08 : 1.85;
+      grooveMat.opacity = 0.68;
+      grooveMat.roughness = 0.12;
+      grooveMat.metalness = 0.28;
+      grooveMat.envMapIntensity = usePhysicalTrack ? 2.15 : 1.9;
+      kerbMat.roughness = 0.28;
+      kerbMat.metalness = 0.18;
+      kerbMat.envMapIntensity = 1.65;
     } else if (atmo.preset === 'golden') {
-      trackMat.roughness = THREE.MathUtils.clamp(atmo.asphaltRoughnessMul * 0.86, 0.40, 0.72);
-      trackMat.metalness = 0.11 + atmo.asphaltMetalnessAdd;
-      trackMat.clearcoat = 0.18;
-      trackMat.clearcoatRoughness = 0.44;
-      trackMat.envMapIntensity = 1.72;
+      rainShaderUniforms.uRainWetness.value = 0.0;
+      trackMat.roughness = 0.52;
+      trackMat.metalness = 0.10;
+      if (usePhysicalTrack) {
+        tPhys.clearcoat = 0.22;
+        tPhys.clearcoatRoughness = 0.36;
+        gPhys.clearcoat = 0.34;
+        gPhys.clearcoatRoughness = 0.30;
+      }
+      trackMat.envMapIntensity = 1.24;
       grooveMat.opacity = 0.76;
-      grooveMat.roughness = 0.34;
+      grooveMat.roughness = 0.38;
       grooveMat.metalness = 0.12;
-      grooveMat.clearcoat = 0.36;
-      grooveMat.clearcoatRoughness = 0.32;
-      grooveMat.envMapIntensity = 1.62;
-      kerbMat.roughness = 0.56;
-      kerbMat.metalness = 0.09;
-      kerbMat.envMapIntensity = 1.2;
+      grooveMat.envMapIntensity = 1.32;
+      kerbMat.roughness = 0.54;
+      kerbMat.metalness = 0.08;
+      kerbMat.envMapIntensity = 1.1;
     } else if (atmo.preset === 'overcast') {
-      trackMat.roughness = THREE.MathUtils.clamp(atmo.asphaltRoughnessMul, 0.42, 0.82);
-      trackMat.metalness = 0.1 + atmo.asphaltMetalnessAdd;
-      trackMat.clearcoat = 0.08;
-      trackMat.clearcoatRoughness = 0.54;
-      trackMat.envMapIntensity = 1.32;
+      rainShaderUniforms.uRainWetness.value = 0.12;
+      trackMat.roughness = 0.66;
+      trackMat.metalness = 0.06;
+      if (usePhysicalTrack) {
+        tPhys.clearcoat = 0.06;
+        tPhys.clearcoatRoughness = 0.58;
+        gPhys.clearcoat = 0.14;
+        gPhys.clearcoatRoughness = 0.48;
+      }
+      trackMat.envMapIntensity = 0.72;
       grooveMat.opacity = 0.72;
+      grooveMat.roughness = 0.52;
+      grooveMat.metalness = 0.06;
+      grooveMat.envMapIntensity = 0.78;
+      kerbMat.roughness = 0.68;
+      kerbMat.metalness = 0.05;
+      kerbMat.envMapIntensity = 0.75;
+    } else {
+      rainShaderUniforms.uRainWetness.value = 0.0;
+      trackMat.roughness = 0.62;
+      trackMat.metalness = 0.08;
+      if (usePhysicalTrack) {
+        tPhys.clearcoat = 0.08;
+        tPhys.clearcoatRoughness = 0.52;
+        gPhys.clearcoat = 0.22;
+        gPhys.clearcoatRoughness = 0.38;
+      }
+      trackMat.envMapIntensity = 0.80;
+      grooveMat.opacity = 0.76;
       grooveMat.roughness = 0.44;
       grooveMat.metalness = 0.08;
-      grooveMat.clearcoat = 0.22;
-      grooveMat.clearcoatRoughness = 0.40;
-      grooveMat.envMapIntensity = 1.26;
-      kerbMat.roughness = 0.62;
-      kerbMat.metalness = 0.08;
-      kerbMat.envMapIntensity = 1.08;
-    } else {
-      trackMat.roughness = THREE.MathUtils.clamp(atmo.asphaltRoughnessMul, 0.48, 0.88);
-      trackMat.metalness = 0.09 + atmo.asphaltMetalnessAdd;
-      trackMat.clearcoat = 0.10;
-      trackMat.clearcoatRoughness = 0.48;
-      trackMat.envMapIntensity = 1.28;
-      grooveMat.opacity = 0.74;
-      grooveMat.roughness = 0.38;
-      grooveMat.metalness = 0.09;
-      grooveMat.clearcoat = 0.28;
-      grooveMat.clearcoatRoughness = 0.36;
-      grooveMat.envMapIntensity = 1.35;
+      grooveMat.envMapIntensity = 0.92;
       kerbMat.roughness = 0.64;
-      kerbMat.metalness = 0.07;
-      kerbMat.envMapIntensity = 1.05;
+      kerbMat.metalness = 0.06;
+      kerbMat.envMapIntensity = 0.82;
+    }
+  };
+
+  const updateRain = (dt: number) => {
+    if (rainShaderUniforms.uRainWetness.value > 0.01) {
+      rainShaderUniforms.uRainTime.value += dt;
     }
   };
 
@@ -1436,6 +1610,7 @@ export function buildTrackGeometry(
     wallHeight: wallH,
     runoffWidth: runoffW,
     applyWeather,
+    updateRain,
     bannerMat,
     pwConcreteMat,
     gantrySteel,
@@ -1476,18 +1651,23 @@ function buildSplineRibbon(
 
     let clL = latLeft;
     let clR = latRight;
+    const minClear = track.def.width * 0.5 + track.getKerbWidth() + 0.35;
     if (deflectForPitSide) {
       const mid = (latLeft + latRight) * 0.5;
       const hw = (latRight - latLeft) * 0.5;
       const nextMid = computeWallLateral(track, idx, mid, true);
       clL = nextMid - hw;
       clR = nextMid + hw;
-    } else if (!applyBank && Math.abs(track.curvature[idx]) > 0.032) {
-      const minClear = track.def.width * 0.5 + track.getKerbWidth() + 0.35;
-      const maxR = Math.max(minClear, 0.86 / Math.abs(track.curvature[idx]));
-      const insideSign = -Math.sign(track.curvature[idx]);
-      if (Math.sign(clL) === insideSign && Math.abs(clL) > maxR) clL = insideSign * maxR;
-      if (Math.sign(clR) === insideSign && Math.abs(clR) > maxR) clR = insideSign * maxR;
+    } else if (Math.abs(latLeft) > minClear || Math.abs(latRight) > minClear) {
+      // Clamp outer runoff edge on sharp inside bends so ribbons never fold across the road
+      const safeL = Math.abs(clL) > minClear ? computeWallLateral(track, idx, clL, false) : clL;
+      const safeR = Math.abs(clR) > minClear ? computeWallLateral(track, idx, clR, false) : clR;
+      clL = safeL;
+      clR = safeR;
+      if (clL > clR) {
+        if (Math.abs(latLeft) > Math.abs(latRight)) clL = clR;
+        else clR = clL;
+      }
     }
 
     const yl = py + yOffset + hideInPit + Math.sin(bank) * clL;
@@ -1662,9 +1842,13 @@ function computeWallLateral(
   lateralOffset: number,
   deflectForPitSide: boolean
 ): number {
+  const n = track.sampleCount;
+  const side = Math.sign(lateralOffset) || 1;
+  const minClear = track.def.width * 0.5 + track.getKerbWidth() + 0.65;
   let lat = lateralOffset;
+
   if (deflectForPitSide && track.isPitActive[idx] === 1) {
-    const s = idx / track.sampleCount;
+    const s = idx / n;
     const totalPitLen = Math.max(0.001, forwardWrapDist(track.def.pitLaneStartS, track.def.pitLaneEndS));
     const t = forwardWrapDist(track.def.pitLaneStartS, s) / totalPitLen;
     let blend = 1;
@@ -1676,14 +1860,60 @@ function computeWallLateral(
       blend = u * u * (3 - 2 * u);
     }
     const targetMag = Math.max(Math.abs(lateralOffset), Math.abs(track.pitOffset[idx]) + 5.55);
-    lat = Math.sign(lateralOffset) * (Math.abs(lateralOffset) + (targetMag - Math.abs(lateralOffset)) * blend);
+    lat = side * (Math.abs(lateralOffset) + (targetMag - Math.abs(lateralOffset)) * blend);
   }
-  const curAbs = Math.abs(track.curvature[idx]);
-  // Inside of a turn is -Math.sign(curvature) along flatNorm (left turn: curv>0, inside=-flatNorm).
-  if (curAbs > 0.032 && Math.sign(lat) === -Math.sign(track.curvature[idx])) {
-    const minClear = track.def.width * 0.5 + track.getKerbWidth() + 0.55;
-    lat = Math.sign(lat) * Math.min(Math.abs(lat), Math.max(minClear, 0.86 / curAbs));
+
+  // Smoothed local max-curvature clamping on the INSIDE of sharp bends (prevents swallowtail wall cusps!)
+  let maxInsideCurv = 0;
+  const win = 5;
+  for (let d = -win; d <= win; d++) {
+    const j = (idx + d + n) % n;
+    const c = track.curvature[j];
+    // Inside of a turn is -Math.sign(curvature) along flatNorm (left turn: curv>0, inside=-flatNorm).
+    if (side === -Math.sign(c)) {
+      const ac = Math.abs(c);
+      if (ac > maxInsideCurv) maxInsideCurv = ac;
+    }
   }
+  if (maxInsideCurv > 0.018) {
+    const maxR = Math.max(minClear, 0.72 / maxInsideCurv);
+    lat = side * Math.min(Math.abs(lat), maxR);
+  }
+
+  // Nearby road-segment clearance test: never let a wall cross within minClear of an adjacent hairpin leg
+  const absLat = Math.abs(lat);
+  if (absLat > minClear + 0.1 && !(deflectForPitSide && track.isPitActive[idx] === 1)) {
+    const px = track.posX[idx];
+    const pz = track.posZ[idx];
+    const nx = track.flatNormX[idx];
+    const nz = track.flatNormZ[idx];
+    let allowedMag = absLat;
+    const minDistSq = minClear * minClear;
+    for (let d = -26; d <= 26; d++) {
+      if (Math.abs(d) < 4) continue;
+      const j = (idx + d + n) % n;
+      // Ignore segments far away vertically (overpasses)
+      if (Math.abs(track.posY[j] - track.posY[idx]) > 4.5) continue;
+      const wx = px + nx * side * allowedMag;
+      const wz = pz + nz * side * allowedMag;
+      const dx = wx - track.posX[j];
+      const dz = wz - track.posZ[j];
+      const dSq = dx * dx + dz * dz;
+      if (dSq < minDistSq) {
+        // Pull inward smoothly using projection onto normal
+        const rx = track.posX[j] - px;
+        const rz = track.posZ[j] - pz;
+        const proj = rx * (nx * side) + rz * (nz * side);
+        if (proj > minClear) {
+          allowedMag = Math.min(allowedMag, Math.max(minClear, proj - minClear * 0.55));
+        } else {
+          allowedMag = Math.min(allowedMag, minClear);
+        }
+      }
+    }
+    lat = side * allowedMag;
+  }
+
   return lat;
 }
 

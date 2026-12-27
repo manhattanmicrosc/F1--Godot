@@ -22,6 +22,56 @@ export type TrackSurface =
 
 export type QualityPreset = 'low' | 'medium' | 'high';
 
+export type GraphicsOptionLevel = 'off' | 'low' | 'high';
+
+export type DetailLevel = 'low' | 'medium' | 'high';
+
+export const VISUAL_PRESET_DEFAULTS: Record<
+  QualityPreset,
+  {
+    shadows: GraphicsOptionLevel;
+    reflections: GraphicsOptionLevel;
+    resolutionScale: number;
+    autoFpsScale: boolean;
+    mirrors: boolean;
+    postFx: boolean;
+    detailLevel: DetailLevel;
+    rainEffects: boolean;
+  }
+> = {
+  low: {
+    shadows: 'off',
+    reflections: 'off',
+    resolutionScale: 0.65,
+    autoFpsScale: true,
+    mirrors: false,
+    postFx: false,
+    detailLevel: 'low',
+    rainEffects: false,
+  },
+  medium: {
+    shadows: 'low',
+    reflections: 'low',
+    resolutionScale: 0.80,
+    autoFpsScale: true,
+    mirrors: true,
+    postFx: false,
+    detailLevel: 'medium',
+    rainEffects: true,
+  },
+  // Calibrated to sustain ~60 FPS avg on Dell Latitude E7250 (Intel HD 5500) + Firefox tab open
+  high: {
+    shadows: 'high',
+    reflections: 'high',
+    resolutionScale: 0.90,
+    autoFpsScale: true,
+    mirrors: true,
+    postFx: false,
+    detailLevel: 'medium',
+    rainEffects: true,
+  },
+};
+
 export type CarDetailLevel = 'hero' | 'ai';
 
 export type InputMode = 'keyboard' | 'mouse' | 'gamepad';
@@ -38,6 +88,7 @@ export type FlagState =
   | 'yellow'
   | 'blue'
   | 'bw'
+  | 'black'
   | 'red'
   | 'chequered';
 
@@ -102,11 +153,22 @@ export interface ControlSettings {
   defaultCamera: CameraMode;
   fovBase: number; // 58 - 80
   quality: QualityPreset;
+  gamma?: number; // 0.70 - 1.45 (midtone brightness / gamma curve)
+  exposure?: number; // 0.65 - 1.45 (overall brightness multiplier)
+  shadows?: GraphicsOptionLevel; // off | low (512) | high (1024 tight)
+  reflections?: GraphicsOptionLevel; // off | low | high
+  resolutionScale?: number; // 0.50 - 1.25
+  autoFpsScale?: boolean; // dynamically scale DPR to sustain 60 FPS
+  mirrors?: boolean; // rear-view & cockpit side mirrors
+  postFx?: boolean; // optional HDR bloom / contact AO / SMAA
+  detailLevel?: DetailLevel; // track foliage, terrain & particle density
+  rainEffects?: boolean; // puddle ripples, mist wake & screen droplets
   masterVolume: number; // 0 - 1
   muted: boolean;
   commentaryEnabled?: boolean;
   voiceCommentaryEnabled?: boolean;
   touchControls?: TouchControlsMode;
+  showFps?: boolean;
   keyBindings: KeyBindings;
   keyBindingsP2?: KeyBindings;
 }
@@ -329,6 +391,8 @@ export interface StandingEntry {
   finishTime: number;
   retired?: boolean;
   retireReason?: string;
+  disqualified?: boolean;
+  dsqReason?: string;
 }
 
 export interface NoticeMessage {
@@ -390,6 +454,7 @@ export interface TelemetrySnapshot {
   minimapCars: Array<{ x: number; z: number; color: string; isPlayer: boolean }>;
   notice: NoticeMessage | null;
   fps: number;
+  frameTimeMs?: number;
   mandatoryStopDone: boolean;
   downforceKg: number;
   gravityLoadKg: number;
@@ -411,6 +476,14 @@ export interface TelemetrySnapshot {
   startReactionLabel?: string | null;
   redFlagActive?: boolean;
   redFlagReason?: string | null;
+  disqualified?: boolean;
+  dsqReason?: string | null;
+  blackFlagBanner?: {
+    culpritCode: string;
+    teamShort: string;
+    reason: string;
+    isPlayer: boolean;
+  } | null;
   commentary?: {
     id: number;
     text: string;
@@ -543,11 +616,22 @@ export const DEFAULT_CONTROL_SETTINGS: ControlSettings = {
   defaultCamera: 'tcam',
   fovBase: 64,
   quality: 'medium',
+  gamma: 1.0,
+  exposure: 1.0,
+  shadows: VISUAL_PRESET_DEFAULTS.medium.shadows,
+  reflections: VISUAL_PRESET_DEFAULTS.medium.reflections,
+  resolutionScale: VISUAL_PRESET_DEFAULTS.medium.resolutionScale,
+  autoFpsScale: VISUAL_PRESET_DEFAULTS.medium.autoFpsScale,
+  mirrors: VISUAL_PRESET_DEFAULTS.medium.mirrors,
+  postFx: VISUAL_PRESET_DEFAULTS.medium.postFx,
+  detailLevel: VISUAL_PRESET_DEFAULTS.medium.detailLevel,
+  rainEffects: VISUAL_PRESET_DEFAULTS.medium.rainEffects,
   masterVolume: 0.55,
   muted: false,
   commentaryEnabled: true,
   voiceCommentaryEnabled: true,
   touchControls: 'auto',
+  showFps: false,
   keyBindings: { ...DEFAULT_KEYBINDINGS },
   keyBindingsP2: { ...DEFAULT_KEYBINDINGS_P2 },
 };

@@ -22,6 +22,8 @@ export interface WorkerCarInput {
   speed: number;
   x: number;
   z: number;
+  disqualified?: boolean;
+  dsqReason?: string;
 }
 
 export interface StandingsWorkerRequest {
@@ -50,6 +52,8 @@ self.onmessage = (event: MessageEvent<StandingsWorkerRequest>) => {
       if (bHas) return 1;
       return b.totalProgress - a.totalProgress;
     }
+    if (a.disqualified && !b.disqualified) return 1;
+    if (!a.disqualified && b.disqualified) return -1;
     if (a.finished && b.finished) return a.finishTime - b.finishTime;
     if (a.finished) return -1;
     if (b.finished) return 1;
@@ -91,6 +95,8 @@ self.onmessage = (event: MessageEvent<StandingsWorkerRequest>) => {
           playerNum: c.isPlayer ? 1 : c.isPlayer2 ? 2 : undefined,
           finished: c.finished,
           finishTime: c.finishTime * 1000,
+          disqualified: Boolean(c.disqualified),
+          dsqReason: c.dsqReason,
         };
       })
     : [];

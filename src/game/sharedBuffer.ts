@@ -88,6 +88,8 @@ export const FLAG_BIT = Object.freeze({
   MANDATORY_STOP_DONE: 1 << 9,
   PIT_SPEED_PENALIZED: 1 << 10,
   DRS_AVAILABLE: 1 << 11,
+  DISQUALIFIED: 1 << 12,
+  DRIVE_THROUGH: 1 << 13,
 });
 
 const SURFACE_LIST: readonly TrackSurface[] = Object.freeze([

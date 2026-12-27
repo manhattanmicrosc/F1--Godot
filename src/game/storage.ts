@@ -10,6 +10,8 @@ import {
   DEFAULT_CONTROL_SETTINGS,
   DEFAULT_KEYBINDINGS,
   DEFAULT_KEYBINDINGS_P2,
+  DetailLevel,
+  GraphicsOptionLevel,
   InputMode,
   KeyBindings,
   QualityPreset,
@@ -18,6 +20,7 @@ import {
   StandingEntry,
   TouchControlsMode,
   TractionControlMode,
+  VISUAL_PRESET_DEFAULTS,
   WeatherPreset,
 } from './types';
 import { computeIntegritySeal, verifyIntegritySeal } from './antiCheat';
@@ -65,6 +68,8 @@ const VALID_INPUT_MODES: InputMode[] = ['keyboard', 'mouse', 'gamepad'];
 const VALID_TC_MODES: TractionControlMode[] = ['off', 'medium', 'full'];
 const VALID_CAMERAS: CameraMode[] = ['fpp', 'halo', 'tcam', 'tpp_near', 'tpp_far', 'showroom'];
 const VALID_QUALITIES: QualityPreset[] = ['low', 'medium', 'high'];
+const VALID_OPT_LEVELS: GraphicsOptionLevel[] = ['off', 'low', 'high'];
+const VALID_DETAIL_LEVELS: DetailLevel[] = ['low', 'medium', 'high'];
 const VALID_WEATHER: WeatherPreset[] = ['golden', 'clear', 'overcast', 'rain'];
 const VALID_TOUCH_MODES: TouchControlsMode[] = ['auto', 'on', 'off'];
 
@@ -172,6 +177,71 @@ export function normalizeControlSettings(raw: unknown): ControlSettings {
     quality: VALID_QUALITIES.includes(p.quality as QualityPreset)
       ? (p.quality as QualityPreset)
       : DEFAULT_CONTROL_SETTINGS.quality,
+    gamma: clampNum(p.gamma, 1.0, 0.70, 1.45),
+    exposure: clampNum(p.exposure, 1.0, 0.65, 1.45),
+    shadows: (() => {
+      const q = VALID_QUALITIES.includes(p.quality as QualityPreset)
+        ? (p.quality as QualityPreset)
+        : DEFAULT_CONTROL_SETTINGS.quality;
+      return VALID_OPT_LEVELS.includes(p.shadows as GraphicsOptionLevel)
+        ? (p.shadows as GraphicsOptionLevel)
+        : VISUAL_PRESET_DEFAULTS[q].shadows;
+    })(),
+    reflections: (() => {
+      const q = VALID_QUALITIES.includes(p.quality as QualityPreset)
+        ? (p.quality as QualityPreset)
+        : DEFAULT_CONTROL_SETTINGS.quality;
+      return VALID_OPT_LEVELS.includes(p.reflections as GraphicsOptionLevel)
+        ? (p.reflections as GraphicsOptionLevel)
+        : VISUAL_PRESET_DEFAULTS[q].reflections;
+    })(),
+    resolutionScale: (() => {
+      const q = VALID_QUALITIES.includes(p.quality as QualityPreset)
+        ? (p.quality as QualityPreset)
+        : DEFAULT_CONTROL_SETTINGS.quality;
+      return clampNum(p.resolutionScale, VISUAL_PRESET_DEFAULTS[q].resolutionScale, 0.5, 1.25);
+    })(),
+    autoFpsScale:
+      typeof p.autoFpsScale === 'boolean'
+        ? p.autoFpsScale
+        : VISUAL_PRESET_DEFAULTS[
+            VALID_QUALITIES.includes(p.quality as QualityPreset)
+              ? (p.quality as QualityPreset)
+              : DEFAULT_CONTROL_SETTINGS.quality
+          ].autoFpsScale,
+    mirrors:
+      typeof p.mirrors === 'boolean'
+        ? p.mirrors
+        : VISUAL_PRESET_DEFAULTS[
+            VALID_QUALITIES.includes(p.quality as QualityPreset)
+              ? (p.quality as QualityPreset)
+              : DEFAULT_CONTROL_SETTINGS.quality
+          ].mirrors,
+    postFx:
+      typeof p.postFx === 'boolean'
+        ? p.postFx
+        : VISUAL_PRESET_DEFAULTS[
+            VALID_QUALITIES.includes(p.quality as QualityPreset)
+              ? (p.quality as QualityPreset)
+              : DEFAULT_CONTROL_SETTINGS.quality
+          ].postFx,
+    detailLevel: (() => {
+      const q = VALID_QUALITIES.includes(p.quality as QualityPreset)
+        ? (p.quality as QualityPreset)
+        : DEFAULT_CONTROL_SETTINGS.quality;
+      return VALID_DETAIL_LEVELS.includes(p.detailLevel as DetailLevel)
+        ? (p.detailLevel as DetailLevel)
+        : VISUAL_PRESET_DEFAULTS[q].detailLevel;
+    })(),
+    rainEffects:
+      typeof p.rainEffects === 'boolean'
+        ? p.rainEffects
+        : VISUAL_PRESET_DEFAULTS[
+            VALID_QUALITIES.includes(p.quality as QualityPreset)
+              ? (p.quality as QualityPreset)
+              : DEFAULT_CONTROL_SETTINGS.quality
+          ].rainEffects,
+    showFps: typeof p.showFps === 'boolean' ? p.showFps : false,
     masterVolume: clampNum(p.masterVolume, DEFAULT_CONTROL_SETTINGS.masterVolume, 0, 1),
     muted: typeof p.muted === 'boolean' ? p.muted : DEFAULT_CONTROL_SETTINGS.muted,
     commentaryEnabled:

@@ -151,6 +151,8 @@ export interface PhysicsWorkerEvent {
     gravityLoadKg: number;
     slipstreamFactor: number;
     turbulenceFactor: number;
+    stewardPoints: number;
+    dsqReason?: string;
   }>;
 }
 
@@ -205,6 +207,8 @@ function packSharedFrame(phaseCode: number, raceElapsed: number): number {
     if (c.mandatoryStopDone) flags |= FLAG_BIT.MANDATORY_STOP_DONE;
     if (c.pitSpeedPenalized) flags |= FLAG_BIT.PIT_SPEED_PENALIZED;
     if (c.drsAvailable) flags |= FLAG_BIT.DRS_AVAILABLE;
+    if (c.disqualified) flags |= FLAG_BIT.DISQUALIFIED;
+    if (c.driveThroughPending) flags |= FLAG_BIT.DRIVE_THROUGH;
 
     out[base + CAR_SLOT.X] = c.x;
     out[base + CAR_SLOT.Y] = c.y;
@@ -556,6 +560,8 @@ self.onmessage = (event: MessageEvent<PhysicsWorkerCommand>) => {
             gravityLoadKg: c.gravityLoadKg,
             slipstreamFactor: c.slipstreamFactor,
             turbulenceFactor: c.turbulenceFactor,
+            stewardPoints: c.stewardPoints ?? 0,
+            dsqReason: c.dsqReason,
           }))
         : undefined,
     };

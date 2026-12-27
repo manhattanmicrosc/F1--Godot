@@ -17,11 +17,14 @@ import {
   DEFAULT_CONTROL_SETTINGS,
   DEFAULT_KEYBINDINGS,
   DEFAULT_KEYBINDINGS_P2,
+  DetailLevel,
   formatKeyCode,
+  GraphicsOptionLevel,
   KeybindAction,
   QualityPreset,
   TouchControlsMode,
   TractionControlMode,
+  VISUAL_PRESET_DEFAULTS,
   WeatherPreset,
 } from '../game/types';
 import { WEATHER_OPTIONS } from '../game/weather';
@@ -1169,21 +1172,44 @@ export function SetupModal({
                 </div>
 
                 <div className="rounded-sm border border-white/10 bg-white/[0.02] p-3">
-                  <div className="mb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
-                    Graphics
+                  <div className="mb-2 flex items-center justify-between">
+                    <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
+                      Graphics Preset
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDraft((p) => ({
+                          ...p,
+                          quality: 'high',
+                          gamma: 1.0,
+                          exposure: 1.0,
+                          ...VISUAL_PRESET_DEFAULTS.high,
+                        }))
+                      }
+                      className="text-[9px] font-bold uppercase tracking-[0.1em] text-zinc-400 hover:text-white"
+                    >
+                      Reset Visuals
+                    </button>
                   </div>
                   <div className="grid grid-cols-3 gap-1.5">
                     {(
                       [
                         { id: 'low', label: 'Low', hint: 'Max FPS' },
                         { id: 'medium', label: 'Medium', hint: 'Balanced' },
-                        { id: 'high', label: 'High', hint: 'Full Quality' },
+                        { id: 'high', label: 'High', hint: '60 FPS E7250' },
                       ] as Array<{ id: QualityPreset; label: string; hint: string }>
                     ).map((q) => (
                       <button
                         key={q.id}
                         type="button"
-                        onClick={() => setDraft((p) => ({ ...p, quality: q.id }))}
+                        onClick={() =>
+                          setDraft((p) => ({
+                            ...p,
+                            quality: q.id,
+                            ...VISUAL_PRESET_DEFAULTS[q.id],
+                          }))
+                        }
                         className={`flex flex-col items-center rounded-sm border py-1.5 transition ${
                           draft.quality === q.id
                             ? 'border-[#e10600] bg-[#e10600]/20 text-white'
@@ -1197,6 +1223,278 @@ export function SetupModal({
                       </button>
                     ))}
                   </div>
+                </div>
+              </div>
+
+              {/* Calibrated Visual Controls: Gamma, Exposure, Resolution Scale, Shadows, Reflections, Detail */}
+              <div className="rounded-sm border border-white/10 bg-white/[0.02] p-3">
+                <div className="mb-3 flex items-center justify-between">
+                  <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
+                    Display & Rendering Controls
+                  </span>
+                  <span className="font-mono-num text-[9px] uppercase tracking-[0.1em] text-emerald-400/90">
+                    Calibrated for 60 FPS Intel HD 5500
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div>
+                    <div className="mb-1 flex justify-between text-xs">
+                      <span className="text-zinc-200">Gamma</span>
+                      <span className="font-mono-num text-zinc-400">
+                        {(draft.gamma ?? 1.0).toFixed(2)}
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      className="f1-slider"
+                      min={0.7}
+                      max={1.45}
+                      step={0.05}
+                      value={draft.gamma ?? 1.0}
+                      onChange={(e) =>
+                        setDraft((p) => ({ ...p, gamma: parseFloat(e.target.value) }))
+                      }
+                    />
+                  </div>
+
+                  <div>
+                    <div className="mb-1 flex justify-between text-xs">
+                      <span className="text-zinc-200">Brightness</span>
+                      <span className="font-mono-num text-zinc-400">
+                        {Math.round((draft.exposure ?? 1.0) * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      className="f1-slider"
+                      min={0.65}
+                      max={1.45}
+                      step={0.05}
+                      value={draft.exposure ?? 1.0}
+                      onChange={(e) =>
+                        setDraft((p) => ({ ...p, exposure: parseFloat(e.target.value) }))
+                      }
+                    />
+                  </div>
+
+                  <div>
+                    <div className="mb-1 flex justify-between text-xs">
+                      <span className="text-zinc-200">Resolution Scale</span>
+                      <span className="font-mono-num text-zinc-400">
+                        {Math.round(
+                          (draft.resolutionScale ??
+                            VISUAL_PRESET_DEFAULTS[draft.quality].resolutionScale) *
+                            100
+                        )}
+                        %
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      className="f1-slider"
+                      min={0.5}
+                      max={1.25}
+                      step={0.05}
+                      value={
+                        draft.resolutionScale ??
+                        VISUAL_PRESET_DEFAULTS[draft.quality].resolutionScale
+                      }
+                      onChange={(e) =>
+                        setDraft((p) => ({ ...p, resolutionScale: parseFloat(e.target.value) }))
+                      }
+                    />
+                  </div>
+                </div>
+
+                <div className="mt-3 grid grid-cols-1 gap-2.5 border-t border-white/10 pt-3 sm:grid-cols-3">
+                  <div>
+                    <div className="mb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-zinc-400">
+                      Shadows
+                    </div>
+                    <div className="grid grid-cols-3 gap-1">
+                      {(['off', 'low', 'high'] as GraphicsOptionLevel[]).map((lvl) => {
+                        const active =
+                          (draft.shadows ?? VISUAL_PRESET_DEFAULTS[draft.quality].shadows) === lvl;
+                        return (
+                          <button
+                            key={lvl}
+                            type="button"
+                            onClick={() => setDraft((p) => ({ ...p, shadows: lvl }))}
+                            className={`rounded-sm border py-1 text-[10px] font-bold uppercase transition ${
+                              active
+                                ? 'border-[#e10600] bg-[#e10600]/20 text-white'
+                                : 'border-white/10 text-zinc-400 hover:border-white/30'
+                            }`}
+                          >
+                            {lvl}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="mb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-zinc-400">
+                      Reflections
+                    </div>
+                    <div className="grid grid-cols-3 gap-1">
+                      {(['off', 'low', 'high'] as GraphicsOptionLevel[]).map((lvl) => {
+                        const active =
+                          (draft.reflections ??
+                            VISUAL_PRESET_DEFAULTS[draft.quality].reflections) === lvl;
+                        return (
+                          <button
+                            key={lvl}
+                            type="button"
+                            onClick={() => setDraft((p) => ({ ...p, reflections: lvl }))}
+                            className={`rounded-sm border py-1 text-[10px] font-bold uppercase transition ${
+                              active
+                                ? 'border-[#e10600] bg-[#e10600]/20 text-white'
+                                : 'border-white/10 text-zinc-400 hover:border-white/30'
+                            }`}
+                          >
+                            {lvl}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="mb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-zinc-400">
+                      Track Detail
+                    </div>
+                    <div className="grid grid-cols-3 gap-1">
+                      {(['low', 'medium', 'high'] as DetailLevel[]).map((lvl) => {
+                        const active =
+                          (draft.detailLevel ??
+                            VISUAL_PRESET_DEFAULTS[draft.quality].detailLevel) === lvl;
+                        return (
+                          <button
+                            key={lvl}
+                            type="button"
+                            onClick={() => setDraft((p) => ({ ...p, detailLevel: lvl }))}
+                            className={`rounded-sm border py-1 text-[10px] font-bold uppercase transition ${
+                              active
+                                ? 'border-[#e10600] bg-[#e10600]/20 text-white'
+                                : 'border-white/10 text-zinc-400 hover:border-white/30'
+                            }`}
+                          >
+                            {lvl === 'medium' ? 'Med' : lvl}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mt-3 grid grid-cols-2 gap-2 border-t border-white/10 pt-3 sm:grid-cols-5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDraft((p) => ({
+                        ...p,
+                        autoFpsScale: !(p.autoFpsScale ?? true),
+                      }))
+                    }
+                    className={`flex flex-col items-center rounded-sm border px-2 py-1.5 transition ${
+                      (draft.autoFpsScale ?? true)
+                        ? 'border-emerald-400/60 bg-emerald-500/15 text-emerald-200'
+                        : 'border-white/12 text-zinc-400 hover:border-white/30'
+                    }`}
+                  >
+                    <span className="text-[9px] font-semibold uppercase tracking-[0.1em] opacity-80">
+                      Auto 60 FPS
+                    </span>
+                    <span className="text-[10px] font-bold uppercase">
+                      {(draft.autoFpsScale ?? true) ? 'On' : 'Off'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDraft((p) => ({
+                        ...p,
+                        mirrors: !(p.mirrors ?? VISUAL_PRESET_DEFAULTS[p.quality].mirrors),
+                      }))
+                    }
+                    className={`flex flex-col items-center rounded-sm border px-2 py-1.5 transition ${
+                      (draft.mirrors ?? VISUAL_PRESET_DEFAULTS[draft.quality].mirrors)
+                        ? 'border-emerald-400/60 bg-emerald-500/15 text-emerald-200'
+                        : 'border-white/12 text-zinc-400 hover:border-white/30'
+                    }`}
+                  >
+                    <span className="text-[9px] font-semibold uppercase tracking-[0.1em] opacity-80">
+                      Mirrors
+                    </span>
+                    <span className="text-[10px] font-bold uppercase">
+                      {(draft.mirrors ?? VISUAL_PRESET_DEFAULTS[draft.quality].mirrors)
+                        ? 'On'
+                        : 'Off'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDraft((p) => ({
+                        ...p,
+                        rainEffects: !(
+                          p.rainEffects ?? VISUAL_PRESET_DEFAULTS[p.quality].rainEffects
+                        ),
+                      }))
+                    }
+                    className={`flex flex-col items-center rounded-sm border px-2 py-1.5 transition ${
+                      (draft.rainEffects ?? VISUAL_PRESET_DEFAULTS[draft.quality].rainEffects)
+                        ? 'border-emerald-400/60 bg-emerald-500/15 text-emerald-200'
+                        : 'border-white/12 text-zinc-400 hover:border-white/30'
+                    }`}
+                  >
+                    <span className="text-[9px] font-semibold uppercase tracking-[0.1em] opacity-80">
+                      Rain FX
+                    </span>
+                    <span className="text-[10px] font-bold uppercase">
+                      {(draft.rainEffects ?? VISUAL_PRESET_DEFAULTS[draft.quality].rainEffects)
+                        ? 'On'
+                        : 'Off'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setDraft((p) => ({ ...p, postFx: !p.postFx }))}
+                    className={`flex flex-col items-center rounded-sm border px-2 py-1.5 transition ${
+                      draft.postFx
+                        ? 'border-amber-400/60 bg-amber-500/15 text-amber-200'
+                        : 'border-white/12 text-zinc-400 hover:border-white/30'
+                    }`}
+                  >
+                    <span className="text-[9px] font-semibold uppercase tracking-[0.1em] opacity-80">
+                      Bloom / AO
+                    </span>
+                    <span className="text-[10px] font-bold uppercase">
+                      {draft.postFx ? 'On' : 'Off'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setDraft((p) => ({ ...p, showFps: !p.showFps }))}
+                    className={`flex flex-col items-center rounded-sm border px-2 py-1.5 transition ${
+                      draft.showFps
+                        ? 'border-emerald-400/60 bg-emerald-500/15 text-emerald-200'
+                        : 'border-white/12 text-zinc-400 hover:border-white/30'
+                    }`}
+                  >
+                    <span className="text-[9px] font-semibold uppercase tracking-[0.1em] opacity-80">
+                      FPS Counter
+                    </span>
+                    <span className="text-[10px] font-bold uppercase">
+                      {draft.showFps ? 'On' : 'Off'}
+                    </span>
+                  </button>
                 </div>
               </div>
 

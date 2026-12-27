@@ -27,8 +27,8 @@ interface WeatherTargetSpec {
 export const WEATHER_STATE_SPECS: Readonly<Record<WeatherPreset, WeatherTargetSpec>> = Object.freeze({
   golden: Object.freeze({
     wetness: 0.0,
-    cloudCoverage: 0.08,
-    sunElevationDeg: 13.5,
+    cloudCoverage: 0.34,
+    sunElevationDeg: 9.0,
     ambientTempC: 23,
     trackTempC: 34,
     gripFactor: 1.0,
@@ -36,8 +36,8 @@ export const WEATHER_STATE_SPECS: Readonly<Record<WeatherPreset, WeatherTargetSp
   }),
   clear: Object.freeze({
     wetness: 0.0,
-    cloudCoverage: 0.0,
-    sunElevationDeg: 44.0,
+    cloudCoverage: 0.24,
+    sunElevationDeg: 48.0,
     ambientTempC: 27,
     trackTempC: 42,
     gripFactor: 1.0,
@@ -45,7 +45,7 @@ export const WEATHER_STATE_SPECS: Readonly<Record<WeatherPreset, WeatherTargetSp
   }),
   overcast: Object.freeze({
     wetness: 0.16,
-    cloudCoverage: 0.62,
+    cloudCoverage: 0.68,
     sunElevationDeg: 38.0,
     ambientTempC: 18,
     trackTempC: 25,
@@ -54,8 +54,8 @@ export const WEATHER_STATE_SPECS: Readonly<Record<WeatherPreset, WeatherTargetSp
   }),
   rain: Object.freeze({
     wetness: 1.0,
-    cloudCoverage: 0.95,
-    sunElevationDeg: 32.0,
+    cloudCoverage: 0.90,
+    sunElevationDeg: 30.0,
     ambientTempC: 14,
     trackTempC: 17,
     gripFactor: 0.89,

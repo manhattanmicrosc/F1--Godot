@@ -74,8 +74,10 @@ import {
   CameraMode,
   ControlSettings,
   DEFAULT_KEYBINDINGS_P2,
+  DetailLevel,
   FlagState,
   GamePhase,
+  GraphicsOptionLevel,
   LapRecord,
   NoticeMessage,
   RaceConfig,
@@ -83,6 +85,7 @@ import {
   TelemetrySnapshot,
   TIRE_SPECS,
   TireCompound,
+  VISUAL_PRESET_DEFAULTS,
   WeatherPreset,
 } from './types';
 import {
@@ -117,6 +120,20 @@ const isSoftwareGl = (() => {
     return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
   } catch {
     return true;
+  }
+})();
+
+const isIntegratedGpu = (() => {
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    if (!gl) return true;
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
+    const gpu = String(gl.getParameter(param));
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return /Intel.*(HD|UHD|Iris)|HD Graphics|Broadwell|Skylake|Haswell|Mali|Adreno/i.test(gpu);
+  } catch {
+    return false;
   }
 })();
 
@@ -225,6 +242,11 @@ export class ApexGameEngine {
   private lastGear = 1;
   private lastGearP2 = 1;
   private fpsSmooth = 60;
+  private frameTimeMsSmooth = 16.6;
+  private fpsWindowFrames = 0;
+  private fpsWindowStart = performance.now();
+  private fpsDisplay = 60;
+  private frameTimeDisplayMs = 16.6;
   private notice: NoticeMessage | null = null;
   private noticeSeq = 1;
   private prevTrackWarnings = 0;
@@ -240,9 +262,19 @@ export class ApexGameEngine {
   private startReactionLabel: string | null = null;
   private redFlagTimer = 0;
   private redFlagReason: string | null = null;
+  private blackFlagTimer = 0;
+  private blackFlagBanner: TelemetrySnapshot['blackFlagBanner'] = null;
   private collisionIncidents: CollisionIncident[] = [];
   private disposed = false;
   private isListeningForKey = false;
+  private modalOpen = false;
+  private sideMirrorRT: THREE.WebGLRenderTarget | null = null;
+  private rearMirrorP2RT: THREE.WebGLRenderTarget | null = null;
+  private mirrorBlitScene: THREE.Scene | null = null;
+  private mirrorBlitCam: THREE.OrthographicCamera | null = null;
+  private mirrorBlitMat: THREE.ShaderMaterial | null = null;
+  private mirrorBlitGeo: THREE.PlaneGeometry | null = null;
+  private sideMirrorBoundRigIdx = -1;
   private drsEnabledByRace = true;
   private commentary = new RaceCommentaryEngine();
   private voice = new VoiceAnnouncer();
@@ -254,6 +286,10 @@ export class ApexGameEngine {
   private adaptiveDpr = 1.0;
   private adaptiveTimer = 0;
   private visualFrameTick = 0;
+  private mirrorFrameTick = 0;
+  private shadowFrameTick = 0;
+  private didInitialMirrorRender = false;
+  private releaseTimers: Record<string, number> = {};
   private weatherState: WeatherState = createWeatherState('golden');
   private carLod = new LODManager();
   private sharedViews: SharedTelemetryViews | null = null;
@@ -335,22 +371,30 @@ export class ApexGameEngine {
     this.cameraModeP2 = initialSettings.defaultCamera;
     this.onTelemetry = onTelemetry;
 
+    const initShadows = this.getEffectiveShadows(initialSettings);
+    const initDetail = this.getEffectiveDetail(initialSettings);
+    const initPostFx = Boolean(initialSettings.postFx);
+
     this.renderer = new THREE.WebGLRenderer({
-      antialias: !isSoftwareGl && initialSettings.quality === 'high',
+      antialias: !isSoftwareGl && !isIntegratedGpu && initPostFx && initialSettings.quality === 'high',
       powerPreference: 'high-performance',
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.06;
-    const targetDpr = this.getTargetDpr(initialSettings.quality);
+    const targetDpr = this.getTargetDpr(initialSettings);
     this.adaptiveDpr = targetDpr;
     this.renderer.setPixelRatio(targetDpr);
     this.renderer.setSize(
       container.clientWidth || window.innerWidth,
       container.clientHeight || window.innerHeight
     );
-    this.renderer.shadowMap.enabled = !isSoftwareGl && initialSettings.quality !== 'low';
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.enabled = !isSoftwareGl && initShadows !== 'off';
+    // PCFShadowMap is dramatically faster than PCFSoftShadowMap on Intel HD 5500
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    // Prevent rear-view mirror pass from re-rendering the entire shadow map a second time per frame!
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.needsUpdate = this.renderer.shadowMap.enabled;
     container.appendChild(this.renderer.domElement);
 
     this.renderer.domElement.addEventListener('webglcontextlost', (e) => e.preventDefault());
@@ -363,40 +407,41 @@ export class ApexGameEngine {
       Math.max(1, container.clientHeight || window.innerHeight);
     this.camera = new THREE.PerspectiveCamera(initialSettings.fovBase, aspect, 0.14, 6200);
     this.cameraP2 = new THREE.PerspectiveCamera(initialSettings.fovBase, aspect, 0.14, 6200);
-    this.rearCamera = new THREE.PerspectiveCamera(62, 4.0, 0.25, 650);
-    this.rearCameraP2 = new THREE.PerspectiveCamera(62, 3.6, 0.25, 650);
+    this.rearCamera = new THREE.PerspectiveCamera(62, 4.0, 0.25, 155);
+    this.rearCameraP2 = new THREE.PerspectiveCamera(62, 3.6, 0.25, 155);
 
     this.hemiLight = new THREE.HemisphereLight(0xb2d8fa, 0x3f4a37, 0.92);
     this.scene.add(this.hemiLight);
 
-    this.dirLight = new THREE.DirectionalLight(0xfff4dd, 2.25);
+    this.dirLight = new THREE.DirectionalLight(0xfff4dd, 3.85);
     this.dirLight.position.set(140, 180, 90);
     this.dirLight.castShadow = this.renderer.shadowMap.enabled;
-    const shadowRes = !isSoftwareGl && initialSettings.quality === 'high' ? 2048 : 1024;
+    const shadowRes = !isSoftwareGl && initShadows === 'high' ? 1024 : 512;
     this.dirLight.shadow.mapSize.set(shadowRes, shadowRes);
-    this.dirLight.shadow.camera.near = 15;
-    this.dirLight.shadow.camera.far = 300;
-    const d = initialSettings.quality === 'high' ? 25 : 30;
+    this.dirLight.shadow.camera.near = 12;
+    this.dirLight.shadow.camera.far = 280;
+    const d = initShadows === 'high' ? 28 : 22;
     this.dirLight.shadow.camera.left = -d;
     this.dirLight.shadow.camera.right = d;
     this.dirLight.shadow.camera.top = d;
     this.dirLight.shadow.camera.bottom = -d;
-    this.dirLight.shadow.bias = -0.00018;
-    this.dirLight.shadow.normalBias = 0.022;
-    this.dirLight.shadow.radius = 2.4;
+    this.dirLight.shadow.bias = -0.00025;
+    this.dirLight.shadow.normalBias = 0.03;
+    this.dirLight.shadow.radius = 1.6;
     this.scene.add(this.dirLight);
     this.scene.add(this.dirLight.target);
 
-    this.rimLight = new THREE.DirectionalLight(0x9bc4f0, 0.56);
-    this.rimLight.position.set(-140, 68, -90);
+    // Keep opposing rim light detached from scene so Three.js compiles NUM_DIR_LIGHTS=1 (2x faster direct light shaders)
+    this.rimLight = new THREE.DirectionalLight(0x9bc4f0, 0);
+    this.rimLight.position.set(0, 100, 0);
     this.rimLight.castShadow = false;
-    this.scene.add(this.rimLight);
+    this.rimLight.visible = false;
 
     const hwAniso = this.renderer.capabilities.getMaxAnisotropy();
     const maxAniso =
-      initialSettings.quality === 'low'
+      initDetail === 'low'
         ? 1
-        : initialSettings.quality === 'medium'
+        : initDetail === 'medium'
         ? Math.min(2, hwAniso)
         : Math.min(4, hwAniso);
     const carbonTex = createCarbonTextures(maxAniso);
@@ -415,8 +460,47 @@ export class ApexGameEngine {
       tireTreadTex,
       tireTex,
       maxAniso,
-      carbonTex.bumpMap
+      carbonTex.bumpMap,
+      undefined,
+      carbonTex.normalMap,
+      carbonTex.roughnessMap
     );
+    if (!isSoftwareGl) {
+      const mW = isIntegratedGpu ? 160 : 224;
+      const mH = isIntegratedGpu ? 52 : 72;
+      this.sideMirrorRT = new THREE.WebGLRenderTarget(mW, mH, {
+        minFilter: THREE.LinearFilter,
+        magFilter: THREE.LinearFilter,
+        depthBuffer: true,
+        stencilBuffer: false,
+      });
+      this.mirrorBlitCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+      this.mirrorBlitGeo = new THREE.PlaneGeometry(2, 2);
+      this.mirrorBlitMat = new THREE.ShaderMaterial({
+        depthTest: false,
+        depthWrite: false,
+        uniforms: {
+          tMirror: { value: this.sideMirrorRT.texture },
+        },
+        vertexShader: `
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            gl_Position = vec4(position.xy, 0.0, 1.0);
+          }
+        `,
+        fragmentShader: `
+          uniform sampler2D tMirror;
+          varying vec2 vUv;
+          void main() {
+            // Horizontal flip (1.0 - vUv.x) yields true mirror reflection without breaking backface culling
+            gl_FragColor = texture2D(tMirror, vec2(1.0 - vUv.x, vUv.y));
+          }
+        `,
+      });
+      this.mirrorBlitScene = new THREE.Scene();
+      this.mirrorBlitScene.add(new THREE.Mesh(this.mirrorBlitGeo, this.mirrorBlitMat));
+    }
 
     this.scene.add(this.carGroup);
 
@@ -481,6 +565,7 @@ export class ApexGameEngine {
         Math.max(1, container.clientHeight || window.innerHeight),
         initialSettings.quality
       );
+      this.postProcessing.setQuality(initialSettings.quality, Boolean(initialSettings.postFx));
       this.postProcessing.applyWeather(initialConfig.weather ?? 'golden');
       this.renderer.compile(this.scene, this.camera);
     }
@@ -490,11 +575,56 @@ export class ApexGameEngine {
     this.loop();
   }
 
-  private getTargetDpr(quality: ControlSettings['quality']): number {
+  private getEffectiveShadows(s: ControlSettings): GraphicsOptionLevel {
+    return s.shadows ?? VISUAL_PRESET_DEFAULTS[s.quality].shadows;
+  }
+
+  private getEffectiveReflections(s: ControlSettings): GraphicsOptionLevel {
+    return s.reflections ?? VISUAL_PRESET_DEFAULTS[s.quality].reflections;
+  }
+
+  private getEffectiveDetail(s: ControlSettings): DetailLevel {
+    return s.detailLevel ?? VISUAL_PRESET_DEFAULTS[s.quality].detailLevel;
+  }
+
+  private getEffectiveMirrors(s: ControlSettings): boolean {
+    return s.mirrors ?? VISUAL_PRESET_DEFAULTS[s.quality].mirrors;
+  }
+
+  private getEffectiveRainEffects(s: ControlSettings): boolean {
+    return s.rainEffects ?? VISUAL_PRESET_DEFAULTS[s.quality].rainEffects;
+  }
+
+  private getEffectiveExposure(): number {
+    const preset = this.atmosphere.preset;
+    const baseWeather =
+      this.atmosphere.exposure *
+      (preset === 'golden' ? 1.08 : preset === 'rain' ? 1.08 : preset === 'overcast' ? 1.02 : 1.05);
+    const userExposure = this.settings.exposure ?? 1.0;
+    const userGamma = this.settings.gamma ?? 1.0;
+    const gammaGain = Math.pow(Math.max(0.5, userGamma), 1.15);
+    return THREE.MathUtils.clamp(baseWeather * userExposure * gammaGain, 0.45, 2.25);
+  }
+
+  private getEffectiveEnvIntensity(): number {
+    const refl = this.getEffectiveReflections(this.settings);
+    const reflMul = refl === 'off' ? 0.24 : refl === 'low' ? 0.65 : 1.0;
+    const presetBase =
+      this.atmosphere.preset === 'rain'
+        ? 1.45
+        : this.atmosphere.preset === 'golden'
+          ? 1.28
+          : this.atmosphere.preset === 'overcast'
+            ? 0.78
+            : 0.96;
+    return presetBase * reflMul;
+  }
+
+  private getTargetDpr(s: ControlSettings): number {
     if (isSoftwareGl) return 1;
-    if (quality === 'low') return 0.75;
-    if (quality === 'medium') return 1.0;
-    return Math.min(window.devicePixelRatio || 1, 1.5);
+    const scale = s.resolutionScale ?? VISUAL_PRESET_DEFAULTS[s.quality].resolutionScale;
+    const baseCap = isIntegratedGpu ? 1.0 : Math.min(window.devicePixelRatio || 1, 1.25);
+    return Math.round(THREE.MathUtils.clamp(baseCap * scale, 0.5, 1.35) * 100) / 100;
   }
 
   private initStandingsWorker(): void {
@@ -670,6 +800,8 @@ export class ApexGameEngine {
       c.mandatoryStopDone = (flags & FLAG_BIT.MANDATORY_STOP_DONE) !== 0;
       c.pitSpeedPenalized = (flags & FLAG_BIT.PIT_SPEED_PENALIZED) !== 0;
       c.drsAvailable = (flags & FLAG_BIT.DRS_AVAILABLE) !== 0;
+      c.disqualified = (flags & FLAG_BIT.DISQUALIFIED) !== 0;
+      c.driveThroughPending = (flags & FLAG_BIT.DRIVE_THROUGH) !== 0;
       c.lap = Math.round(data[base + CAR_SLOT.LAP]);
       c.totalProgress = data[base + CAR_SLOT.TOTAL_PROGRESS];
       c.s = ((c.totalProgress % 1) + 1) % 1;
@@ -690,6 +822,8 @@ export class ApexGameEngine {
         c.gravityLoadKg = m.gravityLoadKg;
         c.slipstreamFactor = m.slipstreamFactor;
         c.turbulenceFactor = m.turbulenceFactor;
+        if (m.stewardPoints !== undefined) c.stewardPoints = m.stewardPoints;
+        if (m.dsqReason !== undefined) c.dsqReason = m.dsqReason;
       }
     }
     return true;
@@ -798,7 +932,43 @@ export class ApexGameEngine {
         if (!culprit || !victim) continue;
         const culpritTag = culprit.isPlayer ? 'YOU' : culprit.isPlayer2 ? 'P2' : culprit.driver.code;
         const victimTag = victim.isPlayer ? 'YOU' : victim.isPlayer2 ? 'P2' : victim.driver.code;
-        if (inc.severity === 'red_flag') {
+        const nowMs = performance.now();
+        if (inc.severity === 'dsq') {
+          this.blackFlagTimer = 6.5;
+          this.blackFlagBanner = {
+            culpritCode: culprit.driver.code,
+            teamShort: culprit.team.shortName,
+            reason: inc.reason,
+            isPlayer: culprit.isPlayer || Boolean(culprit.isPlayer2),
+          };
+          this.pushNotice(
+            `BLACK FLAG · ${culpritTag} DISQUALIFIED`,
+            `${inc.reason} — removed from classification`,
+            'penalty',
+            6.5
+          );
+          this.commentary.onBlackFlag(
+            culprit.driver.code,
+            culprit.team.shortName,
+            inc.reason,
+            culprit.isPlayer || Boolean(culprit.isPlayer2),
+            nowMs
+          );
+        } else if (inc.severity === 'drive_through') {
+          this.pushNotice(
+            `DRIVE-THROUGH PENALTY · ${culpritTag}`,
+            `${inc.reason} (${victimTag}) — serve in pit lane`,
+            'penalty',
+            5.0
+          );
+          this.commentary.onPenalty(
+            culprit.driver.code,
+            culprit.team.shortName,
+            'DRIVE-THROUGH PENALTY',
+            inc.reason,
+            nowMs
+          );
+        } else if (inc.severity === 'red_flag') {
           this.redFlagTimer = 4.6;
           this.redFlagReason = `${culpritTag} & ${victimTag} — ${inc.reason}`;
           this.pushNotice(
@@ -807,12 +977,13 @@ export class ApexGameEngine {
             'penalty',
             4.6
           );
-          this.commentary.onContact(culprit.driver.code, victim.driver.code, true, performance.now());
+          this.commentary.onContact(culprit.driver.code, victim.driver.code, true, nowMs);
         } else if (inc.severity === 'penalty_10s') {
           this.pushNotice(`FIA STEWARDS · ${culpritTag} +10.0s`, `${inc.reason} (${victimTag})`, 'penalty', 4.2);
-          this.commentary.onContact(culprit.driver.code, victim.driver.code, true, performance.now());
+          this.commentary.onPenalty(culprit.driver.code, culprit.team.shortName, '10-second time penalty', inc.reason, nowMs);
         } else if (inc.severity === 'penalty_5s') {
           this.pushNotice(`FIA STEWARDS · ${culpritTag} +5.0s`, `${inc.reason} (${victimTag})`, 'penalty', 3.8);
+          this.commentary.onPenalty(culprit.driver.code, culprit.team.shortName, '5-second time penalty', inc.reason, nowMs);
         } else {
           this.pushNotice(`STEWARDS WARNING · ${culpritTag}`, `${inc.reason} with ${victimTag}`, 'warning', 2.8);
         }
@@ -977,7 +1148,31 @@ export class ApexGameEngine {
     ap.points.geometry.attributes.position.needsUpdate = true;
   }
 
+  private clearAllReleaseTimers(): void {
+    for (const key of Object.keys(this.releaseTimers)) {
+      window.clearTimeout(this.releaseTimers[key]);
+      delete this.releaseTimers[key];
+    }
+  }
+
+  private cancelKeyRelease(key: string): void {
+    const id = this.releaseTimers[key];
+    if (id !== undefined) {
+      window.clearTimeout(id);
+      delete this.releaseTimers[key];
+    }
+  }
+
+  private scheduleKeyRelease(key: string, fn: () => void, delayMs = 38): void {
+    this.cancelKeyRelease(key);
+    this.releaseTimers[key] = window.setTimeout(() => {
+      delete this.releaseTimers[key];
+      fn();
+    }, delayMs);
+  }
+
   private clearHeldInputs(): void {
+    this.clearAllReleaseTimers();
     this.input.throttleHeld = false;
     this.input.brakeHeld = false;
     this.input.reverseHeld = false;
@@ -1013,23 +1208,24 @@ export class ApexGameEngine {
     const envBuilt = createReflectionEnvironmentScene(atmo, this.trackData.def);
     const envScene = envBuilt.scene;
 
-    // HDR overhead studio sheen ribbons (authentic glossy highlights across RB22 nose & sidepods)
-    const stripGeo = new THREE.PlaneGeometry(20, 2.4);
-    const stripColor = new THREE.Color(
-      atmo.preset === 'golden' ? 0xffe4b8 : atmo.preset === 'rain' ? 0xdbeafe : 0xffffff
-    );
-    const stripIntensity = atmo.preset === 'rain' ? 1.85 : atmo.preset === 'overcast' ? 1.4 : 2.6;
+    // Single sun-aligned HDR highlight lobe so glossy clearcoat reflections originate strictly from the sun
+    const stripGeo = new THREE.PlaneGeometry(18, 3.2);
+    const stripColor = new THREE.Color(atmo.sunColor);
+    const stripIntensity = atmo.preset === 'rain' ? 1.15 : atmo.preset === 'overcast' ? 1.25 : 2.9;
     const stripMat = new THREE.MeshBasicMaterial({
       color: stripColor.multiplyScalar(stripIntensity),
       side: THREE.DoubleSide,
     });
+    const envElev = THREE.MathUtils.degToRad(Math.max(12, atmo.sunElevation));
+    const envAz = THREE.MathUtils.degToRad(atmo.sunAzimuth);
     const stripA = new THREE.Mesh(stripGeo, stripMat);
-    stripA.position.set(0, 14, 7.5);
+    stripA.position.set(
+      Math.cos(envElev) * Math.sin(envAz) * 16,
+      Math.sin(envElev) * 16,
+      Math.cos(envElev) * Math.cos(envAz) * 16
+    );
     stripA.lookAt(0, 0, 0);
-    const stripB = new THREE.Mesh(stripGeo, stripMat);
-    stripB.position.set(0, 14, -7.5);
-    stripB.lookAt(0, 0, 0);
-    envScene.add(stripA, stripB);
+    envScene.add(stripA);
 
     const nextTarget = this.pmremGenerator.fromScene(envScene, 0.022);
     if (this.pmremTarget) {
@@ -1037,14 +1233,7 @@ export class ApexGameEngine {
     }
     this.pmremTarget = nextTarget;
     this.scene.environment = nextTarget.texture;
-    this.scene.environmentIntensity =
-      atmo.preset === 'rain'
-        ? 1.32
-        : atmo.preset === 'golden'
-        ? 1.26
-        : atmo.preset === 'overcast'
-        ? 0.96
-        : 1.16;
+    this.scene.environmentIntensity = this.getEffectiveEnvIntensity();
 
     envBuilt.dispose();
     stripGeo.dispose();
@@ -1063,26 +1252,26 @@ export class ApexGameEngine {
     this.hemiLight.intensity = atmo.hemiIntensity;
     this.dirLight.color.set(atmo.sunColor);
     this.dirLight.intensity = atmo.sunIntensity;
-    this.renderer.toneMappingExposure =
-      atmo.exposure * (preset === 'golden' ? 1.08 : preset === 'rain' ? 1.08 : preset === 'overcast' ? 1.02 : 1.05);
+    this.renderer.toneMappingExposure = this.getEffectiveExposure();
 
     const elevRad = THREE.MathUtils.degToRad(atmo.sunElevation);
     const azRad = THREE.MathUtils.degToRad(atmo.sunAzimuth);
     const sx = Math.cos(elevRad) * Math.sin(azRad);
     const sy = Math.sin(elevRad);
     const sz = Math.cos(elevRad) * Math.cos(azRad);
-    this.dirLight.position.set(sx * 200, sy * 200, sz * 200);
-    this.rimLight.position.set(-sx * 160, Math.max(0.32, sy) * 110, -sz * 160);
-    this.rimLight.color.set(
-      preset === 'golden' ? '#b8d0f7' : preset === 'rain' ? '#c2dbf7' : preset === 'overcast' ? '#cbd5e1' : '#d6e9ff'
-    );
-    this.rimLight.intensity = preset === 'golden' ? 0.92 : preset === 'rain' ? 0.84 : 0.64;
+    this.dirLight.position.set(sx * 140, sy * 140, sz * 140);
+    this.dirLight.shadow.radius =
+      preset === 'clear' ? 1.4 : preset === 'golden' ? 1.8 : preset === 'overcast' ? 3.2 : 3.6;
+    this.rimLight.intensity = 0;
 
     this.bakeSkyEnvironment(atmo);
     this.postProcessing?.applyWeather(preset);
 
     const ap = this.ambientParticles;
-    const showAmbient = atmo.ambientParticles === 'rain' && atmo.ambientCount > 0;
+    const showAmbient =
+      this.getEffectiveRainEffects(this.settings) &&
+      atmo.ambientParticles === 'rain' &&
+      atmo.ambientCount > 0;
     ap.points.visible = showAmbient;
     ap.material.color.set(atmo.ambientColor);
     ap.material.opacity = showAmbient ? atmo.ambientOpacity : 0;
@@ -1131,16 +1320,17 @@ export class ApexGameEngine {
     const initMode = isTesting ? 'testing' : (this.raceConfig.sessionMode ?? 'race');
     this.trackData.initEvolution(weatherPreset, initMode === 'qualifying' || initMode === 'race');
     const hwAniso = this.renderer.capabilities.getMaxAnisotropy();
+    const detailLvl = this.getEffectiveDetail(this.settings);
     const maxAniso =
-      this.settings.quality === 'low'
+      detailLvl === 'low'
         ? 1
-        : this.settings.quality === 'medium'
+        : detailLvl === 'medium'
         ? Math.min(2, hwAniso)
         : Math.min(4, hwAniso);
     this.envRig = buildCircuitEnvironment(
       this.trackData,
       maxAniso,
-      this.settings.quality,
+      detailLvl,
       weatherPreset
     );
     this.scene.add(this.envRig.group);
@@ -1264,6 +1454,8 @@ export class ApexGameEngine {
         yaw = slot.yaw;
       }
 
+      const effShadows = this.getEffectiveShadows(this.settings);
+      const effRefl = this.getEffectiveReflections(this.settings);
       const rig = buildF1Car(
         team,
         driver,
@@ -1272,10 +1464,11 @@ export class ApexGameEngine {
         isHuman,
         this.renderer.shadowMap.enabled &&
           (isHuman ||
-            (this.settings.quality === 'high' && gridIdx < 6) ||
-            (this.settings.quality === 'medium' && gridIdx < 2)),
+            (effShadows === 'high' && gridIdx < 5) ||
+            (effShadows === 'low' && gridIdx < 2)),
         isHuman ? 'hero' : 'ai',
-        (isHuman && this.settings.quality !== 'low') || this.settings.quality === 'high',
+        // Keep expensive MeshPhysicalMaterial clearcoat strictly on player hero car on discrete GPUs
+        isHuman && effRefl === 'high' && !isIntegratedGpu,
         this.renderer.shadowMap.enabled
       );
 
@@ -1359,6 +1552,11 @@ export class ApexGameEngine {
         offTrackTimer: 0,
         pitSpeedPenalized: false,
         wrongWay: false,
+        wrongWayTimer: 0,
+        stewardPoints: 0,
+        driveThroughPending: false,
+        disqualified: false,
+        dsqReason: undefined,
         finished: false,
         finishTime: 0,
         jumpStart: false,
@@ -1403,6 +1601,9 @@ export class ApexGameEngine {
     this.startReactionLabel = null;
     this.redFlagTimer = 0;
     this.redFlagReason = null;
+    this.blackFlagTimer = 0;
+    this.blackFlagBanner = null;
+    this.sideMirrorBoundRigIdx = -1;
     this.notice = null;
 
     if (resetToOpening) {
@@ -1433,8 +1634,36 @@ export class ApexGameEngine {
     this.isListeningForKey = active;
   }
 
+  public setModalOpen(open: boolean): void {
+    this.modalOpen = open;
+    if (open) {
+      this.clearHeldInputs();
+    }
+  }
+
   public updateSettings(next: ControlSettings): void {
+    const prevShadows = this.getEffectiveShadows(this.settings);
+    const prevRefl = this.getEffectiveReflections(this.settings);
+    const prevDetail = this.getEffectiveDetail(this.settings);
+    const prevScale = this.settings.resolutionScale ?? VISUAL_PRESET_DEFAULTS[this.settings.quality].resolutionScale;
+    const prevPostFx = Boolean(this.settings.postFx);
+    const prevRainFx = this.getEffectiveRainEffects(this.settings);
+
+    const nextShadows = this.getEffectiveShadows(next);
+    const nextRefl = this.getEffectiveReflections(next);
+    const nextDetail = this.getEffectiveDetail(next);
+    const nextScale = next.resolutionScale ?? VISUAL_PRESET_DEFAULTS[next.quality].resolutionScale;
+    const nextPostFx = Boolean(next.postFx);
+    const nextRainFx = this.getEffectiveRainEffects(next);
+
     const qualityChanged = next.quality !== this.settings.quality;
+    const shadowsChanged = nextShadows !== prevShadows;
+    const reflChanged = nextRefl !== prevRefl;
+    const detailChanged = nextDetail !== prevDetail;
+    const scaleChanged = Math.abs(nextScale - prevScale) > 0.005;
+    const postFxChanged = nextPostFx !== prevPostFx;
+    const rainFxChanged = nextRainFx !== prevRainFx;
+
     this.settings = next;
     this.physicsWorker?.postMessage({ type: 'settings', settings: next } satisfies PhysicsWorkerCommand);
     this.audio.setVolume(next.masterVolume, next.muted);
@@ -1445,37 +1674,61 @@ export class ApexGameEngine {
     if (this.phase !== 'testing') {
       this.cameraMode = next.defaultCamera;
     }
-    if (qualityChanged) {
-      const dpr = this.getTargetDpr(next.quality);
+
+    // Live zero-rebuild updates: Gamma, Brightness/Exposure, Reflections intensity, Rain particles
+    this.renderer.toneMappingExposure = this.getEffectiveExposure();
+    if (reflChanged) {
+      this.scene.environmentIntensity = this.getEffectiveEnvIntensity();
+    }
+    if (rainFxChanged) {
+      this.ambientParticles.points.visible =
+        nextRainFx && this.atmosphere.ambientParticles === 'rain' && this.atmosphere.ambientCount > 0;
+    }
+
+    if (qualityChanged || scaleChanged || postFxChanged) {
+      const dpr = this.getTargetDpr(next);
       this.adaptiveDpr = dpr;
       this.renderer.setPixelRatio(dpr);
-      this.renderer.shadowMap.enabled = !isSoftwareGl && next.quality !== 'low';
-      this.dirLight.castShadow = this.renderer.shadowMap.enabled;
-      const sRes = !isSoftwareGl && next.quality === 'high' ? 2048 : 1024;
-      if (this.dirLight.shadow.mapSize.x !== sRes) {
-        this.dirLight.shadow.mapSize.set(sRes, sRes);
-        const d = next.quality === 'high' ? 25 : 30;
-        this.dirLight.shadow.camera.left = -d;
-        this.dirLight.shadow.camera.right = d;
-        this.dirLight.shadow.camera.top = d;
-        this.dirLight.shadow.camera.bottom = -d;
-        this.dirLight.shadow.camera.near = 15;
-        this.dirLight.shadow.camera.far = 300;
-        this.dirLight.shadow.camera.updateProjectionMatrix();
-        this.dirLight.shadow.bias = -0.00018;
-        this.dirLight.shadow.normalBias = 0.022;
-        this.dirLight.shadow.radius = 2.4;
-        this.dirLight.shadow.map?.dispose();
-        this.dirLight.shadow.map = null;
-      }
       if (this.postProcessing) {
-        this.postProcessing.setQuality(next.quality);
+        this.postProcessing.setQuality(next.quality, nextPostFx);
         this.postProcessing.setSize(
           this.container.clientWidth || window.innerWidth,
           Math.max(1, this.container.clientHeight || window.innerHeight),
           dpr
         );
       }
+    }
+
+    if (qualityChanged || shadowsChanged) {
+      this.renderer.shadowMap.enabled = !isSoftwareGl && nextShadows !== 'off';
+      this.dirLight.castShadow = this.renderer.shadowMap.enabled;
+      const sRes = !isSoftwareGl && nextShadows === 'high' ? 1024 : 512;
+      if (this.dirLight.shadow.mapSize.x !== sRes) {
+        this.dirLight.shadow.mapSize.set(sRes, sRes);
+        const d = nextShadows === 'high' ? 28 : 22;
+        this.dirLight.shadow.camera.left = -d;
+        this.dirLight.shadow.camera.right = d;
+        this.dirLight.shadow.camera.top = d;
+        this.dirLight.shadow.camera.bottom = -d;
+        this.dirLight.shadow.camera.near = 12;
+        this.dirLight.shadow.camera.far = 280;
+        this.dirLight.shadow.camera.updateProjectionMatrix();
+        this.dirLight.shadow.bias = -0.00025;
+        this.dirLight.shadow.normalBias = 0.03;
+        this.dirLight.shadow.radius =
+          this.atmosphere.preset === 'clear'
+            ? 1.4
+            : this.atmosphere.preset === 'golden'
+              ? 1.8
+              : this.atmosphere.preset === 'overcast'
+                ? 3.2
+                : 3.6;
+        this.dirLight.shadow.map?.dispose();
+        this.dirLight.shadow.map = null;
+      }
+    }
+
+    if (qualityChanged || shadowsChanged || detailChanged) {
       this.rebuildWorld(this.phase === 'opening');
     }
   }
@@ -2023,7 +2276,7 @@ export class ApexGameEngine {
   }
 
   private handleKeyDown(e: KeyboardEvent): void {
-    if (this.isListeningForKey) return;
+    if (this.isListeningForKey || this.modalOpen) return;
     const kb = this.settings.keyBindings;
     const kb2 = this.settings.keyBindingsP2 ?? DEFAULT_KEYBINDINGS_P2;
     const twoP = Boolean(this.raceConfig.twoPlayer) && this.phase !== 'testing';
@@ -2091,6 +2344,7 @@ export class ApexGameEngine {
 
     // Player 1 bindings (fallback arrow keys only fire in 1P when unbound elsewhere)
     if (code === kb.throttle || (!twoP && code === 'ArrowUp' && !this.isBoundAnywhere('ArrowUp'))) {
+      this.cancelKeyRelease('p1_throttle');
       if (
         !e.repeat &&
         this.phase === 'racing' &&
@@ -2112,15 +2366,21 @@ export class ApexGameEngine {
       this.input.throttleHeld = true;
     }
     if (code === kb.brake || (!twoP && code === 'Space' && !this.isBoundAnywhere('Space'))) {
+      // Braking cancels throttle immediately with zero debounce delay
+      this.cancelKeyRelease('p1_throttle');
+      this.input.throttleHeld = false;
       this.input.brakeHeld = true;
     }
     if (code === kb.reverse || (!twoP && code === 'ArrowDown' && !this.isBoundAnywhere('ArrowDown'))) {
+      this.cancelKeyRelease('p1_reverse');
       this.input.reverseHeld = true;
     }
     if (code === kb.steerLeft || (!twoP && code === 'ArrowLeft' && !this.isBoundAnywhere('ArrowLeft'))) {
+      this.cancelKeyRelease('p1_left');
       this.input.leftHeld = true;
     }
     if (code === kb.steerRight || (!twoP && code === 'ArrowRight' && !this.isBoundAnywhere('ArrowRight'))) {
+      this.cancelKeyRelease('p1_right');
       this.input.rightHeld = true;
     }
     if (code === kb.ers) this.input.ersHeld = true;
@@ -2128,7 +2388,10 @@ export class ApexGameEngine {
 
     // Player 2 bindings (2P vertical split-screen)
     if (twoP) {
-      if (code === kb2.throttle) this.inputP2.throttleHeld = true;
+      if (code === kb2.throttle) {
+        this.cancelKeyRelease('p2_throttle');
+        this.inputP2.throttleHeld = true;
+      }
       if (code === kb2.brake) this.inputP2.brakeHeld = true;
       if (code === kb2.reverse) this.inputP2.reverseHeld = true;
       if (code === kb2.steerLeft) this.inputP2.leftHeld = true;
@@ -2209,26 +2472,39 @@ export class ApexGameEngine {
       else if (code === 'ShiftLeft' || code === 'ShiftRight') this.freeCamKeys.fast = false;
     }
 
+    // Debounce keyup on driving keys to eliminate X11/Linux Firefox auto-repeat flicker (70/80/100)
     if (code === kb.throttle || (!twoP && code === 'ArrowUp' && !this.isBoundAnywhere('ArrowUp'))) {
-      this.input.throttleHeld = false;
+      this.scheduleKeyRelease('p1_throttle', () => {
+        this.input.throttleHeld = false;
+      }, 42);
     }
     if (code === kb.brake || (!twoP && code === 'Space' && !this.isBoundAnywhere('Space'))) {
       this.input.brakeHeld = false;
     }
     if (code === kb.reverse || (!twoP && code === 'ArrowDown' && !this.isBoundAnywhere('ArrowDown'))) {
-      this.input.reverseHeld = false;
+      this.scheduleKeyRelease('p1_reverse', () => {
+        this.input.reverseHeld = false;
+      }, 32);
     }
     if (code === kb.steerLeft || (!twoP && code === 'ArrowLeft' && !this.isBoundAnywhere('ArrowLeft'))) {
-      this.input.leftHeld = false;
+      this.scheduleKeyRelease('p1_left', () => {
+        this.input.leftHeld = false;
+      }, 28);
     }
     if (code === kb.steerRight || (!twoP && code === 'ArrowRight' && !this.isBoundAnywhere('ArrowRight'))) {
-      this.input.rightHeld = false;
+      this.scheduleKeyRelease('p1_right', () => {
+        this.input.rightHeld = false;
+      }, 28);
     }
     if (code === kb.ers) this.input.ersHeld = false;
     if (code === kb.lookBack) this.input.lookBackHeld = false;
 
     if (twoP) {
-      if (code === kb2.throttle) this.inputP2.throttleHeld = false;
+      if (code === kb2.throttle) {
+        this.scheduleKeyRelease('p2_throttle', () => {
+          this.inputP2.throttleHeld = false;
+        }, 42);
+      }
       if (code === kb2.brake) this.inputP2.brakeHeld = false;
       if (code === kb2.reverse) this.inputP2.reverseHeld = false;
       if (code === kb2.steerLeft) this.inputP2.leftHeld = false;
@@ -2328,20 +2604,36 @@ export class ApexGameEngine {
     const now = performance.now();
     const rawDt = Math.min(0.05, Math.max(0.001, (now - this.lastTime) / 1000));
     this.lastTime = now;
-    this.fpsSmooth = this.fpsSmooth * 0.92 + (1 / rawDt) * 0.08;
+    // Accurate rolling 450ms FPS counter (unclamped real frame rate)
+    this.fpsWindowFrames++;
+    const fpsElapsedMs = now - this.fpsWindowStart;
+    if (fpsElapsedMs >= 450) {
+      this.fpsDisplay = Math.max(1, Math.round((this.fpsWindowFrames * 1000) / fpsElapsedMs));
+      this.frameTimeDisplayMs = Math.round((fpsElapsedMs / this.fpsWindowFrames) * 10) / 10;
+      this.fpsSmooth = this.fpsDisplay;
+      this.frameTimeMsSmooth = this.frameTimeDisplayMs;
+      this.fpsWindowFrames = 0;
+      this.fpsWindowStart = now;
+    }
 
-    // Dynamic adaptive resolution scaling: keeps higher quality presets smooth on low-end GPUs
-    if (!isSoftwareGl && this.settings.quality !== 'low' && (this.phase === 'racing' || this.phase === 'testing')) {
+    // Adaptive resolution scaling targeting 60 FPS avg even on Intel HD 5500 (Dell Latitude E7250)
+    const autoScaleOn = this.settings.autoFpsScale ?? true;
+    if (!isSoftwareGl && autoScaleOn && (this.phase === 'racing' || this.phase === 'testing')) {
       this.adaptiveTimer += rawDt;
-      if (this.adaptiveTimer >= 1.2) {
+      if (this.adaptiveTimer >= 0.95) {
         this.adaptiveTimer = 0;
-        const target = this.getTargetDpr(this.settings.quality);
-        const minDpr = this.settings.quality === 'high' ? 0.85 : 0.72;
+        const target = this.getTargetDpr(this.settings);
+        const minDpr =
+          this.settings.quality === 'high'
+            ? 0.76
+            : this.settings.quality === 'medium'
+              ? 0.68
+              : 0.58;
         let nextDpr = this.adaptiveDpr;
-        if (this.fpsSmooth < 38) nextDpr = Math.max(minDpr, this.adaptiveDpr - 0.12);
-        else if (this.fpsSmooth < 46) nextDpr = Math.max(minDpr, this.adaptiveDpr - 0.06);
-        else if (this.fpsSmooth > 56) nextDpr = Math.min(target, this.adaptiveDpr + 0.05);
-        if (Math.abs(nextDpr - this.adaptiveDpr) > 0.02) {
+        if (this.frameTimeMsSmooth > 22) nextDpr = Math.max(minDpr, this.adaptiveDpr - 0.06);
+        else if (this.frameTimeMsSmooth > 17.5) nextDpr = Math.max(minDpr, this.adaptiveDpr - 0.04);
+        else if (this.frameTimeMsSmooth < 14.0) nextDpr = Math.min(target, this.adaptiveDpr + 0.04);
+        if (Math.abs(nextDpr - this.adaptiveDpr) > 0.025) {
           this.adaptiveDpr = Math.round(nextDpr * 100) / 100;
           this.renderer.setPixelRatio(this.adaptiveDpr);
           this.postProcessing?.setSize(
@@ -2388,13 +2680,27 @@ export class ApexGameEngine {
       (this.phase === 'countdown' || this.phase === 'racing' || this.phase === 'paused') &&
       this.getPlayer2Index() >= 0;
     const showRearCam =
-      this.settings.quality !== 'low' &&
+      this.getEffectiveMirrors(this.settings) &&
       (this.phase === 'countdown' || this.phase === 'racing' || this.phase === 'testing');
+    // Render compact rear mirror every frame so cars behind track smoothly with zero lag
+    this.mirrorFrameTick = (this.mirrorFrameTick + 1) & 1;
+    const renderMirrorThisFrame = true;
+
+    // Update scene-graph matrices ONCE per frame, eliminating redundant traversals across rear mirror & main passes
+    this.scene.updateMatrixWorld();
+    const prevMatrixAuto = this.scene.matrixWorldAutoUpdate;
+    this.scene.matrixWorldAutoUpdate = false;
 
     if (splitScreen) {
       const halfW = Math.floor(w / 2);
       const rightW = w - halfW;
       this.renderer.setScissorTest(true);
+
+      // Update shadow map strictly once before P1 viewport (never for P2 or mirrors)
+      if (this.renderer.shadowMap.enabled) {
+        this.shadowFrameTick = (this.shadowFrameTick + 1) & 1;
+        this.renderer.shadowMap.needsUpdate = this.shadowFrameTick === 0;
+      }
 
       // Left viewport: Player 1
       this.camera.aspect = halfW / h;
@@ -2410,30 +2716,59 @@ export class ApexGameEngine {
       this.renderer.setScissor(halfW, 0, rightW, h);
       this.renderer.render(this.scene, this.cameraP2);
 
-      // Permanent rear-view mirrors inside each split viewport
-      if (showRearCam) {
+      // Permanent horizontally-flipped rear-view mirrors inside each split viewport
+      if (showRearCam && this.sideMirrorRT && this.mirrorBlitScene && this.mirrorBlitCam && this.mirrorBlitMat) {
         const rects = getRearMirrorRects(w, h, true);
         const p1Idx = this.getPlayerIndex();
+        const prevRT = this.renderer.getRenderTarget();
         if (p1Idx >= 0) {
           this.updateRearCameraForPose(this.rearCamera, this.renderCarPoses[p1Idx]);
-          this.rearCamera.aspect = rects.p1.width / Math.max(1, rects.p1.height);
-          this.rearCamera.updateProjectionMatrix();
+          const rAsp = rects.p1.width / Math.max(1, rects.p1.height);
+          if (Math.abs(this.rearCamera.aspect - rAsp) > 0.002) {
+            this.rearCamera.aspect = rAsp;
+            this.rearCamera.updateProjectionMatrix();
+          }
+          this.renderer.setScissorTest(false);
+          this.renderer.setRenderTarget(this.sideMirrorRT);
+          this.renderer.clear();
+          this.renderer.render(this.scene, this.rearCamera);
+          this.renderer.setRenderTarget(prevRT);
+          this.mirrorBlitMat.uniforms.tMirror.value = this.sideMirrorRT.texture;
           const glY = h - rects.p1.top - rects.p1.height;
+          this.renderer.setScissorTest(true);
           this.renderer.setViewport(rects.p1.left, glY, rects.p1.width, rects.p1.height);
           this.renderer.setScissor(rects.p1.left, glY, rects.p1.width, rects.p1.height);
           this.renderer.clearDepth();
-          this.renderer.render(this.scene, this.rearCamera);
+          this.renderer.render(this.mirrorBlitScene, this.mirrorBlitCam);
         }
         const p2Idx = this.getPlayer2Index();
         if (p2Idx >= 0 && rects.p2) {
+          if (!this.rearMirrorP2RT) {
+            this.rearMirrorP2RT = new THREE.WebGLRenderTarget(isIntegratedGpu ? 160 : 224, isIntegratedGpu ? 52 : 72, {
+              minFilter: THREE.LinearFilter,
+              magFilter: THREE.LinearFilter,
+              depthBuffer: true,
+              stencilBuffer: false,
+            });
+          }
           this.updateRearCameraForPose(this.rearCameraP2, this.renderCarPoses[p2Idx]);
-          this.rearCameraP2.aspect = rects.p2.width / Math.max(1, rects.p2.height);
-          this.rearCameraP2.updateProjectionMatrix();
+          const rAsp2 = rects.p2.width / Math.max(1, rects.p2.height);
+          if (Math.abs(this.rearCameraP2.aspect - rAsp2) > 0.002) {
+            this.rearCameraP2.aspect = rAsp2;
+            this.rearCameraP2.updateProjectionMatrix();
+          }
+          this.renderer.setScissorTest(false);
+          this.renderer.setRenderTarget(this.rearMirrorP2RT);
+          this.renderer.clear();
+          this.renderer.render(this.scene, this.rearCameraP2);
+          this.renderer.setRenderTarget(prevRT);
+          this.mirrorBlitMat.uniforms.tMirror.value = this.rearMirrorP2RT.texture;
           const glY2 = h - rects.p2.top - rects.p2.height;
+          this.renderer.setScissorTest(true);
           this.renderer.setViewport(rects.p2.left, glY2, rects.p2.width, rects.p2.height);
           this.renderer.setScissor(rects.p2.left, glY2, rects.p2.width, rects.p2.height);
           this.renderer.clearDepth();
-          this.renderer.render(this.scene, this.rearCameraP2);
+          this.renderer.render(this.mirrorBlitScene, this.mirrorBlitCam);
         }
       }
 
@@ -2447,6 +2782,59 @@ export class ApexGameEngine {
         this.camera.aspect = targetAspect;
         this.camera.updateProjectionMatrix();
       }
+      // Single unified rear-camera render pass shared by BOTH FPP cockpit side mirrors AND top-center HUD mirror
+      const p1IdxForMirror = this.getPlayerIndex();
+      const mirrorsEnabled = this.getEffectiveMirrors(this.settings);
+      const needSideMirror =
+        !isSoftwareGl &&
+        mirrorsEnabled &&
+        this.cameraMode === 'fpp' &&
+        (this.phase === 'countdown' || this.phase === 'racing' || this.phase === 'testing') &&
+        p1IdxForMirror >= 0;
+      const needTopMirror = showRearCam && p1IdxForMirror >= 0;
+      const didRenderRearRT =
+        Boolean(this.sideMirrorRT) && (needSideMirror || needTopMirror) && p1IdxForMirror >= 0;
+      if (didRenderRearRT && this.sideMirrorRT && renderMirrorThisFrame) {
+        const rects = getRearMirrorRects(w, h, false);
+        this.updateRearCameraForPose(this.rearCamera, this.renderCarPoses[p1IdxForMirror]);
+        const rAsp = rects.p1.width / Math.max(1, rects.p1.height);
+        if (Math.abs(this.rearCamera.aspect - rAsp) > 0.002) {
+          this.rearCamera.aspect = rAsp;
+          this.rearCamera.updateProjectionMatrix();
+        }
+        const prevRT = this.renderer.getRenderTarget();
+        this.renderer.setScissorTest(false);
+        this.renderer.setRenderTarget(this.sideMirrorRT);
+        this.renderer.clear();
+        this.renderer.render(this.scene, this.rearCamera);
+        this.renderer.setRenderTarget(prevRT);
+        this.didInitialMirrorRender = true;
+        if (needSideMirror && this.sideMirrorBoundRigIdx !== p1IdxForMirror) {
+          const pRig = this.carRigs[p1IdxForMirror];
+          if (pRig && pRig.sideMirrorGlassMeshes.length > 0) {
+            for (const glass of pRig.sideMirrorGlassMeshes) {
+              const mat = glass.material as THREE.MeshStandardMaterial;
+              mat.map = this.sideMirrorRT.texture;
+              mat.emissiveMap = this.sideMirrorRT.texture;
+              mat.emissive.setHex(0xffffff);
+              mat.emissiveIntensity = 0.72;
+              mat.needsUpdate = true;
+            }
+            this.sideMirrorBoundRigIdx = p1IdxForMirror;
+          }
+        }
+      }
+
+      // Update shadow map strictly ONCE before main camera render (never during mirror pass!)
+      if (this.renderer.shadowMap.enabled) {
+        this.shadowFrameTick = (this.shadowFrameTick + 1) & 1;
+        const slowShadow =
+          this.getEffectiveShadows(this.settings) === 'low' ||
+          isIntegratedGpu ||
+          this.frameTimeMsSmooth > 16.5;
+        this.renderer.shadowMap.needsUpdate = !slowShadow || this.shadowFrameTick === 0;
+      }
+
       if (!isSoftwareGl && this.postProcessing?.isEnabled()) {
         this.postProcessing.setCamera(this.camera);
         this.postProcessing.render();
@@ -2454,25 +2842,21 @@ export class ApexGameEngine {
         this.renderer.render(this.scene, this.camera);
       }
 
-      // Permanent top-center rear-view camera
-      if (showRearCam) {
-        const p1Idx = this.getPlayerIndex();
-        if (p1Idx >= 0) {
-          const rects = getRearMirrorRects(w, h, false);
-          this.updateRearCameraForPose(this.rearCamera, this.renderCarPoses[p1Idx]);
-          this.rearCamera.aspect = rects.p1.width / Math.max(1, rects.p1.height);
-          this.rearCamera.updateProjectionMatrix();
-          const glY = h - rects.p1.top - rects.p1.height;
-          this.renderer.setScissorTest(true);
-          this.renderer.setViewport(rects.p1.left, glY, rects.p1.width, rects.p1.height);
-          this.renderer.setScissor(rects.p1.left, glY, rects.p1.width, rects.p1.height);
-          this.renderer.clearDepth();
-          this.renderer.render(this.scene, this.rearCamera);
-          this.renderer.setScissorTest(false);
-          this.renderer.setViewport(0, 0, w, h);
-        }
+      // Blit the already-rendered rearMirrorRT horizontally flipped into the top-center HUD mirror (zero extra scene draw!)
+      if (needTopMirror && didRenderRearRT && this.didInitialMirrorRender && this.sideMirrorRT && this.mirrorBlitScene && this.mirrorBlitCam && this.mirrorBlitMat) {
+        const rects = getRearMirrorRects(w, h, false);
+        this.mirrorBlitMat.uniforms.tMirror.value = this.sideMirrorRT.texture;
+        const glY = h - rects.p1.top - rects.p1.height;
+        this.renderer.setScissorTest(true);
+        this.renderer.setViewport(rects.p1.left, glY, rects.p1.width, rects.p1.height);
+        this.renderer.setScissor(rects.p1.left, glY, rects.p1.width, rects.p1.height);
+        this.renderer.clearDepth();
+        this.renderer.render(this.mirrorBlitScene, this.mirrorBlitCam);
+        this.renderer.setScissorTest(false);
+        this.renderer.setViewport(0, 0, w, h);
       }
     }
+    this.scene.matrixWorldAutoUpdate = prevMatrixAuto;
 
     const emitIntervalMs = this.settings.quality === 'low' ? 140 : 95;
     if (now - this.lastEmitTime > emitIntervalMs) {
@@ -2541,6 +2925,12 @@ export class ApexGameEngine {
       if (this.redFlagTimer === 0) {
         this.redFlagReason = null;
         this.pushNotice('GREEN FLAG — TRACK CLEAR', 'Session resumed — push hard!', 'success', 3.0);
+      }
+    }
+    if (this.blackFlagTimer > 0) {
+      this.blackFlagTimer = Math.max(0, this.blackFlagTimer - dt);
+      if (this.blackFlagTimer === 0) {
+        this.blackFlagBanner = null;
       }
     }
 
@@ -2779,7 +3169,43 @@ export class ApexGameEngine {
               ? 'P2'
               : `${inc.victim.driver.code}`;
 
-          if (inc.severity === 'red_flag') {
+          const nowMs = performance.now();
+          if (inc.severity === 'dsq') {
+            this.blackFlagTimer = 6.5;
+            this.blackFlagBanner = {
+              culpritCode: inc.culprit.driver.code,
+              teamShort: inc.culprit.team.shortName,
+              reason: inc.reason,
+              isPlayer: inc.culprit.isPlayer || Boolean(inc.culprit.isPlayer2),
+            };
+            this.pushNotice(
+              `BLACK FLAG · ${culpritTag} DISQUALIFIED`,
+              `${inc.reason} — removed from classification`,
+              'penalty',
+              6.5
+            );
+            this.commentary.onBlackFlag(
+              inc.culprit.driver.code,
+              inc.culprit.team.shortName,
+              inc.reason,
+              inc.culprit.isPlayer || Boolean(inc.culprit.isPlayer2),
+              nowMs
+            );
+          } else if (inc.severity === 'drive_through') {
+            this.pushNotice(
+              `DRIVE-THROUGH PENALTY · ${culpritTag}`,
+              `${inc.reason} (${victimTag}) — serve in pit lane`,
+              'penalty',
+              5.0
+            );
+            this.commentary.onPenalty(
+              inc.culprit.driver.code,
+              inc.culprit.team.shortName,
+              'DRIVE-THROUGH PENALTY',
+              inc.reason,
+              nowMs
+            );
+          } else if (inc.severity === 'red_flag') {
             this.redFlagTimer = 4.6;
             this.redFlagReason = `${culpritTag} & ${victimTag} — ${inc.reason}`;
             this.pushNotice(
@@ -2788,7 +3214,7 @@ export class ApexGameEngine {
               'penalty',
               4.6
             );
-            this.commentary.onContact(inc.culprit.driver.code, inc.victim.driver.code, true, performance.now());
+            this.commentary.onContact(inc.culprit.driver.code, inc.victim.driver.code, true, nowMs);
           } else if (inc.severity === 'penalty_10s') {
             this.pushNotice(
               `FIA STEWARDS · ${culpritTag} +10.0s`,
@@ -2796,13 +3222,26 @@ export class ApexGameEngine {
               'penalty',
               4.2
             );
-            this.commentary.onContact(inc.culprit.driver.code, inc.victim.driver.code, true, performance.now());
+            this.commentary.onPenalty(
+              inc.culprit.driver.code,
+              inc.culprit.team.shortName,
+              '10-second time penalty',
+              inc.reason,
+              nowMs
+            );
           } else if (inc.severity === 'penalty_5s') {
             this.pushNotice(
               `FIA STEWARDS · ${culpritTag} +5.0s`,
               `${inc.reason} (${victimTag})`,
               'penalty',
               3.8
+            );
+            this.commentary.onPenalty(
+              inc.culprit.driver.code,
+              inc.culprit.team.shortName,
+              '5-second time penalty',
+              inc.reason,
+              nowMs
             );
           } else {
             this.pushNotice(
@@ -2848,13 +3287,19 @@ export class ApexGameEngine {
       rig.root.position.set(pose.x, pose.y, pose.z);
       rig.root.rotation.y = pose.yaw;
       rig.root.rotation.z = pose.roll;
-      // Distance-based LOD throttling with hysteresis (wheels/steering/DRS/LEDs)
+      // Distance-based LOD throttling + real visibility culling for distant AI cars
       let stride = 1;
       if (!c.isPlayer && !c.isPlayer2 && pPose !== null) {
         const dxL = pose.x - pPose.x;
         const dzL = pose.z - pPose.z;
-        const tier = this.carLod.resolveTier(i, dxL * dxL + dzL * dzL);
+        const distSq = dxL * dxL + dzL * dzL;
+        const cullSq = isIntegratedGpu ? 340 * 340 : 540 * 540;
+        rig.root.visible = distSq <= cullSq;
+        if (!rig.root.visible) continue;
+        const tier = this.carLod.resolveTier(i, distSq);
         stride = this.carLod.getUpdateStride(tier);
+      } else {
+        rig.root.visible = true;
       }
       if (c.isPlayer) {
         rig.driverHeadGroup.visible = this.freeCamActive || this.cameraMode !== 'fpp';
@@ -2875,7 +3320,9 @@ export class ApexGameEngine {
           c.measuredSpeedMs * 3.6,
           c.rpm / MAX_RPM,
           c.pitLimiter,
-          stride > 1 ? dt * stride : dt
+          stride > 1 ? dt * stride : dt,
+          c.ersCharge,
+          Math.sin(this.raceElapsed * 18) > 0 && c.rpm / MAX_RPM >= 0.94
         );
       }
 
@@ -2914,20 +3361,48 @@ export class ApexGameEngine {
             c.surface === 'gravel' ? 0.46 : 0.3,
             0.62
           );
-        } else if (isRain && Math.abs(c.speed) > 18 && Math.random() < 0.65) {
-          // Wet rooster-tail tire spray
-          this.spawnParticle(
-            pose.x - Math.sin(pose.yaw) * 1.85 + (Math.random() - 0.5) * 1.1,
-            pose.y + 0.32,
-            pose.z - Math.cos(pose.yaw) * 1.85 + (Math.random() - 0.5) * 1.1,
-            -Math.sin(pose.yaw) * 2 + (Math.random() - 0.5) * 1.5,
-            1.2 + Math.random() * 1.8,
-            -Math.cos(pose.yaw) * 2 + (Math.random() - 0.5) * 1.5,
-            0.78,
-            0.85,
-            0.94,
-            0.48
-          );
+        } else if (isRain && Math.abs(c.speed) > 15 && Math.random() < 0.72) {
+          // Dual-arc wet rooster-tail tire splashes + cool diffused mist wake (scaled by quality)
+          const sinY = Math.sin(pose.yaw);
+          const cosY = Math.cos(pose.yaw);
+          const speedRatio = Math.min(1, Math.abs(c.speed) / 72);
+          for (let sp = 0; sp < 2; sp++) {
+            const side = sp === 0 ? -0.78 : 0.78;
+            const sx = pose.x - sinY * 1.92 + cosY * side + (Math.random() - 0.5) * 0.35;
+            const sz = pose.z - cosY * 1.92 - sinY * side + (Math.random() - 0.5) * 0.35;
+            // Tight high-velocity tire water arc
+            this.spawnParticle(
+              sx,
+              pose.y + 0.22 + Math.random() * 0.16,
+              sz,
+              -sinY * (2.6 + speedRatio * 2.2) + (Math.random() - 0.5) * 1.4,
+              1.6 + speedRatio * 1.8 + Math.random() * 1.1,
+              -cosY * (2.6 + speedRatio * 2.2) + (Math.random() - 0.5) * 1.4,
+              0.86,
+              0.92,
+              0.99,
+              0.44 + speedRatio * 0.18
+            );
+          }
+          // Broader trailing mist plume behind diffuser (respects Rain Effects & Track Detail)
+          if (
+            this.getEffectiveRainEffects(this.settings) &&
+            this.getEffectiveDetail(this.settings) !== 'low' &&
+            (c.isPlayer || Math.random() < 0.35)
+          ) {
+            this.spawnParticle(
+              pose.x - sinY * 2.35 + (Math.random() - 0.5) * 0.9,
+              pose.y + 0.52 + Math.random() * 0.35,
+              pose.z - cosY * 2.35 + (Math.random() - 0.5) * 0.9,
+              -sinY * 1.1 + (Math.random() - 0.5) * 1.6,
+              0.9 + Math.random() * 1.1,
+              -cosY * 1.1 + (Math.random() - 0.5) * 1.6,
+              0.70,
+              0.78,
+              0.88,
+              0.78
+            );
+          }
         } else if (c.slipMag > 0.72 && Math.abs(c.speed) > 20 && Math.random() < 0.48) {
           this.spawnParticle(
             pose.x - Math.sin(pose.yaw) * 1.6,
@@ -2970,24 +3445,25 @@ export class ApexGameEngine {
       }
       this.lastGear = p.gear;
 
-      // Texel-snap shadow target on high quality to eliminate shimmering shadow edges
-      if (this.settings.quality === 'high') {
-        const snap = (32 * 2) / 2048;
+      // Texel-snap shadow target calibrated to active 1024px / 512px shadow map
+      if (this.getEffectiveShadows(this.settings) === 'high') {
+        const snap = (28 * 2) / 1024;
         const tx = Math.round(pPose.x / snap) * snap;
         const tz = Math.round(pPose.z / snap) * snap;
         this.dirLight.target.position.set(tx, pPose.y, tz);
       } else {
         this.dirLight.target.position.set(pPose.x, pPose.y, pPose.z);
       }
-      const elevRad = THREE.MathUtils.degToRad(this.weatherState.sunElevationDeg);
-      const azRad = THREE.MathUtils.degToRad(
-        this.atmosphere.sunAzimuth + this.weatherState.sunAzimuthOffsetDeg
-      );
+      const elevDeg = this.weatherState.sunElevationDeg;
+      const azDeg = this.atmosphere.sunAzimuth + this.weatherState.sunAzimuthOffsetDeg;
+      const elevRad = THREE.MathUtils.degToRad(elevDeg);
+      const azRad = THREE.MathUtils.degToRad(azDeg);
       this.dirLight.position.set(
-        this.dirLight.target.position.x + Math.cos(elevRad) * Math.sin(azRad) * 120,
-        this.dirLight.target.position.y + Math.sin(elevRad) * 120,
-        this.dirLight.target.position.z + Math.cos(elevRad) * Math.cos(azRad) * 120
+        this.dirLight.target.position.x + Math.cos(elevRad) * Math.sin(azRad) * 140,
+        this.dirLight.target.position.y + Math.sin(elevRad) * 140,
+        this.dirLight.target.position.z + Math.cos(elevRad) * Math.cos(azRad) * 140
       );
+      this.envRig?.updateSunDirection?.(elevDeg, azDeg);
 
       // Fallback reaction capture for gamepad/mouse/pre-held throttle after lights out
       if (
@@ -3124,6 +3600,16 @@ this.camera.fov = THREE.MathUtils.damp(this.camera.fov, 50, 6, dt);
 this.camera.updateProjectionMatrix();
 }
 this.dirLight.target.position.set(pose.x, pose.y, pose.z);
+const oElevDeg = this.weatherState.sunElevationDeg;
+const oAzDeg = this.atmosphere.sunAzimuth + this.weatherState.sunAzimuthOffsetDeg;
+const oElevRad = THREE.MathUtils.degToRad(oElevDeg);
+const oAzRad = THREE.MathUtils.degToRad(oAzDeg);
+this.dirLight.position.set(
+  pose.x + Math.cos(oElevRad) * Math.sin(oAzRad) * 140,
+  pose.y + Math.sin(oElevRad) * 140,
+  pose.z + Math.cos(oElevRad) * Math.cos(oAzRad) * 140
+);
+this.envRig?.updateSunDirection?.(oElevDeg, oAzDeg);
 }
 private updateCameraForCar(
   cam: THREE.PerspectiveCamera,
@@ -3190,25 +3676,30 @@ private updateCameraForCar(
     return;
   }
   if (mode === 'fpp') {
-    // Realistic driver eye-level inside the open cockpit tub looking through the Halo & over the steering wheel
-    const targetSurge = Math.max(-0.022, Math.min(0.026, (p.brakeActual - p.throttleActual * 0.6) * 0.024));
-    camState.headSurge = THREE.MathUtils.damp(camState.headSurge, targetSurge, 10, dt);
-    const eyeFwd = 0.24 + camState.headSurge;
-    const eyeUp = 0.748 + jitterY * 0.5;
+    // Realistic driver eye-level inside the open cockpit tub behind the Halo pillar with dynamic head-motion sway
+    const targetSurge = Math.max(-0.028, Math.min(0.036, (p.brakeActual - p.throttleActual * 0.62) * 0.034));
+    camState.headSurge = THREE.MathUtils.damp(camState.headSurge, targetSurge, 9.5, dt);
+    const speedVib = Math.min(0.0085, Math.max(0, (speedKmh - 140) / 220) * 0.0075);
+    const vibX = speedVib > 0 ? Math.sin(this.raceElapsed * 42) * speedVib * 0.6 : 0;
+    const vibY = speedVib > 0 ? Math.cos(this.raceElapsed * 57) * speedVib : 0;
+    const eyeFwd = 0.21 + camState.headSurge;
+    const eyeUp = 0.744 - Math.max(0, camState.headSurge) * 0.22 + jitterY * 0.5 + vibY;
+    const headLat = -p.steerAngle * 0.048;
     cam.position.set(
-      pose.x + pfx * eyeFwd + upX * eyeUp + jitterX * 0.5,
+      pose.x + pfx * eyeFwd + prx * headLat + upX * eyeUp + jitterX * 0.5 + vibX,
       pose.y + upY * eyeUp,
-      pose.z + pfz * eyeFwd + upZ * eyeUp
+      pose.z + pfz * eyeFwd + prz * headLat + upZ * eyeUp
     );
-    const apexLook = Math.max(-3.4, Math.min(3.4, p.steerAngle * 6.8));
+    const apexLook = Math.max(-3.6, Math.min(3.6, p.steerAngle * 7.2));
+    const pitchDip = (p.brakeActual - p.throttleActual * 0.45) * 0.34;
     _camTarget.set(
-      pose.x + pfx * 24 * dirSign + prx * apexLook + upX * 0.62,
-      pose.y + upY * 0.62,
-      pose.z + pfz * 24 * dirSign + prz * apexLook + upZ * 0.62
+      pose.x + pfx * 24 * dirSign + prx * apexLook + upX * (0.61 - pitchDip),
+      pose.y + upY * (0.61 - pitchDip),
+      pose.z + pfz * 24 * dirSign + prz * apexLook + upZ * (0.61 - pitchDip)
     );
     cam.lookAt(_camTarget);
     const shakeRoll = camState.impactShake > 0.02 ? (Math.random() - 0.5) * camState.impactShake * 0.05 : 0;
-    camState.roll = THREE.MathUtils.damp(camState.roll, p.steerAngle * 0.068, 10, dt);
+    camState.roll = THREE.MathUtils.damp(camState.roll, p.steerAngle * 0.082, 9.5, dt);
     cam.rotation.z += camState.roll + shakeRoll;
     return;
   }
@@ -3404,7 +3895,8 @@ private buildCarSnapshot(
         )
       : null;
   let flag: FlagState = 'none';
-  if (this.phase === 'finished') flag = 'chequered';
+  if (p.disqualified) flag = 'black';
+  else if (this.phase === 'finished') flag = 'chequered';
   else if (this.redFlagTimer > 0) flag = 'red';
   else if (p.trackWarnings === 3) flag = 'bw';
   else if (p.wrongWay) flag = 'yellow';
@@ -3479,7 +3971,11 @@ private buildCarSnapshot(
       isPlayer: c.isPlayer || Boolean(c.isPlayer2),
     })),
     notice: this.notice,
-    fps: Math.round(this.fpsSmooth),
+    fps: this.fpsDisplay,
+    frameTimeMs: this.frameTimeDisplayMs,
+    disqualified: Boolean(p.disqualified),
+    dsqReason: p.dsqReason,
+    blackFlagBanner: this.blackFlagBanner,
     mandatoryStopDone: p.mandatoryStopDone,
     downforceKg: p.downforceKg,
     gravityLoadKg: p.gravityLoadKg,
@@ -3545,6 +4041,9 @@ private buildCarSnapshot(
               trackName: this.trackData.def.name,
               reactionMs: this.startReactionMs,
               reactionLabel: this.startReactionLabel,
+              weather: this.raceConfig.weather ?? 'golden',
+              wetness: this.weatherState.wetness,
+              tireTemp: p.tireTemp,
             });
             if (line && this.settings.voiceCommentaryEnabled !== false) {
               this.voice.enqueue(line);
@@ -3589,6 +4088,8 @@ private emitTelemetry(force: boolean): void {
         isPlayer2: Boolean(c.isPlayer2),
         finished: c.finished,
         finishTime: c.finishTime,
+        disqualified: Boolean(c.disqualified),
+        dsqReason: c.dsqReason,
         speed: c.speed,
         x: c.x,
         z: c.z,
@@ -3617,6 +4118,9 @@ private emitTelemetry(force: boolean): void {
     }
   } else {
     sorted = [...this.carStates].sort((a, b) => {
+      if (Boolean(a.disqualified) !== Boolean(b.disqualified)) {
+        return a.disqualified ? 1 : -1;
+      }
       if (activeMode === 'qualifying') {
         const aHas = a.bestLapTime > 0;
         const bHas = b.bestLapTime > 0;
@@ -3665,6 +4169,8 @@ private emitTelemetry(force: boolean): void {
         playerNum: c.isPlayer ? 1 : c.isPlayer2 ? 2 : undefined,
         finished: c.finished,
         finishTime: c.finishTime * 1000,
+        disqualified: Boolean(c.disqualified),
+        dsqReason: c.dsqReason,
       };
     });
   }
@@ -3698,6 +4204,7 @@ return out;
 }
 public dispose(): void {
 this.disposed = true;
+this.clearAllReleaseTimers();
 cancelAnimationFrame(this.frameId);
 clearTimeout(this.frameId);
 window.removeEventListener('keydown', this.boundKeyDown);
@@ -3731,6 +4238,27 @@ this.ambientParticles.points.geometry.dispose();
 this.ambientParticles.material.dispose();
 this.particleTexSoft.dispose();
 this.particleTexSpark.dispose();
+if (this.sideMirrorRT) {
+for (const rig of this.carRigs) {
+for (const glass of rig.sideMirrorGlassMeshes) {
+const mat = glass.material as THREE.MeshStandardMaterial;
+if (mat.map === this.sideMirrorRT.texture) mat.map = null;
+if (mat.emissiveMap === this.sideMirrorRT.texture) mat.emissiveMap = null;
+}
+}
+this.sideMirrorRT.dispose();
+this.sideMirrorRT = null;
+}
+if (this.rearMirrorP2RT) {
+this.rearMirrorP2RT.dispose();
+this.rearMirrorP2RT = null;
+}
+this.mirrorBlitGeo?.dispose();
+this.mirrorBlitMat?.dispose();
+this.mirrorBlitGeo = null;
+this.mirrorBlitMat = null;
+this.mirrorBlitScene = null;
+this.mirrorBlitCam = null;
 for (const rig of this.carRigs) {
 rig.dispose();
 }

@@ -86,37 +86,39 @@ export function createAsphaltTextures(
       const u = x / w;
 
       const fine = hash2d(x * 1.13, y * 1.17) - 0.5;
-      const med = smoothNoise(x * 0.16, y * 0.16) - 0.5;
-      const macro = smoothNoise(x * 0.035, y * 0.035) - 0.5;
-      const fleck = hash2d(x * 2.31, y * 2.71) > 0.965 ? 18 : 0;
-      const streak = (hash2d(x * 0.48, Math.floor(y / 14) * 0.17) - 0.5) * 0.5;
+      const med = smoothNoise(x * 0.14, y * 0.14) - 0.5;
+      const macro = smoothNoise(x * 0.028, y * 0.028) - 0.5;
+      const fleck = hash2d(x * 2.31, y * 2.71) > 0.992 ? 6 : 0;
+      const streak = (hash2d(x * 0.38, Math.floor(y / 22) * 0.13) - 0.5) * 0.3;
 
       const distCenter = Math.abs(u - 0.5);
-      const track1 = Math.exp(-Math.pow((u - 0.35) / 0.105, 2));
-      const track2 = Math.exp(-Math.pow((u - 0.65) / 0.105, 2));
-      const centerGroove = Math.exp(-Math.pow(distCenter / 0.25, 2)) * 0.18;
-      const rubber = Math.min(1, (track1 + track2) * 0.78 + centerGroove);
+      const track1 = Math.exp(-Math.pow((u - 0.34) / 0.115, 2));
+      const track2 = Math.exp(-Math.pow((u - 0.66) / 0.115, 2));
+      const centerGroove = Math.exp(-Math.pow(distCenter / 0.28, 2)) * 0.22;
+      const rubber = Math.min(1, (track1 + track2) * 0.88 + centerGroove);
 
-      const edgeZone = u < 0.14 || u > 0.86;
-      const marbleDot = edgeZone && hash2d(x * 0.87, y * 0.93) > 0.87 ? -26 : 0;
-      const edgeDust = edgeZone ? 5 * (1 - Math.min(u, 1 - u) / 0.14) : 0;
-      const seam = Math.abs(u - 0.5) < 0.004 ? -12 : 0;
+      const edgeZone = u < 0.12 || u > 0.88;
+      const marbleDot = edgeZone && hash2d(x * 0.87, y * 0.93) > 0.93 ? -12 : 0;
+      const edgeDust = edgeZone ? 4 * (1 - Math.min(u, 1 - u) / 0.12) : 0;
+      const seam = Math.abs(u - 0.5) < 0.003 ? -6 : 0;
 
-      const grain = fine * 28 + med * 16 + macro * 12 + streak * 9 + fleck;
-      const rubberDarken = rubber * 24;
+      // Sleek race-grade Formula 1 tarmac: subtle aggregate instead of coarse gravel
+      const grain = fine * 7 + med * 7 + macro * 9 + streak * 4 + fleck;
+      const rubberDarken = rubber * 30;
 
       img.data[idx] = Math.max(12, Math.min(240, br + grain - rubberDarken + marbleDot + edgeDust + seam));
       img.data[idx + 1] = Math.max(12, Math.min(240, bg + grain - rubberDarken + marbleDot + edgeDust + seam));
       img.data[idx + 2] = Math.max(12, Math.min(240, bb + grain - rubberDarken + marbleDot + edgeDust * 0.7 + seam));
       img.data[idx + 3] = 255;
 
-      const bv = Math.max(0, Math.min(255, 128 + fine * 95 + med * 46));
+      const bv = Math.max(0, Math.min(255, 128 + fine * 22 + med * 18 + macro * 10 - rubber * 12));
       bImg.data[idx] = bv;
       bImg.data[idx + 1] = bv;
       bImg.data[idx + 2] = bv;
       bImg.data[idx + 3] = 255;
 
-      const rv = Math.max(92, Math.min(248, 224 - rubber * 72 + fine * 16 + edgeDust * 1.4));
+      // Slightly smoother rubberized tracks so wet sheen and golden reflections follow the racing groove
+      const rv = Math.max(84, Math.min(244, 212 - rubber * 88 + fine * 8 + edgeDust * 1.4));
       rImg.data[idx] = rv;
       rImg.data[idx + 1] = rv;
       rImg.data[idx + 2] = rv;
@@ -128,24 +130,24 @@ export function createAsphaltTextures(
   bCtx.putImageData(bImg, 0, 0);
   rCtx.putImageData(rImg, 0, 0);
 
-  for (let i = 0; i < 36; i++) {
-    const lx = w * (0.21 + hash2d(i, 7) * 0.58);
-    ctx.fillStyle = `rgba(10,12,15,${0.06 + hash2d(i, 4) * 0.14})`;
-    ctx.fillRect(lx, 0, 1.5 + hash2d(i, 2) * 4.5, h);
+  for (let i = 0; i < 42; i++) {
+    const lx = w * (0.19 + hash2d(i, 7) * 0.62);
+    ctx.fillStyle = `rgba(8,10,14,${0.05 + hash2d(i, 4) * 0.11})`;
+    ctx.fillRect(lx, 0, 2.0 + hash2d(i, 2) * 5.0, h);
   }
 
-  ctx.strokeStyle = 'rgba(18,20,24,0.34)';
-  ctx.lineWidth = 1.5;
-  for (let i = 0; i < 5; i++) {
+  ctx.strokeStyle = 'rgba(18,20,24,0.18)';
+  ctx.lineWidth = 1.0;
+  for (let i = 0; i < 3; i++) {
     const sx = hash2d(i, 41) * w * 0.72 + w * 0.14;
     const sy = hash2d(i, 53) * h;
     ctx.beginPath();
     ctx.moveTo(sx, sy);
-    ctx.quadraticCurveTo(sx + (hash2d(i, 19) - 0.5) * 48, sy + 28, sx + (hash2d(i, 23) - 0.5) * 36, sy + 64);
+    ctx.quadraticCurveTo(sx + (hash2d(i, 19) - 0.5) * 40, sy + 28, sx + (hash2d(i, 23) - 0.5) * 32, sy + 64);
     ctx.stroke();
   }
 
-  ctx.fillStyle = 'rgba(0,0,0,0.28)';
+  ctx.fillStyle = 'rgba(0,0,0,0.22)';
   ctx.fillRect(0, 0, w * 0.022, h);
   ctx.fillRect(w * 0.978, 0, w * 0.022, h);
 
@@ -153,22 +155,22 @@ export function createAsphaltTextures(
   ctx.fillRect(w * 0.022, 0, w * 0.025, h);
   ctx.fillRect(w * 0.953, 0, w * 0.025, h);
 
-  ctx.fillStyle = 'rgba(28,31,36,0.32)';
-  for (let y = 0; y < h; y += 10) {
-    if (hash2d(y, 13) > 0.52) ctx.fillRect(w * 0.02, y, w * 0.029, 2 + hash2d(y, 7) * 3);
-    if (hash2d(y, 29) > 0.52) ctx.fillRect(w * 0.951, y, w * 0.029, 2 + hash2d(y, 11) * 3);
+  ctx.fillStyle = 'rgba(28,31,36,0.22)';
+  for (let y = 0; y < h; y += 12) {
+    if (hash2d(y, 13) > 0.58) ctx.fillRect(w * 0.02, y, w * 0.029, 2 + hash2d(y, 7) * 3);
+    if (hash2d(y, 29) > 0.58) ctx.fillRect(w * 0.951, y, w * 0.029, 2 + hash2d(y, 11) * 3);
   }
 
-  ctx.fillStyle = 'rgba(255,255,255,0.04)';
+  ctx.fillStyle = 'rgba(255,255,255,0.035)';
   ctx.fillRect(w * 0.496, 0, w * 0.008, h);
 
-  // Generate tangent-space Sobel normal map from asphalt heightfield (aggregate + micro-cracks)
+  // Subtle tangent-space Sobel normal map for smooth high-grip F1 tarmac
   const normCanvas = document.createElement('canvas');
   normCanvas.width = w;
   normCanvas.height = h;
   const nCtx = normCanvas.getContext('2d')!;
   const nImg = nCtx.createImageData(w, h);
-  const strength = 2.6;
+  const strength = 0.85;
   const sampleH = (sx: number, sy: number) => {
     const cx = ((sx % w) + w) % w;
     const cy = ((sy % h) + h) % h;
@@ -428,6 +430,8 @@ export function createConcreteTexture(
 export function createCarbonTextures(maxAnisotropy: number): {
   map: THREE.CanvasTexture;
   bumpMap: THREE.CanvasTexture;
+  normalMap: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
 } {
   const size = 256;
   const colorCanvas = document.createElement('canvas');
@@ -440,10 +444,17 @@ export function createCarbonTextures(maxAnisotropy: number): {
   bumpCanvas.height = size;
   const b = bumpCanvas.getContext('2d')!;
 
+  const roughCanvas = document.createElement('canvas');
+  roughCanvas.width = size;
+  roughCanvas.height = size;
+  const r = roughCanvas.getContext('2d')!;
+
   c.fillStyle = '#12151b';
   c.fillRect(0, 0, size, size);
   b.fillStyle = '#484848';
   b.fillRect(0, 0, size, size);
+  r.fillStyle = '#686868';
+  r.fillRect(0, 0, size, size);
 
   const cell = 8;
   for (let y = 0; y < size; y += cell) {
@@ -452,37 +463,79 @@ export function createCarbonTextures(maxAnisotropy: number): {
       const isWarp = phase < 2;
       if (isWarp) {
         const g = c.createLinearGradient(x, y, x + cell, y);
-        g.addColorStop(0, '#0f1217');
-        g.addColorStop(0.5, '#222731');
-        g.addColorStop(1, '#0f1217');
+        g.addColorStop(0, '#0e1116');
+        g.addColorStop(0.5, '#252b36');
+        g.addColorStop(1, '#0e1116');
         c.fillStyle = g;
         c.fillRect(x, y, cell, cell);
-        b.fillStyle = '#c8c8c8';
+        b.fillStyle = '#dcdcdc';
         b.fillRect(x + 1, y + 1, cell - 2, cell - 2);
+        r.fillStyle = '#565656';
+        r.fillRect(x, y, cell, cell);
       } else {
         const g = c.createLinearGradient(x, y, x, y + cell);
-        g.addColorStop(0, '#0c0e13');
-        g.addColorStop(0.5, '#1c2029');
-        g.addColorStop(1, '#0c0e13');
+        g.addColorStop(0, '#0b0e12');
+        g.addColorStop(0.5, '#1b202a');
+        g.addColorStop(1, '#0b0e12');
         c.fillStyle = g;
         c.fillRect(x, y, cell, cell);
-        b.fillStyle = '#707070';
+        b.fillStyle = '#6a6a6a';
         b.fillRect(x + 1, y + 1, cell - 2, cell - 2);
+        r.fillStyle = '#787878';
+        r.fillRect(x, y, cell, cell);
       }
     }
   }
 
+  // Generate crisp tangent-space normal map from carbon twill weave heightfield
+  const bData = b.getImageData(0, 0, size, size).data;
+  const normCanvas = document.createElement('canvas');
+  normCanvas.width = size;
+  normCanvas.height = size;
+  const nCtx = normCanvas.getContext('2d')!;
+  const nImg = nCtx.createImageData(size, size);
+  const strength = 2.1;
+  const sampleH = (sx: number, sy: number) => {
+    const cx = ((sx % size) + size) % size;
+    const cy = ((sy % size) + size) % size;
+    return bData[(cy * size + cx) * 4] / 255;
+  };
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const dx = (sampleH(x - 1, y) - sampleH(x + 1, y)) * strength;
+      const dy = (sampleH(x, y - 1) - sampleH(x, y + 1)) * strength;
+      const dz = 1.0;
+      const invLen = 1 / Math.sqrt(dx * dx + dy * dy + dz * dz);
+      const idx = (y * size + x) * 4;
+      nImg.data[idx] = Math.round((dx * invLen * 0.5 + 0.5) * 255);
+      nImg.data[idx + 1] = Math.round((dy * invLen * 0.5 + 0.5) * 255);
+      nImg.data[idx + 2] = Math.round((dz * invLen * 0.5 + 0.5) * 255);
+      nImg.data[idx + 3] = 255;
+    }
+  }
+  nCtx.putImageData(nImg, 0, 0);
+
   const map = new THREE.CanvasTexture(colorCanvas);
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.repeat.set(12, 12);
+  map.repeat.set(14, 14);
   configureColorTexture(map, maxAnisotropy);
 
   const bumpMap = new THREE.CanvasTexture(bumpCanvas);
   bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
-  bumpMap.repeat.set(12, 12);
+  bumpMap.repeat.set(14, 14);
   configureDataTexture(bumpMap, maxAnisotropy);
 
-  return { map, bumpMap };
+  const normalMap = new THREE.CanvasTexture(normCanvas);
+  normalMap.wrapS = normalMap.wrapT = THREE.RepeatWrapping;
+  normalMap.repeat.set(14, 14);
+  configureDataTexture(normalMap, maxAnisotropy);
+
+  const roughnessMap = new THREE.CanvasTexture(roughCanvas);
+  roughnessMap.wrapS = roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.repeat.set(14, 14);
+  configureDataTexture(roughnessMap, maxAnisotropy);
+
+  return { map, bumpMap, normalMap, roughnessMap };
 }
 
 export function createCarbonTexture(maxAnisotropy: number): THREE.CanvasTexture {
@@ -1016,10 +1069,21 @@ export class SteeringWheelScreen {
     this.update(1, 0, 0.25, false, false);
   }
 
-  update(gear: number, speedKmh: number, rpmRatio: number, drs: boolean, pit: boolean): void {
+  update(
+    gear: number,
+    speedKmh: number,
+    rpmRatio: number,
+    drs: boolean,
+    pit: boolean,
+    ersCharge = 0.8,
+    redlineFlash = false
+  ): void {
     const spd = Math.round(speedKmh);
-    const leds = Math.round(Math.min(1, Math.max(0, rpmRatio)) * 15);
-    const key = `${gear}|${spd}|${leds}|${drs ? 1 : 0}|${pit ? 1 : 0}`;
+    const clampedRpm = Math.min(1, Math.max(0, rpmRatio));
+    const leds = Math.round(clampedRpm * 15);
+    const ersPct = Math.round(Math.min(1, Math.max(0, ersCharge)) * 100);
+    const flash = clampedRpm >= 0.94 && redlineFlash;
+    const key = `${gear}|${spd}|${leds}|${drs ? 1 : 0}|${pit ? 1 : 0}|${Math.round(ersPct / 2)}|${flash ? 1 : 0}`;
     if (key === this.lastKey) return;
     this.lastKey = key;
 
@@ -1029,24 +1093,30 @@ export class SteeringWheelScreen {
     ctx.fillRect(0, 0, 512, 256);
 
     // Subtle glass screen inset border
-    ctx.strokeStyle = '#1e2430';
+    ctx.strokeStyle = flash ? '#3b82f6' : '#1e2430';
     ctx.lineWidth = 4;
     ctx.strokeRect(4, 4, 504, 248);
 
-    // Top multi-zone RPM shift LED bar (5 green / 5 red / 5 blue)
+    // Top multi-zone RPM shift LED bar (5 green / 5 red / 5 blue + blue/red flash at redline)
     ctx.fillStyle = '#0e1118';
     ctx.fillRect(14, 14, 484, 38);
     for (let i = 0; i < 15; i++) {
-      const on = i < leds;
+      const on = flash ? true : i < leds;
       const cx = 36 + i * 31.4;
       const cy = 33;
-      const baseColor = i < 5 ? '#16c964' : i < 10 ? '#ef2b37' : '#3b82f6';
+      const baseColor = flash
+        ? (i % 2 === 0 ? '#60a5fa' : '#ff2d3a')
+        : i < 5
+          ? '#16c964'
+          : i < 10
+            ? '#ef2b37'
+            : '#3b82f6';
       ctx.fillStyle = on ? baseColor : '#1d232f';
       ctx.beginPath();
       ctx.arc(cx, cy, 9.5, 0, Math.PI * 2);
       ctx.fill();
       if (on) {
-        ctx.fillStyle = 'rgba(255,255,255,0.55)';
+        ctx.fillStyle = 'rgba(255,255,255,0.62)';
         ctx.beginPath();
         ctx.arc(cx - 2.2, cy - 2.2, 3.2, 0, Math.PI * 2);
         ctx.fill();
@@ -1076,7 +1146,7 @@ export class SteeringWheelScreen {
       ctx.font = 'bold 28px monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('DRS', 81, 109);
+      ctx.fillText(drs ? 'DRS ON' : 'DRS', 81, 109);
 
       ctx.fillStyle = '#11151d';
       ctx.fillRect(22, 148, 118, 44);
@@ -1087,18 +1157,18 @@ export class SteeringWheelScreen {
       ctx.font = 'bold 20px monospace';
       ctx.fillText('56.0', 81, 181);
 
-      // Right telemetry column (ERS deploy bar + mode)
+      // Right telemetry column (LIVE ERS battery bar + percentage)
       ctx.fillStyle = '#11151d';
       ctx.fillRect(372, 82, 118, 52);
-      ctx.strokeStyle = '#2a3242';
+      ctx.strokeStyle = ersPct < 20 ? '#ef4444' : '#2a3242';
       ctx.lineWidth = 2;
       ctx.strokeRect(372, 82, 118, 52);
-      ctx.fillStyle = '#0ea5e9';
-      const barW = Math.max(18, Math.round(108 * Math.min(1, 0.35 + rpmRatio * 0.65)));
+      ctx.fillStyle = ersPct < 20 ? '#ef4444' : ersPct > 60 ? '#22c55e' : '#eab308';
+      const barW = Math.max(4, Math.round(108 * (ersPct / 100)));
       ctx.fillRect(377, 87, barW, 42);
       ctx.fillStyle = '#07111a';
-      ctx.font = 'bold 24px monospace';
-      ctx.fillText('ERS', 431, 109);
+      ctx.font = 'bold 22px monospace';
+      ctx.fillText(`ERS ${ersPct}`, 431, 109);
 
       ctx.fillStyle = '#11151d';
       ctx.fillRect(372, 148, 118, 44);
@@ -1110,7 +1180,7 @@ export class SteeringWheelScreen {
       ctx.fillText('-0.04', 431, 181);
 
       // Center large Gear + Speed readout
-      ctx.fillStyle = '#f8fafc';
+      ctx.fillStyle = flash ? '#93c5fd' : '#f8fafc';
       ctx.font = 'bold 124px monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -1133,7 +1203,7 @@ export class SteeringWheelScreen {
       ctx.fillStyle = '#94a3b8';
       ctx.fillText('DIFF 50%', 256, 234);
       ctx.fillStyle = '#38bdf8';
-      ctx.fillText('MIX OPT', 430, 234);
+      ctx.fillText(`SOC ${ersPct}%`, 430, 234);
     }
 
     this.texture.needsUpdate = true;

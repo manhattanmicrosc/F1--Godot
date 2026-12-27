@@ -148,6 +148,11 @@ export interface CarState {
   offTrackTimer: number;
   pitSpeedPenalized: boolean;
   wrongWay: boolean;
+  wrongWayTimer?: number;
+  stewardPoints?: number;
+  driveThroughPending?: boolean;
+  disqualified?: boolean;
+  dsqReason?: string;
   finished: boolean;
   finishTime: number;
   jumpStart: boolean;
@@ -200,7 +205,7 @@ export interface CarState {
 export interface CollisionIncident {
   culprit: CarState;
   victim: CarState;
-  severity: 'warning' | 'penalty_5s' | 'penalty_10s' | 'red_flag';
+  severity: 'warning' | 'penalty_5s' | 'penalty_10s' | 'drive_through' | 'red_flag' | 'dsq';
   relSpeed: number;
   reason: string;
 }
@@ -340,18 +345,22 @@ export function updateProgressiveControls(
 
   // --- Progressive Throttle & Reverse (Down Arrow) ---
   const wantsReverse = input.reverseHeld && !input.throttleHeld;
-  if (gpThrottle !== null) {
+  if (gpThrottle !== null && (gpThrottle > 0.02 || (!input.throttleHeld && !wantsReverse))) {
     car.throttleRaw = gpThrottle;
   } else {
     const tTarget = input.throttleHeld || wantsReverse ? 1 : 0;
     if (tTarget > car.throttleRaw) {
-      const build = Math.max(5.5, settings.throttleAttackRate) * (0.72 + 0.55 * car.throttleRaw);
+      const build = Math.max(8.5, settings.throttleAttackRate) * (0.78 + 0.55 * car.throttleRaw);
       car.throttleRaw = Math.min(1, car.throttleRaw + build * dt);
-    } else {
-      car.throttleRaw = Math.max(0, car.throttleRaw - 12.0 * dt);
+      if (car.throttleRaw >= 0.992) car.throttleRaw = 1;
+    } else if (tTarget < car.throttleRaw) {
+      car.throttleRaw = Math.max(0, car.throttleRaw - 10.5 * dt);
     }
   }
-  car.throttleActual = Math.pow(car.throttleRaw, Math.max(0.8, Math.min(1.8, settings.throttleProgression)));
+  car.throttleActual =
+    car.throttleRaw >= 0.995
+      ? 1
+      : Math.pow(car.throttleRaw, Math.max(0.8, Math.min(1.8, settings.throttleProgression)));
 
   const brakingBeforeReverse = wantsReverse && car.speed > 0.8;
 
@@ -1620,14 +1629,66 @@ export function stepCarPhysics(
   const dotForward = nfx * _sample.tx + nfz * _sample.tz;
   car.wrongWay = dotForward < -0.35 && car.speed > 4;
 
-  if (raceConfig.fiaRules && !car.inPitLane && Math.abs(car.lateral) > halfW + 1.55) {
-    car.offTrackTimer += dt;
-    if (car.offTrackTimer > 0.65) {
-      car.trackWarnings++;
-      car.offTrackTimer = -2.2;
-      if (car.trackWarnings >= 4) {
-        car.penaltySec += 5;
+  // Serve pending Drive-Through penalty cleanly upon passing through the pit lane
+  if (car.driveThroughPending && car.inPitLane && !car.disqualified) {
+    car.driveThroughPending = false;
+  }
+
+  // Safely ghost and guide disqualified cars off the racing line so they stop interfering
+  if (car.disqualified) {
+    car.throttleActual = 0;
+    car.throttleRaw = 0;
+    if (Math.abs(car.speed) > 10) {
+      car.vx *= Math.pow(0.22, dt);
+      car.vz *= Math.pow(0.22, dt);
+      car.speed *= Math.pow(0.22, dt);
+    }
+    const targetSafeLat = Math.sign(car.lateral || 1) * (halfW + 3.2);
+    car.lateral += (targetSafeLat - car.lateral) * Math.min(1, dt * 1.4);
+  }
+
+  if (raceConfig.fiaRules && !car.disqualified && !car.inPitLane) {
+    // Wrong-way driving escalation -> warning -> DSQ
+    if (car.wrongWay) {
+      car.wrongWayTimer = (car.wrongWayTimer ?? 0) + dt;
+      if (car.wrongWayTimer > 6.5) {
+        car.disqualified = true;
+        car.dsqReason = 'DRIVING WRONG WAY';
+        car.finished = true;
+        car.finishTime = 999999;
+      } else if (car.wrongWayTimer > 2.6 && (car.stewardCooldown ?? 0) <= 0) {
+        car.stewardCooldown = 2.6;
+        car.stewardPoints = (car.stewardPoints ?? 0) + 2;
+        car.trackWarnings++;
       }
+    } else {
+      car.wrongWayTimer = Math.max(0, (car.wrongWayTimer ?? 0) - dt * 1.6);
+    }
+
+    // Track limits & heavy corner-cutting escalation
+    const offDist = Math.abs(car.lateral) - halfW;
+    if (offDist > 1.55) {
+      const cutSeverity = offDist > 4.2 ? 1.85 : 1.0;
+      car.offTrackTimer += dt * cutSeverity;
+      if (car.offTrackTimer > 0.65) {
+        car.trackWarnings++;
+        car.stewardPoints = (car.stewardPoints ?? 0) + (offDist > 4.2 ? 2 : 1);
+        car.offTrackTimer = -2.2;
+        const pts = car.stewardPoints;
+        if (pts >= 10) {
+          car.disqualified = true;
+          car.dsqReason = 'REPEATED TRACK LIMIT VIOLATIONS';
+          car.finished = true;
+          car.finishTime = 999999;
+        } else if (pts >= 7) {
+          car.driveThroughPending = true;
+          car.penaltySec += 10;
+        } else if (car.trackWarnings >= 4) {
+          car.penaltySec += 5;
+        }
+      }
+    } else {
+      car.offTrackTimer = Math.max(0, car.offTrackTimer - dt * 0.8);
     }
   } else {
     car.offTrackTimer = Math.max(0, car.offTrackTimer - dt * 0.8);
@@ -1710,7 +1771,7 @@ export function resolveCarCollisions(
 
   for (let i = 0; i < cars.length; i++) {
     const a = cars[i];
-    if (a.pitStopped) continue;
+    if (a.pitStopped || a.disqualified) continue;
 
     const afx = Math.sin(a.yaw);
     const afz = Math.cos(a.yaw);
@@ -1718,7 +1779,7 @@ export function resolveCarCollisions(
 
     for (let j = i + 1; j < cars.length; j++) {
       const b = cars[j];
-      if (b.pitStopped) continue;
+      if (b.pitStopped || b.disqualified) continue;
 
       const dx = b.x - a.x;
       const dz = b.z - a.z;
@@ -1835,21 +1896,46 @@ export function resolveCarCollisions(
           const victim = culprit === a ? b : a;
 
           if ((culprit.stewardCooldown ?? 0) <= 0 && (victim.stewardCooldown ?? 0) <= 0) {
-            culprit.stewardCooldown = 2.8;
+            culprit.stewardCooldown = 2.6;
             victim.stewardCooldown = 1.6;
             culprit.rlIncidentPenalty = (culprit.rlIncidentPenalty ?? 0) + 0.35;
 
             let severity: CollisionIncident['severity'] = 'warning';
             let reason = 'AVOIDABLE CONTACT';
-            if (impactSpd >= 16.5) {
+            const addPts =
+              impactSpd >= 18.5
+                ? 5
+                : impactSpd >= 13.0
+                  ? 3
+                  : impactSpd >= 8.5
+                    ? 2
+                    : impactSpd >= 4.6
+                      ? 1
+                      : 0;
+            culprit.stewardPoints = (culprit.stewardPoints ?? 0) + addPts;
+            const pts = culprit.stewardPoints;
+
+            if (pts >= 9 || impactSpd >= 21.5) {
+              severity = 'dsq';
+              reason = impactSpd >= 21.5 ? 'RECKLESS HIGH-SPEED RAMMING' : 'REPEATED DANGEROUS DRIVING';
+              culprit.disqualified = true;
+              culprit.dsqReason = reason;
+              culprit.finished = true;
+              culprit.finishTime = 999999;
+            } else if (impactSpd >= 16.5) {
               severity = 'red_flag';
               reason = 'SEVERE COLLISION — TRACK BLOCKED';
               culprit.penaltySec += 10;
-            } else if (impactSpd >= 9.5) {
+            } else if (pts >= 6) {
+              severity = 'drive_through';
+              reason = 'REPEAT AVOIDABLE COLLISIONS';
+              culprit.driveThroughPending = true;
+              culprit.penaltySec += 10;
+            } else if (impactSpd >= 9.5 || pts >= 4) {
               severity = 'penalty_10s';
               reason = 'SERIOUS COLLISION';
               culprit.penaltySec += 10;
-            } else if (impactSpd >= 4.8) {
+            } else if (impactSpd >= 4.8 || pts >= 2) {
               severity = 'penalty_5s';
               reason = 'CAUSING A COLLISION';
               culprit.penaltySec += 5;
@@ -1857,7 +1943,7 @@ export function resolveCarCollisions(
               culprit.trackWarnings++;
             }
 
-            if (involvesHuman || severity === 'red_flag' || severity === 'penalty_10s') {
+            if (involvesHuman || severity === 'red_flag' || severity === 'dsq' || severity === 'drive_through' || severity === 'penalty_10s') {
               incidents.push({ culprit, victim, severity, relSpeed: impactSpd, reason });
             }
           }
