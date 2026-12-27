@@ -47,6 +47,9 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
+      - name: Generate App Icons
+        run: npx tauri icon src-tauri/icon/icon.png
+
       - name: Build and Publish Tauri Installers
         uses: tauri-apps/tauri-action@v0
         env:
