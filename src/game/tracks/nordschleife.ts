@@ -45,6 +45,8 @@ export const NORDSCHLEIFE_TRACK: TrackDefinition = {
     'The Green Hell (24h Combined): GP Arena linked to Flugplatz, Fuchsröhre, Adenauer Forst, banked Karussell, Hohe Acht climb, and Döttinger Höhe.',
   asphaltTone: '#2a2d32',
   bestLapRef: 315,
+  grid: { startOffsetM: 9.5, slotSpacingM: 7.0, lateralOffsetM: 1.9, poleSide: -1 },
+  aiPack: { paceMul: 0.98, errorRate: 0.022, aggression: 0.68, preferredStops: 1 },
   controlPoints: [
     [0, 6.0, -230],
     [0, 6.8, -20],

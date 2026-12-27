@@ -492,7 +492,15 @@ export function RaceHUD({
   }
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-4 select-none">
+    <div
+      className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-3 sm:p-4 select-none"
+      style={{
+        paddingTop: 'max(0.75rem, env(safe-area-inset-top))',
+        paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))',
+        paddingLeft: 'max(0.75rem, env(safe-area-inset-left))',
+        paddingRight: 'max(0.75rem, env(safe-area-inset-right))',
+      }}
+    >
       {/* Permanent Top-Center Rear-View Camera Bezel (skipped on Low quality to halve draw calls) */}
       {settings.quality !== 'low' && (
         <div
@@ -893,7 +901,7 @@ export function RaceHUD({
           </div>
         </div>
 
-        {/* Bottom-Center Live Race Commentary Box */}
+        {/* Bottom-Center Live Race Commentary Box (Desktop) */}
         {settings.commentaryEnabled !== false && telemetry.commentary && (
           <div className="mx-3 mb-0.5 hidden max-w-lg flex-1 overflow-hidden rounded-sm border border-white/15 bg-[#0b0e14]/92 shadow-xl md:block">
             <div className="flex items-stretch">
@@ -911,6 +919,33 @@ export function RaceHUD({
                 {telemetry.commentary.tag}
               </div>
               <div className="flex-1 px-3 py-1.5 text-[11px] font-semibold leading-snug tracking-[0.01em] text-zinc-100">
+                {telemetry.commentary.text}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Compact Mobile Commentary Strip (stays clear of left/right touch pedals) */}
+        {settings.commentaryEnabled !== false && telemetry.commentary && (
+          <div
+            className="pointer-events-none fixed inset-x-3 top-14 z-20 mx-auto max-w-sm overflow-hidden rounded-sm border border-white/15 bg-[#0b0e14]/90 shadow-lg md:hidden"
+            style={{ top: 'max(4.5rem, calc(env(safe-area-inset-top) + 4rem))' }}
+          >
+            <div className="flex items-stretch">
+              <div
+                className={`flex shrink-0 items-center px-2 text-[8px] font-extrabold uppercase tracking-[0.14em] text-white ${
+                  telemetry.commentary.tone === 'alert'
+                    ? 'bg-[#e10600]'
+                    : telemetry.commentary.tone === 'podium'
+                      ? 'bg-amber-500 text-black'
+                      : telemetry.commentary.tone === 'hype'
+                        ? 'bg-emerald-600'
+                        : 'bg-zinc-700'
+                }`}
+              >
+                {telemetry.commentary.tag}
+              </div>
+              <div className="truncate px-2 py-1 text-[10px] font-semibold text-zinc-100">
                 {telemetry.commentary.text}
               </div>
             </div>

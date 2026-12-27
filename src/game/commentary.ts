@@ -2,11 +2,14 @@ import { TelemetrySnapshot } from './types';
 
 export type CommentaryTone = 'hype' | 'info' | 'alert' | 'podium';
 
+export type CommentaryPriority = 'low' | 'normal' | 'high' | 'urgent';
+
 export interface CommentaryLine {
   id: number;
   text: string;
   tag: string;
   tone: CommentaryTone;
+  priority: CommentaryPriority;
   timestampMs: number;
 }
 
@@ -113,15 +116,16 @@ export class RaceCommentaryEngine {
       text,
       tag,
       tone,
+      priority,
       timestampMs: nowMs,
     };
   }
 
   public onStartLightsOut(driverCode: string, trackName: string, nowMs: number): void {
     const lines = [
-      `AND IT'S LIGHTS OUT AND AWAY WE GO at ${trackName}!`,
-      `FIVE LIGHTS OUT — ${trackName} erupts! Go, go, go ${driverCode}!`,
-      `GREEN LIGHT, ${driverCode}! Flat out into Turn 1!`,
+      `AND IT'S LIGHTS OUT AND AWAY WE GO! ${trackName} erupts — flat out into Turn 1!`,
+      `FIVE LIGHTS OUT! Away we go at ${trackName} — go, go, go ${driverCode}!`,
+      `IT'S LIGHTS OUT! ${driverCode} launches into the roar of ${trackName}!`,
     ];
     this.emit('lights_out', pick(lines, nowMs), 'START', 'hype', nowMs, 'urgent', 8000);
   }
@@ -419,3 +423,369 @@ export class RaceCommentaryEngine {
     return this.getCurrent(nowMs);
   }
 }
+
+interface SpokenClause {
+  text: string;
+  rate: number;
+  pitch: number;
+  pauseAfterMs: number;
+}
+
+interface QueuedUtterance {
+  id: number;
+  clauses: SpokenClause[];
+  priority: CommentaryPriority;
+  tone: CommentaryTone;
+}
+
+const PRIORITY_RANK: Record<CommentaryPriority, number> = {
+  low: 0,
+  normal: 1,
+  high: 2,
+  urgent: 3,
+};
+
+function sanitizeForSpeech(raw: string): string {
+  return raw
+    .replace(/\bDRS\b/gi, 'D R S')
+    .replace(/\bERS\b/gi, 'E R S')
+    .replace(/\bKM\/H\b/gi, 'kilometers per hour')
+    .replace(/\bkm\/h\b/gi, 'kilometers per hour')
+    .replace(/\b(\d+)ms\b/gi, '$1 milliseconds')
+    .replace(/\bP(\d{1,2})\b/g, 'P $1')
+    .replace(/(\d+):(\d{2})\.(\d{3})/g, (_m, min, sec, ms) => {
+      const mNum = parseInt(min, 10);
+      const sNum = parseInt(sec, 10);
+      return `${mNum} ${mNum === 1 ? 'minute' : 'minutes'} ${sNum} point ${ms.slice(0, 2)}`;
+    })
+    .replace(/(\d+\.\d+)s\b/g, '$1 seconds')
+    .replace(/∞/g, 'unlimited')
+    .replace(/!{2,}/g, '!')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+/**
+ * Splits a commentary line into short, punchy Grand Prix broadcast beats
+ * with rising energy on opening calls and crisp conviction on follow-through.
+ */
+function buildBroadcastClauses(
+  rawText: string,
+  tone: CommentaryTone,
+  priority: CommentaryPriority
+): SpokenClause[] {
+  const clean = sanitizeForSpeech(rawText);
+  if (!clean) return [];
+
+  const parts = clean
+    .split(/(?<=[!?.])\s+|\s+—\s+/)
+    .map((p) => p.replace(/—/g, ', ').trim())
+    .filter((p) => p.length > 0);
+
+  if (parts.length === 0) return [];
+
+  const isUrgent = priority === 'urgent';
+  const isHype = tone === 'hype' || tone === 'podium';
+  const isAlert = tone === 'alert';
+
+  return parts.slice(0, 3).map((text, idx, arr) => {
+    const isLast = idx === arr.length - 1;
+    const isShout = text.endsWith('!') || /^[A-Z\s,]+[!.]?$/.test(text);
+    let rate = 1.14;
+    let pitch = 1.02;
+
+    if (isUrgent && idx === 0) {
+      rate = 1.24;
+      pitch = isAlert ? 1.18 : 1.22;
+    } else if (isUrgent) {
+      rate = 1.18;
+      pitch = isAlert ? 1.06 : 1.10;
+    } else if (isHype) {
+      rate = idx === 0 ? 1.22 : 1.15;
+      pitch = idx === 0 ? (isShout ? 1.18 : 1.12) : 1.05;
+    } else if (isAlert) {
+      rate = idx === 0 ? 1.24 : 1.16;
+      pitch = idx === 0 ? 1.15 : 1.02;
+    } else {
+      rate = 1.14;
+      pitch = idx === 0 ? 1.03 : 0.98;
+    }
+
+    return {
+      text,
+      rate,
+      pitch,
+      pauseAfterMs: isLast ? 170 : 65,
+    };
+  });
+}
+
+function scoreBroadcastVoice(v: SpeechSynthesisVoice): number {
+  const name = v.name || '';
+  const lang = v.lang || '';
+  let score = 0;
+
+  if (/^en[-_]GB/i.test(lang)) score += 120;
+  else if (/^en[-_](AU|IE|NZ)/i.test(lang)) score += 90;
+  else if (/^en[-_]US/i.test(lang)) score += 70;
+  else if (/^en([-_]|$)/i.test(lang)) score += 50;
+  else return -100;
+
+  if (/natural|neural|online|premium|enhanced|studio/i.test(name)) score += 65;
+  if (/google uk english male/i.test(name)) score += 80;
+  if (/\b(ryan|george|arthur|daniel|oliver|alfie|elliot|graham|thomas|guy|brian|andrew|christopher|james|liam|william)\b/i.test(name)) {
+    score += 45;
+  }
+  if (/microsoft/i.test(name) && /online|natural/i.test(name)) score += 30;
+  if (/espeak|festival|compact/i.test(name)) score -= 40;
+  if (v.localService) score += 8;
+
+  return score;
+}
+
+/**
+ * Broadcast-style Grand Prix voice announcer.
+ * Ranks natural English (en-GB preferred) commentator voices, splits lines
+ * into dynamic rhythmic clauses with live pitch/pace swings, and queues
+ * speech cleanly so calls never clip or stall across desktop/mobile WebViews.
+ */
+export class VoiceAnnouncer {
+  private enabled = true;
+  private volume = 0.85;
+  private paused = false;
+  private supported = false;
+  private preferredVoice: SpeechSynthesisVoice | null = null;
+  private queue: QueuedUtterance[] = [];
+  private speaking = false;
+  private lastSpokenId = -1;
+  private gapTimer: number | null = null;
+  private watchdogTimer: number | null = null;
+  private voicesBound = false;
+
+  constructor() {
+    this.supported =
+      typeof window !== 'undefined' &&
+      'speechSynthesis' in window &&
+      typeof SpeechSynthesisUtterance !== 'undefined';
+    if (this.supported) {
+      this.pickVoice();
+      if (!this.voicesBound) {
+        this.voicesBound = true;
+        try {
+          window.speechSynthesis.addEventListener('voiceschanged', this.handleVoicesChanged);
+        } catch {
+          // Older WebViews only support property assignment
+        }
+      }
+    }
+  }
+
+  private handleVoicesChanged = (): void => {
+    this.pickVoice();
+  };
+
+  private pickVoice(): void {
+    if (!this.supported) return;
+    try {
+      const voices = window.speechSynthesis.getVoices();
+      if (!voices || voices.length === 0) return;
+      let best: SpeechSynthesisVoice | null = null;
+      let bestScore = -Infinity;
+      for (const v of voices) {
+        const s = scoreBroadcastVoice(v);
+        if (s > bestScore) {
+          bestScore = s;
+          best = v;
+        }
+      }
+      this.preferredVoice = best ?? voices[0] ?? null;
+    } catch {
+      this.preferredVoice = null;
+    }
+  }
+
+  public setEnabled(enabled: boolean): void {
+    this.enabled = enabled;
+    if (!enabled) {
+      this.clear();
+    }
+  }
+
+  public setVolume(masterVolume: number, muted: boolean): void {
+    this.volume = muted ? 0 : Math.max(0, Math.min(1, masterVolume * 1.2));
+    if (muted) {
+      this.clear();
+    }
+  }
+
+  public setPaused(paused: boolean): void {
+    this.paused = paused;
+    if (!this.supported) return;
+    try {
+      if (paused) {
+        window.speechSynthesis.pause();
+      } else {
+        window.speechSynthesis.resume();
+        if (!this.speaking && this.queue.length > 0) {
+          this.drain();
+        }
+      }
+    } catch {
+      // ignore WebView speech quirks
+    }
+  }
+
+  public unlock(): void {
+    if (!this.supported) return;
+    try {
+      window.speechSynthesis.resume();
+      this.pickVoice();
+    } catch {
+      // ignore
+    }
+  }
+
+  public enqueue(line: CommentaryLine | null): void {
+    if (!line || !this.supported || !this.enabled || this.volume <= 0.01) return;
+    if (line.id === this.lastSpokenId) return;
+    this.lastSpokenId = line.id;
+
+    const clauses = buildBroadcastClauses(line.text, line.tone, line.priority);
+    if (clauses.length === 0) return;
+
+    // Only interrupt mid-sentence for truly urgent moments
+    if (line.priority === 'urgent' && this.speaking) {
+      this.cancelActive();
+      this.queue.length = 0;
+    }
+
+    // Keep queue bounded so commentary stays live and never lags behind the race
+    if (this.queue.length >= 2) {
+      const rank = PRIORITY_RANK[line.priority];
+      const dropIdx = this.queue.findIndex((q) => PRIORITY_RANK[q.priority] < rank);
+      if (dropIdx >= 0) {
+        this.queue.splice(dropIdx, 1);
+      } else if (rank < PRIORITY_RANK.high) {
+        return;
+      } else {
+        this.queue.shift();
+      }
+    }
+
+    this.queue.push({ id: line.id, clauses, priority: line.priority, tone: line.tone });
+    if (!this.speaking && this.gapTimer === null && !this.paused) {
+      this.drain();
+    }
+  }
+
+  private drain(): void {
+    if (!this.supported || !this.enabled || this.paused || this.volume <= 0.01) return;
+    if (this.speaking) return;
+
+    const next = this.queue.shift();
+    if (!next || next.clauses.length === 0) return;
+    this.speakClause(next, 0);
+  }
+
+  private speakClause(item: QueuedUtterance, index: number): void {
+    if (!this.supported || !this.enabled || this.paused || this.volume <= 0.01) {
+      this.speaking = false;
+      return;
+    }
+    const clause = item.clauses[index];
+    if (!clause) {
+      this.speaking = false;
+      this.drain();
+      return;
+    }
+
+    try {
+      if (window.speechSynthesis.paused) {
+        window.speechSynthesis.resume();
+      }
+      const utter = new SpeechSynthesisUtterance(clause.text);
+      if (this.preferredVoice) {
+        utter.voice = this.preferredVoice;
+        utter.lang = this.preferredVoice.lang;
+      } else {
+        utter.lang = 'en-GB';
+      }
+      utter.rate = clause.rate;
+      utter.pitch = clause.pitch;
+      utter.volume = this.volume;
+
+      let finished = false;
+      const finish = () => {
+        if (finished) return;
+        finished = true;
+        this.clearWatchdog();
+        const hasMore = index + 1 < item.clauses.length;
+        if (this.gapTimer !== null) {
+          window.clearTimeout(this.gapTimer);
+        }
+        this.gapTimer = window.setTimeout(() => {
+          this.gapTimer = null;
+          if (hasMore) {
+            this.speakClause(item, index + 1);
+          } else {
+            this.speaking = false;
+            this.drain();
+          }
+        }, clause.pauseAfterMs);
+      };
+
+      utter.onend = finish;
+      utter.onerror = finish;
+
+      this.speaking = true;
+      const maxMs = Math.max(3200, Math.min(9500, clause.text.length * 100));
+      this.clearWatchdog();
+      this.watchdogTimer = window.setTimeout(finish, maxMs);
+
+      window.speechSynthesis.speak(utter);
+    } catch {
+      this.speaking = false;
+      this.clearWatchdog();
+    }
+  }
+
+  private clearWatchdog(): void {
+    if (this.watchdogTimer !== null) {
+      window.clearTimeout(this.watchdogTimer);
+      this.watchdogTimer = null;
+    }
+  }
+
+  private cancelActive(): void {
+    this.clearWatchdog();
+    if (this.gapTimer !== null) {
+      window.clearTimeout(this.gapTimer);
+      this.gapTimer = null;
+    }
+    this.speaking = false;
+    if (!this.supported) return;
+    try {
+      window.speechSynthesis.cancel();
+    } catch {
+      // ignore
+    }
+  }
+
+  public clear(): void {
+    this.queue.length = 0;
+    this.cancelActive();
+  }
+
+  public dispose(): void {
+    this.clear();
+    if (this.supported && this.voicesBound) {
+      this.voicesBound = false;
+      try {
+        window.speechSynthesis.removeEventListener('voiceschanged', this.handleVoicesChanged);
+      } catch {
+        // ignore
+      }
+    }
+  }
+}
+

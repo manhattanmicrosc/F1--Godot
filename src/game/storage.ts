@@ -16,9 +16,11 @@ import {
   RaceConfig,
   RaceLengthOption,
   StandingEntry,
+  TouchControlsMode,
   TractionControlMode,
   WeatherPreset,
 } from './types';
+import { computeIntegritySeal, verifyIntegritySeal } from './antiCheat';
 
 const CONTROLS_KEY = 'apexgp_controls_v1';
 const RACE_CONFIG_KEY = 'apexgp_race_config_v1';
@@ -48,6 +50,7 @@ export const DEFAULT_RACE_CONFIG: RaceConfig = {
   trackId: 'monza',
   laps: 5,
   aiDifficulty: 'pro',
+  aiLevel: 92,
   startTire: 'medium',
   gridStart: 'mid',
   fiaRules: false,
@@ -63,6 +66,7 @@ const VALID_TC_MODES: TractionControlMode[] = ['off', 'medium', 'full'];
 const VALID_CAMERAS: CameraMode[] = ['fpp', 'tcam', 'tpp_near', 'tpp_far', 'showroom'];
 const VALID_QUALITIES: QualityPreset[] = ['low', 'medium', 'high'];
 const VALID_WEATHER: WeatherPreset[] = ['golden', 'clear', 'overcast', 'rain'];
+const VALID_TOUCH_MODES: TouchControlsMode[] = ['auto', 'on', 'off'];
 
 function clampNum(val: unknown, fallback: number, min: number, max: number): number {
   if (typeof val !== 'number' || !Number.isFinite(val)) return fallback;
@@ -174,6 +178,13 @@ export function normalizeControlSettings(raw: unknown): ControlSettings {
       typeof p.commentaryEnabled === 'boolean'
         ? p.commentaryEnabled
         : DEFAULT_CONTROL_SETTINGS.commentaryEnabled ?? true,
+    voiceCommentaryEnabled:
+      typeof p.voiceCommentaryEnabled === 'boolean'
+        ? p.voiceCommentaryEnabled
+        : DEFAULT_CONTROL_SETTINGS.voiceCommentaryEnabled ?? true,
+    touchControls: VALID_TOUCH_MODES.includes(p.touchControls as TouchControlsMode)
+      ? (p.touchControls as TouchControlsMode)
+      : DEFAULT_CONTROL_SETTINGS.touchControls ?? 'auto',
     keyBindings: normalizeKeyBindings(p.keyBindings, DEFAULT_KEYBINDINGS),
     keyBindingsP2: normalizeKeyBindings(p.keyBindingsP2, DEFAULT_KEYBINDINGS_P2),
   };
@@ -238,22 +249,59 @@ export function saveRaceConfig(cfg: RaceConfig): void {
   }
 }
 
+interface SealedRecord<T> {
+  data: T;
+  sig: string;
+}
+
 export function loadBestLaps(): Record<string, number> {
   try {
     const raw = localStorage.getItem(BEST_LAPS_KEY);
     if (!raw) return {};
-    return JSON.parse(raw);
+    const parsed = JSON.parse(raw) as unknown;
+    let map: Record<string, number> = {};
+    if (
+      parsed &&
+      typeof parsed === 'object' &&
+      'data' in parsed &&
+      'sig' in parsed
+    ) {
+      const sealed = parsed as SealedRecord<Record<string, number>>;
+      const serialized = JSON.stringify(sealed.data);
+      if (!verifyIntegritySeal(serialized, sealed.sig)) {
+        // Tampered record detected — ignore cleanly
+        return {};
+      }
+      map = sealed.data;
+    } else if (parsed && typeof parsed === 'object') {
+      map = parsed as Record<string, number>;
+    }
+    const clean: Record<string, number> = {};
+    for (const [trackId, ms] of Object.entries(map)) {
+      if (typeof ms === 'number' && Number.isFinite(ms) && ms >= 8000 && ms < 3600000) {
+        clean[trackId] = ms;
+      }
+    }
+    return clean;
   } catch {
     return {};
   }
 }
 
-export function saveBestLap(trackId: string, lapMs: number): boolean {
+export function saveBestLap(trackId: string, lapMs: number, minPhysicalMs = 8000): boolean {
   try {
+    if (!Number.isFinite(lapMs) || lapMs < minPhysicalMs || lapMs > 3600000) {
+      return false;
+    }
     const all = loadBestLaps();
     if (!all[trackId] || lapMs < all[trackId]) {
-      all[trackId] = lapMs;
-      localStorage.setItem(BEST_LAPS_KEY, JSON.stringify(all));
+      all[trackId] = Math.round(lapMs);
+      const serialized = JSON.stringify(all);
+      const sealed: SealedRecord<Record<string, number>> = {
+        data: all,
+        sig: computeIntegritySeal(serialized),
+      };
+      localStorage.setItem(BEST_LAPS_KEY, JSON.stringify(sealed));
       return true;
     }
     return false;

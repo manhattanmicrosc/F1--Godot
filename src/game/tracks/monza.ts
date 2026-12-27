@@ -45,6 +45,8 @@ export const MONZA_TRACK: TrackDefinition = {
     'Temple of Speed. Main straight into Variante del Rettifilo, Curva Grande, Variante della Roggia, Lesmos, Ascari chicane, and Parabolica.',
   asphaltTone: '#2f3237',
   bestLapRef: 74,
+  grid: { startOffsetM: 10.5, slotSpacingM: 7.4, lateralOffsetM: 2.6, poleSide: 1 },
+  aiPack: { paceMul: 1.01, errorRate: 0.01, aggression: 0.85, preferredStops: 1 },
   controlPoints: [
     [0, 0.0, -260],
     [0, 0.0, 40],

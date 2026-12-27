@@ -42,6 +42,8 @@ export const MONACO_TRACK: TrackDefinition = {
     'Open-air Monte Carlo street circuit: Sainte-Dévote climb up Beau Rivage to Casino Square, Mirabeau, Fairmont Hairpin, Portier, harbour sweep, and Rascasse.',
   asphaltTone: '#2c3035',
   bestLapRef: 68,
+  grid: { startOffsetM: 9.5, slotSpacingM: 6.8, lateralOffsetM: 2.0, poleSide: -1 },
+  aiPack: { paceMul: 0.99, errorRate: 0.018, aggression: 0.62, preferredStops: 1 },
   controlPoints: [
     [0, 0.6, -180],
     [0, 1.0, -20],

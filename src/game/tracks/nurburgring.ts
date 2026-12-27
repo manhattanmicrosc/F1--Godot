@@ -45,6 +45,8 @@ export const NURBURGRING_TRACK: TrackDefinition = {
     'Eifel mountain circuit. Castrol-S, technical Mercedes Arena, steep downhill run to Dunlop hairpin, Schumacher-S, and NGK chicane.',
   asphaltTone: '#2c2f34',
   bestLapRef: 76,
+  grid: { startOffsetM: 10.0, slotSpacingM: 7.2, lateralOffsetM: 2.4, poleSide: -1 },
+  aiPack: { paceMul: 1.0, errorRate: 0.013, aggression: 0.76, preferredStops: 1 },
   controlPoints: [
     [0, 6.5, -225],
     [0, 7.2, -40],

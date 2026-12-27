@@ -26,6 +26,8 @@ export type CarDetailLevel = 'hero' | 'ai';
 
 export type InputMode = 'keyboard' | 'mouse' | 'gamepad';
 
+export type TouchControlsMode = 'auto' | 'on' | 'off';
+
 export type TractionControlMode = 'off' | 'medium' | 'full';
 
 export type WeatherPreset = 'golden' | 'clear' | 'overcast' | 'rain';
@@ -88,6 +90,8 @@ export interface ControlSettings {
   masterVolume: number; // 0 - 1
   muted: boolean;
   commentaryEnabled?: boolean;
+  voiceCommentaryEnabled?: boolean;
+  touchControls?: TouchControlsMode;
   keyBindings: KeyBindings;
   keyBindingsP2?: KeyBindings;
 }
@@ -106,6 +110,7 @@ export interface RaceConfig {
   trackId: string;
   laps: RaceLengthOption;
   aiDifficulty: AIDifficulty;
+  aiLevel?: number; // 0 - 110 scalable AI difficulty slider
   startTire: TireCompound;
   gridStart: GridStartOption;
   fiaRules: boolean;
@@ -260,6 +265,30 @@ export interface TrackDefinition {
   kerbBump?: number; // kerb rumble/vibration intensity
   asphaltTone: string;
   bestLapRef: number; // seconds reference for difficulty scaling
+  grid?: TrackGridConfig;
+  aiPack?: TrackAIPackConfig;
+}
+
+export interface TrackGridConfig {
+  /** Longitudinal distance (m) behind the start/finish line for P1 */
+  startOffsetM: number;
+  /** Spacing (m) between consecutive staggered starting boxes */
+  slotSpacingM: number;
+  /** Lateral distance (m) from centerline to each grid column */
+  lateralOffsetM: number;
+  /** Side of track centerline where Pole Position (P1) lines up */
+  poleSide: -1 | 1;
+}
+
+export interface TrackAIPackConfig {
+  /** Base circuit-specific AI pace multiplier */
+  paceMul?: number;
+  /** Tendency for lockups / wide moments / errors (0..1) */
+  errorRate?: number;
+  /** Aggression bias for late-braking dives (0..1) */
+  aggression?: number;
+  /** Preferred number of pit stops on longer races */
+  preferredStops?: 1 | 2;
 }
 
 export interface StandingEntry {
@@ -283,6 +312,8 @@ export interface StandingEntry {
   playerNum?: 1 | 2;
   finished: boolean;
   finishTime: number;
+  retired?: boolean;
+  retireReason?: string;
 }
 
 export interface NoticeMessage {
@@ -475,6 +506,8 @@ export const DEFAULT_CONTROL_SETTINGS: ControlSettings = {
   masterVolume: 0.55,
   muted: false,
   commentaryEnabled: true,
+  voiceCommentaryEnabled: true,
+  touchControls: 'auto',
   keyBindings: { ...DEFAULT_KEYBINDINGS },
   keyBindingsP2: { ...DEFAULT_KEYBINDINGS_P2 },
 };

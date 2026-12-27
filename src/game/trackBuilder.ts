@@ -962,21 +962,13 @@ export function buildTrackGeometry(
       polygonOffsetFactor: -2,
     })
   );
-  for (let i = 0; i < 20; i++) {
-    const slotDist = 10 + i * 7.2;
-    const gs = track.wrapS(1 - slotDist / track.totalLength);
-    track.sampleAtS(gs, sfSample);
-    const lat = (i % 2 === 0 ? -1 : 1) * 2.4;
-    const yaw = Math.atan2(sfSample.tx, sfSample.tz);
+  for (let i = 0; i < 28; i++) {
+    const slot = track.getGridSlotPose(i, sfSample);
 
     const slotGrp = new THREE.Group();
-    slotGrp.position.set(
-      sfSample.x + sfSample.nx * lat,
-      track.getSurfaceHeightAt(gs, lat) + 0.012,
-      sfSample.z + sfSample.nz * lat
-    );
-    slotGrp.rotation.y = yaw;
-    slotGrp.rotation.z = sfSample.bank;
+    slotGrp.position.set(slot.x, slot.y + 0.012, slot.z);
+    slotGrp.rotation.y = slot.yaw;
+    slotGrp.rotation.z = slot.bank;
 
     const frontBar = new THREE.Mesh(gridFrontGeo, gridLineMat);
     frontBar.rotation.x = -Math.PI / 2;

@@ -45,6 +45,8 @@ export const SILVERSTONE_TRACK: TrackDefinition = {
     'High-speed British airfield circuit. Abbey, Farm, Village, The Loop, Wellington Straight, Brooklands, Luffield, Copse, and Maggotts-Becketts-Chapel.',
   asphaltTone: '#32353b',
   bestLapRef: 78,
+  grid: { startOffsetM: 10.5, slotSpacingM: 7.5, lateralOffsetM: 2.75, poleSide: -1 },
+  aiPack: { paceMul: 1.01, errorRate: 0.011, aggression: 0.78, preferredStops: 2 },
   controlPoints: [
     [0, 0.0, -250],
     [0, 0.2, 20],

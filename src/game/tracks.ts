@@ -475,6 +475,61 @@ export class TrackData {
     this.findClosest(x, z, hintS, res);
     return this.getSurfaceHeightAt(res.s, res.lateral);
   }
+
+  getGridConfig(): {
+    startOffsetM: number;
+    slotSpacingM: number;
+    lateralOffsetM: number;
+    poleSide: -1 | 1;
+  } {
+    const g = this.def.grid;
+    const defaultLat = Math.max(1.8, Math.min(3.1, this.def.width * 0.168));
+    return {
+      startOffsetM: g?.startOffsetM ?? 10.0,
+      slotSpacingM: g?.slotSpacingM ?? 7.2,
+      lateralOffsetM: g?.lateralOffsetM ?? defaultLat,
+      poleSide: g?.poleSide ?? -1,
+    };
+  }
+
+  /**
+   * Computes exact standing grid pose (world XYZ, yaw, spline s, lateral offset)
+   * directly from the track file's grid configuration so rendered grid boxes and
+   * spawned cars always align 1-for-1 across every circuit.
+   */
+  getGridSlotPose(
+    gridIdx: number,
+    outSample?: TrackSample
+  ): {
+    s: number;
+    lateral: number;
+    x: number;
+    y: number;
+    z: number;
+    yaw: number;
+    bank: number;
+  } {
+    const cfg = this.getGridConfig();
+    const slotDist = cfg.startOffsetM + gridIdx * cfg.slotSpacingM;
+    const gs = this.wrapS(1 - slotDist / this.totalLength);
+    const sample = outSample ?? {
+      x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 1, nx: 1, ny: 0, nz: 0,
+      curvature: 0, bank: 0, width: this.def.width, s: gs, dist: 0,
+    };
+    this.sampleAtS(gs, sample);
+    const side = gridIdx % 2 === 0 ? cfg.poleSide : (-cfg.poleSide as -1 | 1);
+    const maxSafeLat = Math.max(1.5, this.def.width * 0.5 - 1.55);
+    const lat = side * Math.min(cfg.lateralOffsetM, maxSafeLat);
+    return {
+      s: gs,
+      lateral: lat,
+      x: sample.x + sample.nx * lat,
+      y: this.getSurfaceHeightAt(gs, lat),
+      z: sample.z + sample.nz * lat,
+      yaw: Math.atan2(sample.tx, sample.tz),
+      bank: sample.bank,
+    };
+  }
 }
 
 export function inWrapRange(s: number, start: number, end: number): boolean {

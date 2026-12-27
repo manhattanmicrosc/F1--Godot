@@ -45,6 +45,8 @@ export const INTERLAGOS_TRACK: TrackDefinition = {
     'Interlagos anti-clockwise circuit: steep drop through Senna S, Curva do Sol, Reta Oposta, Descida do Lago, Ferradura, Pinheirinho, Bico de Pato, and Junção climb.',
   asphaltTone: '#2e3136',
   bestLapRef: 69,
+  grid: { startOffsetM: 10.0, slotSpacingM: 7.2, lateralOffsetM: 2.4, poleSide: -1 },
+  aiPack: { paceMul: 1.0, errorRate: 0.014, aggression: 0.82, preferredStops: 2 },
   controlPoints: [
     [0, 7.2, -210],
     [0, 9.2, -45],

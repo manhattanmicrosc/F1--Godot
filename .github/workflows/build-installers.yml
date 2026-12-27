@@ -2,12 +2,27 @@ name: Build Cross-Platform Installers
 
 on:
   workflow_dispatch:
+    inputs:
+      target:
+        description: 'Build target'
+        required: false
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - desktop
+          - android
   push:
     tags:
       - 'v*'
+    branches:
+      - 'mobile'
 
 jobs:
   publish-tauri:
+    if: >-
+      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) ||
+      (github.event_name == 'workflow_dispatch' && (inputs.target == 'all' || inputs.target == 'desktop' || inputs.target == ''))
     permissions:
       contents: write
     strategy:
@@ -48,7 +63,15 @@ jobs:
         run: npm ci
 
       - name: Generate App Icons
-        run: npx tauri icon src-tauri/icon/icon.png
+        shell: bash
+        run: |
+          if [ -f public/icon.png ]; then
+            npx tauri icon public/icon.png
+          elif [ -f src-tauri/icons/icon.png ]; then
+            npx tauri icon src-tauri/icons/icon.png
+          else
+            echo "Warning: no source icon.png found, skipping icon generation."
+          fi
 
       - name: Build and Publish Tauri Installers
         uses: tauri-apps/tauri-action@v0
@@ -63,3 +86,75 @@ jobs:
             - **Windows:** `.msi` or `-setup.exe`
           releaseDraft: false
           prerelease: false
+
+  build-android:
+    if: >-
+      (github.event_name == 'push' && github.ref == 'refs/heads/mobile') ||
+      (github.event_name == 'workflow_dispatch' && (inputs.target == 'all' || inputs.target == 'android' || inputs.target == ''))
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: 'npm'
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android NDK and build tools
+        run: |
+          sdkmanager --licenses || true
+          sdkmanager "platforms;android-34" "build-tools;34.0.0" "ndk;26.3.11579264"
+          echo "NDK_HOME=$ANDROID_SDK_ROOT/ndk/26.3.11579264" >> $GITHUB_ENV
+
+      - name: Install Rust stable with Android targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Generate App Icons
+        shell: bash
+        run: |
+          if [ -f public/icon.png ]; then
+            npx tauri icon public/icon.png
+          elif [ -f src-tauri/icons/icon.png ]; then
+            npx tauri icon src-tauri/icons/icon.png
+          fi
+
+      - name: Initialize Tauri Android project if missing
+        shell: bash
+        run: |
+          if [ ! -d src-tauri/gen/android ]; then
+            npx tauri android init --ci
+          fi
+
+      - name: Build Android APK
+        run: npx tauri android build --apk --ci
+
+      - name: Upload Android APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: redline-gp-android-apk
+          path: src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+          if-no-files-found: error

@@ -993,10 +993,10 @@ export function buildF1Car(
   markShadow(monocoque);
   bodyGroup.add(monocoque);
 
-  // Recessed open cockpit tub (floor well below wheel/arms so steering wheel sits in open space)
+  // Recessed open cockpit tub (deeper and wider floor well below wheel/arms for generous steering clearance)
   const cockpitTub = new THREE.Mesh(assets.cockpitTubGeo, assets.carbonMat);
-  cockpitTub.scale.set(1.06, 0.36, 1.05);
-  cockpitTub.position.set(0, 0.44, 0.36);
+  cockpitTub.scale.set(1.18, 0.34, 1.24);
+  cockpitTub.position.set(0, 0.405, 0.44);
   markShadow(cockpitTub);
   bodyGroup.add(cockpitTub);
 
@@ -1033,51 +1033,51 @@ export function buildF1Car(
     // Wide sculpted cockpit side coaming walls & padded Alcantara shoulder bolsters
     for (let s = -1; s <= 1; s += 2) {
       const sideWall = new THREE.Mesh(assets.floorEdgeGeo, assets.carbonMat);
-      sideWall.scale.set(0.95, 1.85, 0.42);
-      sideWall.position.set(s * 0.265, 0.565, 0.34);
+      sideWall.scale.set(0.8, 1.75, 0.42);
+      sideWall.position.set(s * 0.305, 0.555, 0.34);
       sideWall.rotation.z = s * -0.14;
       markShadow(sideWall);
       bodyGroup.add(sideWall);
 
       const bolster = new THREE.Mesh(assets.headrestGeo, alcantaraMat);
-      bolster.scale.set(0.16, 1.15, 1.15);
-      bolster.position.set(s * 0.228, 0.695, 0.04);
+      bolster.scale.set(0.14, 1.1, 1.15);
+      bolster.position.set(s * 0.268, 0.692, 0.04);
       bolster.rotation.y = s * -0.08;
       bodyGroup.add(bolster);
 
       // Subtle inner cockpit switch / brake-bias dial panel accent
       const panel = new THREE.Mesh(assets.fwSlotBracketGeo, trimPanelMat);
-      panel.scale.set(0.85, 0.95, 2.4);
-      panel.position.set(s * 0.232, 0.605, 0.46);
+      panel.scale.set(0.82, 0.92, 2.3);
+      panel.position.set(s * 0.278, 0.595, 0.45);
       panel.rotation.y = s * -0.06;
       bodyGroup.add(panel);
 
       // Coaming carbon lip framing the wide cockpit opening
       const lip = new THREE.Mesh(assets.floorEdgeGeo, assets.carbonGlossMat);
-      lip.scale.set(0.92, 0.26, 0.38);
-      lip.position.set(s * 0.252, 0.672, 0.40);
+      lip.scale.set(0.84, 0.24, 0.38);
+      lip.position.set(s * 0.296, 0.665, 0.40);
       lip.rotation.z = s * -0.1;
       bodyGroup.add(lip);
     }
 
-    // Forward dash bulkhead well ahead of the steering wheel for generous wheel room
+    // Forward dash bulkhead pushed well ahead and lowered for wide open space around the steering wheel
     const dashBulkhead = new THREE.Mesh(assets.cockpitTubGeo, alcantaraMat);
-    dashBulkhead.scale.set(1.02, 1.18, 0.09);
-    dashBulkhead.position.set(0, 0.58, 0.785);
+    dashBulkhead.scale.set(1.0, 0.86, 0.085);
+    dashBulkhead.position.set(0, 0.52, 0.92);
     dashBulkhead.rotation.x = 0.14;
     markShadow(dashBulkhead);
     bodyGroup.add(dashBulkhead);
 
-    // Subtle carbon nose cowling brow + translucent curved aero windscreen lip
+    // Subtle carbon nose cowling brow + translucent curved aero windscreen lip ahead of the wheel gap
     const cowlingBrow = new THREE.Mesh(assets.headrestGeo, assets.carbonGlossMat);
-    cowlingBrow.scale.set(1.0, 0.28, 0.42);
-    cowlingBrow.position.set(0, 0.688, 0.775);
+    cowlingBrow.scale.set(0.96, 0.24, 0.38);
+    cowlingBrow.position.set(0, 0.635, 0.905);
     cowlingBrow.rotation.x = -0.12;
     bodyGroup.add(cowlingBrow);
 
     const aeroScreen = new THREE.Mesh(assets.sidepodLiveryPlateGeo, aeroScreenMat);
-    aeroScreen.scale.set(0.32, 0.19, 1.0);
-    aeroScreen.position.set(0, 0.715, 0.735);
+    aeroScreen.scale.set(0.31, 0.18, 1.0);
+    aeroScreen.position.set(0, 0.668, 0.875);
     aeroScreen.rotation.x = -0.78;
     bodyGroup.add(aeroScreen);
   }
@@ -1404,10 +1404,10 @@ export function buildF1Car(
       belt.rotation.x = 0.28;
       bodyGroup.add(belt);
 
-      // Keep upper forearms wide and low along cockpit walls so steering wheel has wide open space
+      // Keep upper forearms wide and low along the widened cockpit walls for open space around the wheel
       const arm = new THREE.Mesh(assets.armSleeveGeo, suitMat);
-      arm.scale.set(0.86, 0.92, 0.86);
-      arm.position.set(s * 0.195, 0.552, 0.42);
+      arm.scale.set(0.84, 0.9, 0.86);
+      arm.position.set(s * 0.228, 0.535, 0.35);
       arm.rotation.x = Math.PI / 2 - 0.16;
       arm.rotation.z = s * -0.14;
       bodyGroup.add(arm);
@@ -1576,26 +1576,26 @@ export function buildF1Car(
   let steeringWheelGroup: THREE.Group | null = null;
   let steeringScreen: SteeringWheelScreen | null = null;
   if (isHero) {
-    // Fixed machined titanium steering column + anodized quick-release collar joining dash bulkhead to wheel
-    const colGeo = new THREE.CylinderGeometry(0.021, 0.025, 0.175, 16);
+    // Extended machined titanium steering column + anodized quick-release collar spanning the wide cockpit gap
+    const colGeo = new THREE.CylinderGeometry(0.019, 0.023, 0.40, 16);
     disposableGeometries.push(colGeo);
     const colMat = assets.titaniumMat;
     const column = new THREE.Mesh(colGeo, colMat);
-    column.rotation.x = Math.PI / 2 - 0.2;
-    column.position.set(0, 0.632, 0.725);
+    column.rotation.x = Math.PI / 2 - 0.16;
+    column.position.set(0, 0.592, 0.712);
     bodyGroup.add(column);
 
-    const collarGeo = new THREE.CylinderGeometry(0.032, 0.032, 0.034, 16);
+    const collarGeo = new THREE.CylinderGeometry(0.029, 0.029, 0.032, 16);
     disposableGeometries.push(collarGeo);
     const collar = new THREE.Mesh(collarGeo, accentMat);
-    collar.rotation.x = Math.PI / 2 - 0.2;
-    collar.position.set(0, 0.648, 0.665);
+    collar.rotation.x = Math.PI / 2 - 0.16;
+    collar.position.set(0, 0.618, 0.558);
     bodyGroup.add(collar);
 
     steeringWheelGroup = new THREE.Group();
-    steeringWheelGroup.position.set(0, 0.654, 0.632);
+    steeringWheelGroup.position.set(0, 0.625, 0.515);
     steeringWheelGroup.rotation.x = -0.22;
-    steeringWheelGroup.scale.set(1.06, 1.06, 1.0);
+    steeringWheelGroup.scale.set(0.88, 0.88, 1.0);
 
     const yoke = new THREE.Mesh(assets.wheelYokeGeo, assets.carbonGlossMat);
     markShadow(yoke);

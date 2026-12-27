@@ -45,6 +45,8 @@ export const SUZUKA_TRACK: TrackDefinition = {
     'Suzuka figure-8 layout: Turn 1-2, flowing S-Curves, Dunlop climbing into Degner 1 & 2, underpass to Hairpin, Spoon Curve, and 130R into Casio Triangle.',
   asphaltTone: '#2f3136',
   bestLapRef: 79,
+  grid: { startOffsetM: 10.0, slotSpacingM: 7.2, lateralOffsetM: 2.45, poleSide: -1 },
+  aiPack: { paceMul: 1.0, errorRate: 0.013, aggression: 0.75, preferredStops: 2 },
   controlPoints: [
     [0, 1.5, -235],
     [0, 0.6, -20],

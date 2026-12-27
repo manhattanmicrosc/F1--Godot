@@ -45,6 +45,8 @@ export const PROVING_GROUND_TRACK: TrackDefinition = {
     'Open-air high-speed testing oval with two 1.8 km straights and wide sweeping parabolic turns for pure top-speed and setup telemetry.',
   asphaltTone: '#252932',
   bestLapRef: 60,
+  grid: { startOffsetM: 10.0, slotSpacingM: 8.0, lateralOffsetM: 3.1, poleSide: -1 },
+  aiPack: { paceMul: 1.0, errorRate: 0.0, aggression: 0.5, preferredStops: 1 },
   controlPoints: [
     [0, 0.0, -320],
     [0, 0.0, 220],

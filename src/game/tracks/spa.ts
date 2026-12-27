@@ -45,6 +45,8 @@ export const SPA_TRACK: TrackDefinition = {
     'Authentic Ardennes elevation: La Source hairpin, steep plunge to Eau Rouge, 26m climb up Raidillon to Kemmel Straight, Les Combes, Pouhon, and Blanchimont.',
   asphaltTone: '#2c2f35',
   bestLapRef: 96,
+  grid: { startOffsetM: 10.0, slotSpacingM: 7.4, lateralOffsetM: 2.55, poleSide: -1 },
+  aiPack: { paceMul: 1.0, errorRate: 0.014, aggression: 0.8, preferredStops: 2 },
   controlPoints: [
     // Start/Finish straight heading +Z along x = 0 (s = 0 at z = -220)
     [0, 6.0, -220],

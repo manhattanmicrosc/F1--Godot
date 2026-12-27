@@ -20,6 +20,7 @@ import {
   formatKeyCode,
   KeybindAction,
   QualityPreset,
+  TouchControlsMode,
   TractionControlMode,
   WeatherPreset,
 } from '../game/types';
@@ -580,21 +581,42 @@ export function SetupModal({
           {tab === 'controls' && (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5">
-                  {(['keyboard', 'mouse', 'gamepad'] as const).map((mode) => (
-                    <button
-                      key={mode}
-                      type="button"
-                      onClick={() => setDraft((prev) => ({ ...prev, inputMode: mode }))}
-                      className={`whitespace-nowrap shrink-0 rounded-sm border px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] transition ${
-                        draft.inputMode === mode
-                          ? 'border-[#e10600] bg-[#e10600]/20 text-white'
-                          : 'border-white/10 text-zinc-400 hover:border-white/25'
-                      }`}
-                    >
-                      {mode}
-                    </button>
-                  ))}
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex items-center gap-1.5">
+                    {(['keyboard', 'mouse', 'gamepad'] as const).map((mode) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        onClick={() => setDraft((prev) => ({ ...prev, inputMode: mode }))}
+                        className={`whitespace-nowrap shrink-0 rounded-sm border px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] transition ${
+                          draft.inputMode === mode
+                            ? 'border-[#e10600] bg-[#e10600]/20 text-white'
+                            : 'border-white/10 text-zinc-400 hover:border-white/25'
+                        }`}
+                      >
+                        {mode}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-1 border-l border-white/10 pl-2">
+                    <span className="mr-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-zinc-400">
+                      Touch
+                    </span>
+                    {(['auto', 'on', 'off'] as TouchControlsMode[]).map((tm) => (
+                      <button
+                        key={tm}
+                        type="button"
+                        onClick={() => setDraft((prev) => ({ ...prev, touchControls: tm }))}
+                        className={`whitespace-nowrap shrink-0 rounded-sm border px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.1em] transition ${
+                          (draft.touchControls ?? 'auto') === tm
+                            ? 'border-cyan-400 bg-cyan-500/20 text-white'
+                            : 'border-white/10 text-zinc-400 hover:border-white/25'
+                        }`}
+                      >
+                        {tm}
+                      </button>
+                    ))}
+                  </div>
                 </div>
                 {conflictMapP1.size > 0 && (
                   <div className="flex items-center gap-1.5 rounded-sm border border-amber-400/40 bg-amber-500/12 px-2.5 py-1 text-[11px] text-amber-200">
@@ -639,25 +661,6 @@ export function SetupModal({
                     </div>
                   );
                 })}
-                <div className="mt-4 flex items-center justify-between border-t border-white/10 pt-4">
-                  <span className="text-xs text-zinc-400">Live Commentary</span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setDraft((p) => ({
-                        ...p,
-                        commentaryEnabled: p.commentaryEnabled === false ? true : false,
-                      }))
-                    }
-                    className={`rounded-sm border px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] transition ${
-                      draft.commentaryEnabled !== false
-                        ? 'border-[#e10600] bg-[#e10600]/20 text-white'
-                        : 'border-white/15 text-zinc-400 hover:border-white/35'
-                    }`}
-                  >
-                    {draft.commentaryEnabled !== false ? 'On' : 'Off'}
-                  </button>
-                </div>
               </div>
             </div>
           )}
@@ -1295,6 +1298,50 @@ export function SetupModal({
                     }`}
                   >
                     {draft.muted ? 'Muted' : 'Audio On'}
+                  </button>
+                </div>
+                <div className="mt-4 flex items-center justify-between border-t border-white/10 pt-4">
+                  <span className="text-xs text-zinc-400">Live Commentary Box</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDraft((p) => ({
+                        ...p,
+                        commentaryEnabled: p.commentaryEnabled === false ? true : false,
+                      }))
+                    }
+                    className={`rounded-sm border px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] transition ${
+                      draft.commentaryEnabled !== false
+                        ? 'border-[#e10600] bg-[#e10600]/20 text-white'
+                        : 'border-white/15 text-zinc-400 hover:border-white/35'
+                    }`}
+                  >
+                    {draft.commentaryEnabled !== false ? 'On' : 'Off'}
+                  </button>
+                </div>
+                <div className="mt-3 flex items-center justify-between">
+                  <div>
+                    <div className="text-xs text-zinc-200">Voice Commentary</div>
+                    <div className="text-[10px] text-zinc-500">
+                      Smooth spoken broadcast queue (no mid-word chopping)
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={draft.commentaryEnabled === false}
+                    onClick={() =>
+                      setDraft((p) => ({
+                        ...p,
+                        voiceCommentaryEnabled: p.voiceCommentaryEnabled === false ? true : false,
+                      }))
+                    }
+                    className={`rounded-sm border px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] transition disabled:opacity-40 ${
+                      draft.voiceCommentaryEnabled !== false && draft.commentaryEnabled !== false
+                        ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-100'
+                        : 'border-white/15 text-zinc-400 hover:border-white/35'
+                    }`}
+                  >
+                    {draft.voiceCommentaryEnabled !== false ? 'On' : 'Off'}
                   </button>
                 </div>
               </div>

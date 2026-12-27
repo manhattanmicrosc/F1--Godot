@@ -103,7 +103,15 @@ export function OpeningOverlay({
   };
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-5 sm:p-7">
+    <div
+      className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-4 sm:p-7"
+      style={{
+        paddingTop: 'max(1rem, env(safe-area-inset-top))',
+        paddingBottom: 'max(1rem, env(safe-area-inset-bottom))',
+        paddingLeft: 'max(1rem, env(safe-area-inset-left))',
+        paddingRight: 'max(1rem, env(safe-area-inset-right))',
+      }}
+    >
       {/* Subtle perimeter vignette so text reads sharply while leaving the live 3D grid open */}
       <div
         className="pointer-events-none fixed inset-0 -z-10"
@@ -396,8 +404,20 @@ export function OpeningOverlay({
                 </div>
 
                 <div>
-                  <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
-                    AI
+                  <div className="mb-1.5 flex items-center justify-between text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
+                    <span>AI</span>
+                    <span className="font-mono-num text-white">
+                      {Math.round(
+                        raceConfig.aiLevel ??
+                          (raceConfig.aiDifficulty === 'rookie'
+                            ? 55
+                            : raceConfig.aiDifficulty === 'club'
+                              ? 75
+                              : raceConfig.aiDifficulty === 'pro'
+                                ? 92
+                                : 104)
+                      )}
+                    </span>
                   </div>
                   <div className="grid grid-cols-4 gap-1">
                     {(['rookie', 'club', 'pro', 'legend'] as AIDifficulty[]).map(
@@ -406,7 +426,18 @@ export function OpeningOverlay({
                           key={d}
                           type="button"
                           onClick={() =>
-                            onChangeConfig({ ...raceConfig, aiDifficulty: d })
+                            onChangeConfig({
+                              ...raceConfig,
+                              aiDifficulty: d,
+                              aiLevel:
+                                d === 'rookie'
+                                  ? 55
+                                  : d === 'club'
+                                    ? 75
+                                    : d === 'pro'
+                                      ? 92
+                                      : 104,
+                            })
                           }
                           className={`rounded-sm border py-1.5 text-[10px] font-bold uppercase transition ${
                             raceConfig.aiDifficulty === d
@@ -419,6 +450,29 @@ export function OpeningOverlay({
                       )
                     )}
                   </div>
+                  <input
+                    type="range"
+                    className="f1-slider mt-1.5"
+                    min={0}
+                    max={110}
+                    step={1}
+                    value={
+                      raceConfig.aiLevel ??
+                      (raceConfig.aiDifficulty === 'rookie'
+                        ? 55
+                        : raceConfig.aiDifficulty === 'club'
+                          ? 75
+                          : raceConfig.aiDifficulty === 'pro'
+                            ? 92
+                            : 104)
+                    }
+                    onChange={(e) => {
+                      const val = parseInt(e.target.value, 10);
+                      const mapped: AIDifficulty =
+                        val < 65 ? 'rookie' : val < 85 ? 'club' : val < 99 ? 'pro' : 'legend';
+                      onChangeConfig({ ...raceConfig, aiLevel: val, aiDifficulty: mapped });
+                    }}
+                  />
                 </div>
               </div>
 
