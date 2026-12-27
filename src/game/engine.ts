@@ -37,6 +37,8 @@ import {
 import { getMinPhysicalLapSec, PHYSICS_SPEC } from './antiCheat';
 import { LODManager } from './lodManager';
 import { TypedParticleRing } from './objectPool';
+import type { GhostCarSystem } from './ghostSystem';
+import type { LabDamageSystem } from './labDamage';
 import type {
   PhysicsWorkerCarInit,
   PhysicsWorkerCommand,
@@ -73,6 +75,7 @@ import {
   DEFAULT_KEYBINDINGS_P2,
   FlagState,
   GamePhase,
+  LapRecord,
   NoticeMessage,
   RaceConfig,
   StandingEntry,
@@ -257,6 +260,11 @@ export class ApexGameEngine {
   private physicsWorkerBusy = false;
   private lastSharedSeq = -1;
   private workerLastMeta: PhysicsWorkerEvent['carMeta'] = undefined;
+  private ghostSystem: GhostCarSystem | null = null;
+  private labDamage: LabDamageSystem | null = null;
+  private lapHistory: LapRecord[] = [];
+  private trackEvolutionTick = 0;
+  private lastGhostDeltaMs: number | null = null;
 
   private camPos = new THREE.Vector3(0, 6, -30);
   private camLook = new THREE.Vector3(0, 1, 0);
@@ -270,9 +278,44 @@ export class ApexGameEngine {
   private impactShakeP2 = 0;
   private headSurgeP2 = 0;
 
+  // Training Ground free-roam showroom inspection camera state
+  private freeCamActive = false;
+  private freeCamPos = new THREE.Vector3();
+  private freeCamYaw = 0;
+  private freeCamPitch = -0.18;
+  private freeCamSpeed = 4.2;
+  private freeCamDragging = false;
+  private freeCamLastX = 0;
+  private freeCamLastY = 0;
+  private freeCamKeys = {
+    fwd: false,
+    back: false,
+    left: false,
+    right: false,
+    up: false,
+    down: false,
+    fast: false,
+  };
+  private freeCamForward = new THREE.Vector3();
+  private freeCamRight = new THREE.Vector3();
+  private readonly freeCamIdleInput: PlayerInputState = {
+    throttleHeld: false,
+    brakeHeld: true,
+    reverseHeld: false,
+    leftHeld: false,
+    rightHeld: false,
+    drsHeld: false,
+    ersHeld: false,
+    lookBackHeld: false,
+    mouseSteer: null,
+  };
+
   private boundKeyDown: (e: KeyboardEvent) => void;
   private boundKeyUp: (e: KeyboardEvent) => void;
   private boundMouseMove: (e: MouseEvent) => void;
+  private boundMouseDown: (e: MouseEvent) => void;
+  private boundMouseUp: () => void;
+  private boundWheel: (e: WheelEvent) => void;
   private boundResize: () => void;
   private boundBlur: () => void;
   private boundVisibility: () => void;
@@ -316,8 +359,8 @@ export class ApexGameEngine {
     const aspect =
       (container.clientWidth || window.innerWidth) /
       Math.max(1, container.clientHeight || window.innerHeight);
-    this.camera = new THREE.PerspectiveCamera(initialSettings.fovBase, aspect, 0.22, 6200);
-    this.cameraP2 = new THREE.PerspectiveCamera(initialSettings.fovBase, aspect, 0.22, 6200);
+    this.camera = new THREE.PerspectiveCamera(initialSettings.fovBase, aspect, 0.14, 6200);
+    this.cameraP2 = new THREE.PerspectiveCamera(initialSettings.fovBase, aspect, 0.14, 6200);
     this.rearCamera = new THREE.PerspectiveCamera(62, 4.0, 0.25, 650);
     this.rearCameraP2 = new THREE.PerspectiveCamera(62, 3.6, 0.25, 650);
 
@@ -331,14 +374,14 @@ export class ApexGameEngine {
     this.dirLight.shadow.mapSize.set(shadowRes, shadowRes);
     this.dirLight.shadow.camera.near = 15;
     this.dirLight.shadow.camera.far = 300;
-    const d = initialSettings.quality === 'high' ? 32 : 38;
+    const d = initialSettings.quality === 'high' ? 25 : 30;
     this.dirLight.shadow.camera.left = -d;
     this.dirLight.shadow.camera.right = d;
     this.dirLight.shadow.camera.top = d;
     this.dirLight.shadow.camera.bottom = -d;
-    this.dirLight.shadow.bias = -0.00025;
-    this.dirLight.shadow.normalBias = 0.032;
-    this.dirLight.shadow.radius = 2.0;
+    this.dirLight.shadow.bias = -0.00018;
+    this.dirLight.shadow.normalBias = 0.022;
+    this.dirLight.shadow.radius = 1.65;
     this.scene.add(this.dirLight);
     this.scene.add(this.dirLight.target);
 
@@ -361,6 +404,8 @@ export class ApexGameEngine {
       soft: createTireSidewallTexture('soft', maxAniso),
       medium: createTireSidewallTexture('medium', maxAniso),
       hard: createTireSidewallTexture('hard', maxAniso),
+      inter: createTireSidewallTexture('inter', maxAniso),
+      wet: createTireSidewallTexture('wet', maxAniso),
     };
     this.sharedAssets = createSharedCarAssets(
       carbonTex.map,
@@ -400,6 +445,9 @@ export class ApexGameEngine {
     this.boundKeyDown = this.handleKeyDown.bind(this);
     this.boundKeyUp = this.handleKeyUp.bind(this);
     this.boundMouseMove = this.handleMouseMove.bind(this);
+    this.boundMouseDown = this.handleMouseDown.bind(this);
+    this.boundMouseUp = this.handleMouseUp.bind(this);
+    this.boundWheel = this.handleWheel.bind(this);
     this.boundResize = this.handleResize.bind(this);
     this.boundBlur = this.clearHeldInputs.bind(this);
     this.boundVisibility = () => {
@@ -413,6 +461,9 @@ export class ApexGameEngine {
     window.addEventListener('keydown', this.boundKeyDown);
     window.addEventListener('keyup', this.boundKeyUp);
     window.addEventListener('mousemove', this.boundMouseMove);
+    window.addEventListener('mouseup', this.boundMouseUp);
+    this.renderer.domElement.addEventListener('mousedown', this.boundMouseDown);
+    this.renderer.domElement.addEventListener('wheel', this.boundWheel, { passive: true });
     window.addEventListener('resize', this.boundResize);
     window.addEventListener('blur', this.boundBlur);
     document.addEventListener('visibilitychange', this.boundVisibility);
@@ -638,6 +689,20 @@ export class ApexGameEngine {
     if (msg.hitWallMax > 0.06) {
       this.audio.playCollision(msg.hitWallMax);
       this.impactShake = Math.max(this.impactShake, Math.min(1, msg.hitWallMax));
+      if (this.phase === 'testing' && this.labDamage && msg.hitWallMax >= 0.14) {
+        const pIdx = this.getPlayerIndex();
+        const p = pIdx >= 0 ? this.carStates[pIdx] : null;
+        const pRig = pIdx >= 0 ? this.carRigs[pIdx] : null;
+        if (p && pRig) {
+          const dx = msg.hitWallX - p.x;
+          const dz = msg.hitWallZ - p.z;
+          const fx = Math.sin(p.yaw);
+          const fz = Math.cos(p.yaw);
+          const rx = Math.cos(p.yaw);
+          const rz = -Math.sin(p.yaw);
+          this.labDamage.applyImpact(pRig, msg.hitWallMax, dx * rx + dz * rz, dx * fx + dz * fz);
+        }
+      }
       const spCount = Math.min(16, 5 + Math.round(msg.hitWallMax * 11));
       for (let sp = 0; sp < spCount; sp++) {
         this.spawnSpark(
@@ -654,19 +719,49 @@ export class ApexGameEngine {
     if (msg.bumpMax > 0.08) {
       this.audio.playCollision(msg.bumpMax);
     }
+    if (msg.crossedLineCars && msg.crossedLineCars.length > 0) {
+      for (let i = 0; i < msg.crossedLineCars.length; i++) {
+        const ev = msg.crossedLineCars[i];
+        const carRef = this.carStates.find((c) => c.id === ev.carId);
+        this.lapHistory.push({
+          carId: ev.carId,
+          driverCode: carRef?.driver.code ?? ev.carId,
+          teamColor:
+            carRef?.team.primaryColor === '#161b18'
+              ? carRef.team.secondaryColor
+              : (carRef?.team.primaryColor ?? '#e10600'),
+          isPlayer: Boolean(carRef?.isPlayer),
+          lap: ev.lap,
+          position: ev.position,
+          lapTimeMs: ev.lapTimeMs,
+          sector1Ms: ev.sector1Ms,
+          sector2Ms: ev.sector2Ms,
+          sector3Ms: ev.sector3Ms,
+          tire: ev.tire,
+          pitted: ev.pitted,
+        });
+      }
+    }
     if (msg.crossedLinePlayer) {
       const p = this.getPlayerCar();
       if (p) {
         const minLapMs = Math.round(getMinPhysicalLapSec(this.trackData.totalLength) * 1000);
-        if (p.lastLapTime * 1000 >= minLapMs) {
+        const lapMs = Math.round(p.lastLapTime * 1000);
+        if (lapMs >= minLapMs) {
+          if (this.raceConfig.sessionMode === 'time_trial' && this.ghostSystem) {
+            const newGhost = this.ghostSystem.commitLapIfBest(lapMs, true);
+            if (newGhost) {
+              this.pushNotice('NEW GHOST SAVED', formatLapMs(lapMs), 'success', 3.0);
+            }
+          }
           const isNewPb = saveBestLap(
             this.trackData.def.id,
-            Math.round(p.lastLapTime * 1000),
+            lapMs,
             minLapMs
           );
           if (isNewPb && p.lastLapTime === p.bestLapTime) {
             this.pushNotice('NEW PERSONAL BEST', formatLapMs(p.lastLapTime * 1000), 'success', 2.8);
-            this.commentary.onPersonalBest(p.driver.code, Math.round(p.lastLapTime * 1000), performance.now());
+            this.commentary.onPersonalBest(p.driver.code, lapMs, performance.now());
           }
         }
         if (p.finished) {
@@ -891,6 +986,15 @@ export class ApexGameEngine {
     this.inputP2.ersHeld = false;
     this.inputP2.lookBackHeld = false;
     this.inputP2.mouseSteer = null;
+
+    this.freeCamKeys.fwd = false;
+    this.freeCamKeys.back = false;
+    this.freeCamKeys.left = false;
+    this.freeCamKeys.right = false;
+    this.freeCamKeys.up = false;
+    this.freeCamKeys.down = false;
+    this.freeCamKeys.fast = false;
+    this.freeCamDragging = false;
   }
 
   private bakeSkyEnvironment(atmo: WeatherAtmosphere): void {
@@ -943,17 +1047,17 @@ export class ApexGameEngine {
             float tTop = smoothstep(0.28, 0.92, h);
             col = mix(uHorizon, uMid, tMid);
             col = mix(col, uTop, tTop);
-            // Bright horizon band for automotive clearcoat reflections
-            float band = exp(-h * 11.0);
-            col += mix(uHorizon, uSunColor, 0.35) * band * (0.45 + uGolden * 0.45);
+            // Bright luminous horizon band for automotive clearcoat reflections
+            float band = exp(-h * 8.5);
+            col += mix(uHorizon, uSunColor, 0.42) * band * (0.58 + uGolden * 0.55);
           } else {
             float tg = smoothstep(0.0, -0.35, h);
-            col = mix(uHorizon * 0.42, uGround, tg);
+            col = mix(uHorizon * 0.52, uGround, tg);
           }
           // Solar specular hotspot for GT-grade bodywork highlights
           float sunDot = max(dot(d, uSunDir), 0.0);
-          float crispSun = pow(sunDot, 240.0) * (1.0 - uCloud * 0.72) * 5.5;
-          float haloSun = pow(sunDot, 16.0) * (0.35 + uGolden * 0.65) * (1.0 - uCloud * 0.55);
+          float crispSun = pow(sunDot, 220.0) * (1.0 - uCloud * 0.65) * 6.5;
+          float haloSun = pow(sunDot, 12.0) * (0.48 + uGolden * 0.78) * (1.0 - uCloud * 0.5);
           col += uSunColor * (crispSun + haloSun);
           // Subtle soft cloud sheen variation so reflections aren't flat gradients
           float ridge = sin(d.x * 7.5 + d.z * 5.2) * cos(d.z * 6.4 - d.x * 4.1);
@@ -1006,7 +1110,7 @@ export class ApexGameEngine {
     this.hemiLight.intensity = atmo.hemiIntensity;
     this.dirLight.color.set(atmo.sunColor);
     this.dirLight.intensity = atmo.sunIntensity;
-    this.renderer.toneMappingExposure = atmo.exposure * (preset === 'golden' ? 1.04 : preset === 'rain' ? 1.06 : 1.02);
+    this.renderer.toneMappingExposure = atmo.exposure * (preset === 'golden' ? 1.04 : preset === 'rain' ? 1.05 : 1.02);
 
     const elevRad = THREE.MathUtils.degToRad(atmo.sunElevation);
     const azRad = THREE.MathUtils.degToRad(atmo.sunAzimuth);
@@ -1016,9 +1120,9 @@ export class ApexGameEngine {
     this.dirLight.position.set(sx * 200, sy * 200, sz * 200);
     this.rimLight.position.set(-sx * 160, Math.max(0.32, sy) * 110, -sz * 160);
     this.rimLight.color.set(
-      preset === 'golden' ? '#9bbcf2' : preset === 'rain' ? '#b8d4f5' : preset === 'overcast' ? '#cbd5e1' : '#d6e9ff'
+      preset === 'golden' ? '#b8d0f7' : preset === 'rain' ? '#c2dbf7' : preset === 'overcast' ? '#cbd5e1' : '#d6e9ff'
     );
-    this.rimLight.intensity = preset === 'golden' ? 0.72 : preset === 'rain' ? 0.65 : 0.52;
+    this.rimLight.intensity = preset === 'golden' ? 0.85 : preset === 'rain' ? 0.78 : 0.60;
 
     this.bakeSkyEnvironment(atmo);
 
@@ -1063,10 +1167,14 @@ export class ApexGameEngine {
     this.renderCarPoses = [];
 
     const isTesting = Boolean(this.raceConfig.isTestingGround);
+    const isTimeTrial = !isTesting && (this.raceConfig.sessionMode ?? 'race') === 'time_trial';
+    const isSolo = isTesting || isTimeTrial;
     const trackDef = getTrackById(isTesting ? 'proving_ground' : this.raceConfig.trackId);
     this.trackData = new TrackData(trackDef);
 
     const weatherPreset: WeatherPreset = this.raceConfig.weather ?? 'golden';
+    const initMode = isTesting ? 'testing' : (this.raceConfig.sessionMode ?? 'race');
+    this.trackData.initEvolution(weatherPreset, initMode === 'qualifying' || initMode === 'race');
     const hwAniso = this.renderer.capabilities.getMaxAnisotropy();
     const maxAniso =
       this.settings.quality === 'low'
@@ -1083,7 +1191,7 @@ export class ApexGameEngine {
     this.scene.add(this.envRig.group);
     this.applyWeather(weatherPreset);
 
-    const isTwoPlayer = Boolean(this.raceConfig.twoPlayer) && !isTesting;
+    const isTwoPlayer = Boolean(this.raceConfig.twoPlayer) && !isSolo;
     const targetP2TeamId = this.raceConfig.p2TeamId ?? 'redbull';
     let targetP2DriverIdx: 0 | 1 = (this.raceConfig.p2DriverIndex ?? 0) as 0 | 1;
     if (targetP2TeamId === this.raceConfig.teamId && targetP2DriverIdx === this.raceConfig.driverIndex) {
@@ -1102,7 +1210,7 @@ export class ApexGameEngine {
         const item: RosterEntry = { teamIdx: t, driverIdx: d as 0 | 1, isPlayer: isP, isPlayer2: isP2 };
         if (isP) playerEntry = item;
         else if (isP2) player2Entry = item;
-        else if (!isTesting) roster.push(item);
+        else if (!isSolo) roster.push(item);
       }
     }
     if (!playerEntry) {
@@ -1113,7 +1221,7 @@ export class ApexGameEngine {
       player2Entry = { teamIdx: fallbackTeamIdx, driverIdx: 0, isPlayer: false, isPlayer2: true };
     }
 
-    if (isTesting) {
+    if (isSolo) {
       roster.push(playerEntry);
     } else if (
       this.raceConfig.customGridOrder &&
@@ -1171,7 +1279,10 @@ export class ApexGameEngine {
         : 'hard';
 
       const activeSessionMode = isTesting ? 'testing' : (this.raceConfig.sessionMode ?? 'race');
-      const isQualiOrPrac = activeSessionMode === 'qualifying' || activeSessionMode === 'practice';
+      const isQualiOrPrac =
+        activeSessionMode === 'qualifying' ||
+        activeSessionMode === 'practice' ||
+        activeSessionMode === 'time_trial';
       let gs: number;
       let lat: number;
       let x: number;
@@ -1179,11 +1290,11 @@ export class ApexGameEngine {
       let z: number;
       let yaw: number;
       if (isTesting || isQualiOrPrac) {
-        gs = isTesting
+        gs = isTesting || isTimeTrial
           ? 0.005
           : this.trackData.wrapS(0.992 - (gridIdx * 0.56) / Math.max(1, roster.length));
         this.trackData.sampleAtS(gs, _sampleTmp);
-        lat = isTesting ? 0 : (gridIdx % 2 === 0 ? -2.0 : 2.0);
+        lat = isTesting || isTimeTrial ? 0 : (gridIdx % 2 === 0 ? -2.0 : 2.0);
         x = _sampleTmp.x + _sampleTmp.nx * lat;
         z = _sampleTmp.z + _sampleTmp.nz * lat;
         y = this.trackData.getSurfaceHeightAt(gs, lat);
@@ -1343,6 +1454,22 @@ export class ApexGameEngine {
       this.phase = 'opening';
     }
     this.carLod.reset();
+    this.lapHistory = [];
+    this.trackEvolutionTick = 0;
+    this.lastGhostDeltaMs = null;
+    if (isTimeTrial && this.ghostSystem) {
+      const p = this.getPlayerCar();
+      if (p) {
+        this.ghostSystem.loadForTrack(this.trackData.def.id);
+        this.ghostSystem.attachGhostMesh(this.scene, p.team, p.driver, p.tire, this.sharedAssets);
+      }
+    } else if (this.ghostSystem) {
+      this.ghostSystem.detachGhostMesh(this.scene);
+    }
+    if (isTesting && this.labDamage) {
+      const pIdx = this.getPlayerIndex();
+      this.labDamage.reset(pIdx >= 0 ? this.carRigs[pIdx] : null);
+    }
     this.weatherState = createWeatherState(this.raceConfig.weather ?? 'golden');
     this.syncPhysicsWorkerInit();
   }
@@ -1372,7 +1499,7 @@ export class ApexGameEngine {
       const sRes = !isSoftwareGl && next.quality === 'high' ? 2048 : 1024;
       if (this.dirLight.shadow.mapSize.x !== sRes) {
         this.dirLight.shadow.mapSize.set(sRes, sRes);
-        const d = next.quality === 'high' ? 32 : 38;
+        const d = next.quality === 'high' ? 25 : 30;
         this.dirLight.shadow.camera.left = -d;
         this.dirLight.shadow.camera.right = d;
         this.dirLight.shadow.camera.top = d;
@@ -1380,9 +1507,9 @@ export class ApexGameEngine {
         this.dirLight.shadow.camera.near = 15;
         this.dirLight.shadow.camera.far = 300;
         this.dirLight.shadow.camera.updateProjectionMatrix();
-        this.dirLight.shadow.bias = -0.00025;
-        this.dirLight.shadow.normalBias = 0.032;
-        this.dirLight.shadow.radius = 2.0;
+        this.dirLight.shadow.bias = -0.00018;
+        this.dirLight.shadow.normalBias = 0.022;
+        this.dirLight.shadow.radius = 1.65;
         this.dirLight.shadow.map?.dispose();
         this.dirLight.shadow.map = null;
       }
@@ -1428,6 +1555,11 @@ export class ApexGameEngine {
     this.audio.unlock();
     this.voice.unlock();
     this.clearHeldInputs();
+    if (this.ghostSystem) {
+      this.ghostSystem.dispose(this.scene);
+      this.ghostSystem = null;
+    }
+    this.labDamage = null;
     const sessionMode = this.raceConfig.sessionMode ?? 'race';
     this.raceConfig = { ...this.raceConfig, isTestingGround: false, sessionMode };
     this.rebuildWorld(false);
@@ -1497,13 +1629,58 @@ export class ApexGameEngine {
     }
   }
 
-  public startTestingGround(): void {
+  public async startTimeTrial(): Promise<void> {
+    this.audio.unlock();
+    this.voice.unlock();
+    this.clearHeldInputs();
+    this.labDamage = null;
+    if (!this.ghostSystem) {
+      const { GhostCarSystem } = await import('./ghostSystem');
+      this.ghostSystem = new GhostCarSystem();
+    }
+    this.raceConfig = {
+      ...this.raceConfig,
+      isTestingGround: false,
+      twoPlayer: false,
+      sessionMode: 'time_trial',
+      laps: 0,
+      fiaRules: true,
+    };
+    this.rebuildWorld(false);
+    this.cameraMode = this.settings.defaultCamera;
+    this.phase = 'racing';
+    this.countdownLights = -1;
+    this.setStartLights(-1);
+    this.audio.playLightBeep(true);
+    this.snapCameraToPlayer();
+    const hasGhost = this.ghostSystem.hasGhost();
+    this.pushNotice(
+      'TIME TRIAL LIVE',
+      hasGhost
+        ? `Chase your PB ghost (${formatLapMs(this.ghostSystem.getBestLapMs())})`
+        : 'Set a clean lap to record your Personal Best ghost',
+      'info',
+      3.8
+    );
+    this.emitTelemetry(true);
+  }
+
+  public async startTestingGround(): Promise<void> {
     this.audio.unlock();
     this.clearHeldInputs();
+    if (this.ghostSystem) {
+      this.ghostSystem.dispose(this.scene);
+      this.ghostSystem = null;
+    }
+    if (!this.labDamage) {
+      const { LabDamageSystem } = await import('./labDamage');
+      this.labDamage = new LabDamageSystem();
+    }
     this.raceConfig = {
       ...this.raceConfig,
       trackId: 'proving_ground',
       isTestingGround: true,
+      sessionMode: 'testing',
       laps: 0,
       fiaRules: false,
     };
@@ -1512,14 +1689,23 @@ export class ApexGameEngine {
     this.countdownLights = -1;
     this.setStartLights(-1);
     this.cameraMode = 'showroom';
+    this.freeCamActive = false;
     this.showroomAngle = 0.72;
     this.snapCameraToPlayer();
     this.pushNotice(
       'PROVING GROUND ACTIVE',
-      'Open flat test circuit · Full DRS available · High-speed downforce testing',
+      'Open flat test circuit · Visual wing damage active · Full DRS available',
       'info',
       4.5
     );
+    this.emitTelemetry(true);
+  }
+
+  public repairLabCar(): void {
+    if (!this.labDamage) return;
+    const pIdx = this.getPlayerIndex();
+    this.labDamage.reset(pIdx >= 0 ? this.carRigs[pIdx] : null);
+    this.pushNotice('CAR REPAIRED', 'Front wing, endplates & nose restored', 'success', 2.0);
     this.emitTelemetry(true);
   }
 
@@ -1582,6 +1768,14 @@ export class ApexGameEngine {
 
   public returnToOpening(): void {
     this.clearHeldInputs();
+    if (this.ghostSystem) {
+      this.ghostSystem.dispose(this.scene);
+      this.ghostSystem = null;
+    }
+    this.labDamage = null;
+    this.lapHistory = [];
+    this.lastGhostDeltaMs = null;
+    this.freeCamActive = false;
     this.phase = 'opening';
     this.raceConfig = { ...this.raceConfig, isTestingGround: false };
     this.camera.up.set(0, 1, 0);
@@ -1633,6 +1827,10 @@ export class ApexGameEngine {
   }
 
   public setCameraMode(mode: CameraMode): void {
+    if (this.freeCamActive) {
+      this.freeCamActive = false;
+      this.freeCamDragging = false;
+    }
     this.cameraMode = mode;
     const playerIdx = this.getPlayerIndex();
     if (playerIdx >= 0) {
@@ -1641,11 +1839,44 @@ export class ApexGameEngine {
     this.emitTelemetry(true);
   }
 
+  public toggleFreeCam(): void {
+    if (this.phase !== 'testing') return;
+    this.freeCamActive = !this.freeCamActive;
+    this.clearHeldInputs();
+    if (this.freeCamActive) {
+      const pIdx = this.getPlayerIndex();
+      if (pIdx >= 0) {
+        const pose = this.renderCarPoses[pIdx];
+        const angle = pose.yaw + 0.62;
+        this.freeCamPos.set(
+          pose.x + Math.sin(angle) * 4.4,
+          pose.y + 1.42,
+          pose.z + Math.cos(angle) * 4.4
+        );
+        const dx = pose.x - this.freeCamPos.x;
+        const dy = pose.y + 0.62 - this.freeCamPos.y;
+        const dz = pose.z - this.freeCamPos.z;
+        const horiz = Math.max(0.001, Math.hypot(dx, dz));
+        this.freeCamYaw = Math.atan2(-dx, -dz);
+        this.freeCamPitch = Math.atan2(dy, horiz);
+      }
+      this.pushNotice(
+        'FREE CAM ACTIVE',
+        'WASD move · Q/E height · Drag mouse look · Scroll speed · G exit',
+        'info',
+        3.6
+      );
+    } else {
+      this.pushNotice('FREE CAM OFF', 'Returned to car controls', 'info', 1.6);
+    }
+    this.emitTelemetry(true);
+  }
+
   public cycleCamera(): void {
     const order: CameraMode[] =
       this.phase === 'testing'
-        ? ['showroom', 'tpp_near', 'tpp_far', 'tcam', 'fpp']
-        : ['fpp', 'tcam', 'tpp_near', 'tpp_far'];
+        ? ['showroom', 'tpp_near', 'tpp_far', 'tcam', 'halo', 'fpp']
+        : ['fpp', 'halo', 'tcam', 'tpp_near', 'tpp_far'];
     const idx = (order.indexOf(this.cameraMode) + 1) % order.length;
     this.setCameraMode(order[idx]);
   }
@@ -1660,7 +1891,7 @@ export class ApexGameEngine {
   }
 
   public cycleCameraP2(): void {
-    const order: CameraMode[] = ['fpp', 'tcam', 'tpp_near', 'tpp_far'];
+    const order: CameraMode[] = ['fpp', 'halo', 'tcam', 'tpp_near', 'tpp_far'];
     const idx = (order.indexOf(this.cameraModeP2) + 1) % order.length;
     this.setCameraModeP2(order[idx]);
   }
@@ -1867,6 +2098,27 @@ export class ApexGameEngine {
       }
     }
 
+    if (this.phase === 'testing' && code === 'KeyG' && !e.repeat && !this.isBoundAnywhere('KeyG')) {
+      this.toggleFreeCam();
+      return;
+    }
+
+    // In Training Ground Free Cam, route WASD / Q / E / Shift exclusively to camera movement
+    if (this.phase === 'testing' && this.freeCamActive) {
+      if (code === 'KeyW' || code === 'ArrowUp') { this.freeCamKeys.fwd = true; e.preventDefault(); }
+      else if (code === 'KeyS' || code === 'ArrowDown') { this.freeCamKeys.back = true; e.preventDefault(); }
+      else if (code === 'KeyA' || code === 'ArrowLeft') { this.freeCamKeys.left = true; e.preventDefault(); }
+      else if (code === 'KeyD' || code === 'ArrowRight') { this.freeCamKeys.right = true; e.preventDefault(); }
+      else if (code === 'KeyE' || code === 'Space') { this.freeCamKeys.up = true; e.preventDefault(); }
+      else if (code === 'KeyQ' || code === 'ControlLeft') { this.freeCamKeys.down = true; e.preventDefault(); }
+      else if (code === 'ShiftLeft' || code === 'ShiftRight') { this.freeCamKeys.fast = true; }
+      else if (!e.repeat && code === kb.camera) { this.cycleCamera(); }
+      else if (!e.repeat && code === 'KeyV' && !this.isBoundAnywhere('KeyV')) {
+        this.setCameraMode(this.cameraMode === 'showroom' ? 'tpp_near' : 'showroom');
+      }
+      return;
+    }
+
     if ((code === kb.pause || (twoP && code === kb2.pause)) && !e.repeat) {
       this.togglePause();
       return;
@@ -1984,6 +2236,16 @@ export class ApexGameEngine {
     const kb2 = this.settings.keyBindingsP2 ?? DEFAULT_KEYBINDINGS_P2;
     const twoP = Boolean(this.raceConfig.twoPlayer) && this.phase !== 'testing';
     const code = e.code;
+    if (this.phase === 'testing' && this.freeCamActive) {
+      if (code === 'KeyW' || code === 'ArrowUp') this.freeCamKeys.fwd = false;
+      else if (code === 'KeyS' || code === 'ArrowDown') this.freeCamKeys.back = false;
+      else if (code === 'KeyA' || code === 'ArrowLeft') this.freeCamKeys.left = false;
+      else if (code === 'KeyD' || code === 'ArrowRight') this.freeCamKeys.right = false;
+      else if (code === 'KeyE' || code === 'Space') this.freeCamKeys.up = false;
+      else if (code === 'KeyQ' || code === 'ControlLeft') this.freeCamKeys.down = false;
+      else if (code === 'ShiftLeft' || code === 'ShiftRight') this.freeCamKeys.fast = false;
+    }
+
     if (code === kb.throttle || (!twoP && code === 'ArrowUp' && !this.isBoundAnywhere('ArrowUp'))) {
       this.input.throttleHeld = false;
     }
@@ -2013,7 +2275,43 @@ export class ApexGameEngine {
     }
   }
 
+  private handleMouseDown(e: MouseEvent): void {
+    if (this.phase === 'testing' && this.freeCamActive) {
+      this.freeCamDragging = true;
+      this.freeCamLastX = e.clientX;
+      this.freeCamLastY = e.clientY;
+    }
+  }
+
+  private handleMouseUp(): void {
+    this.freeCamDragging = false;
+  }
+
+  private handleWheel(e: WheelEvent): void {
+    if (this.phase === 'testing' && this.freeCamActive) {
+      this.freeCamSpeed = Math.max(1.2, Math.min(20, this.freeCamSpeed - e.deltaY * 0.006));
+    }
+  }
+
   private handleMouseMove(e: MouseEvent): void {
+    if (this.phase === 'testing' && this.freeCamActive) {
+      if (this.freeCamDragging || document.pointerLockElement === this.renderer.domElement) {
+        const dx =
+          document.pointerLockElement === this.renderer.domElement
+            ? e.movementX
+            : e.clientX - this.freeCamLastX;
+        const dy =
+          document.pointerLockElement === this.renderer.domElement
+            ? e.movementY
+            : e.clientY - this.freeCamLastY;
+        this.freeCamLastX = e.clientX;
+        this.freeCamLastY = e.clientY;
+        this.freeCamYaw -= dx * 0.0045;
+        this.freeCamPitch = Math.max(-1.42, Math.min(1.42, this.freeCamPitch - dy * 0.0045));
+      }
+      this.input.mouseSteer = null;
+      return;
+    }
     if (
       this.settings.inputMode !== 'mouse' ||
       (this.phase !== 'racing' && this.phase !== 'testing')
@@ -2303,7 +2601,7 @@ export class ApexGameEngine {
           phaseCode: this.phaseToCode(),
           raceElapsed: this.raceElapsed,
           drsEnabledByRace: this.drsEnabledByRace,
-          inputP1: this.input,
+          inputP1: this.phase === 'testing' && this.freeCamActive ? this.freeCamIdleInput : this.input,
           inputP2: this.inputP2,
         } satisfies PhysicsWorkerCommand);
       }
@@ -2341,6 +2639,17 @@ export class ApexGameEngine {
       }
       aeroTick = (aeroTick + 1) % 3;
 
+      if (!isCountingDown) {
+        if (this.trackEvolutionTick === 0) {
+          this.trackData.stepEvolution(
+            this.carStates,
+            (this.raceConfig.weather ?? 'golden') === 'rain',
+            FIXED_DT * 9
+          );
+        }
+        this.trackEvolutionTick = (this.trackEvolutionTick + 1) % 9;
+      }
+
       for (let i = 0; i < this.carStates.length; i++) {
         const c = this.carStates[i];
         c.drsEligibleForZone =
@@ -2348,7 +2657,9 @@ export class ApexGameEngine {
           (this.drsEnabledByRace && isInsideDrsDetection(c, this.carStates, this.trackData));
 
         if (c.isPlayer) {
-          updateProgressiveControls(c, this.input, this.settings, FIXED_DT, 0);
+          const activeIn =
+            this.phase === 'testing' && this.freeCamActive ? this.freeCamIdleInput : this.input;
+          updateProgressiveControls(c, activeIn, this.settings, FIXED_DT, 0);
         } else if (c.isPlayer2) {
           updateProgressiveControls(c, this.inputP2, this.settings, FIXED_DT, 1);
         } else if (!isCountingDown) {
@@ -2367,11 +2678,47 @@ export class ApexGameEngine {
           this.weatherState.wetness
         );
 
+        if (res.crossedLine && c.lastLapTime > 0 && !this.raceConfig.isTestingGround && this.raceConfig.sessionMode !== 'time_trial') {
+          let pos = 1;
+          for (let r = 0; r < this.carStates.length; r++) {
+            if (this.carStates[r] !== c && this.carStates[r].totalProgress > c.totalProgress) pos++;
+          }
+          this.lapHistory.push({
+            carId: c.id,
+            driverCode: c.driver.code,
+            teamColor:
+              c.team.primaryColor === '#161b18' ? c.team.secondaryColor : c.team.primaryColor,
+            isPlayer: c.isPlayer,
+            lap: Math.max(1, c.lap - 1),
+            position: pos,
+            lapTimeMs: Math.round(c.lastLapTime * 1000),
+            sector1Ms: c.lastS1Ms ?? 0,
+            sector2Ms: c.lastS2Ms ?? 0,
+            sector3Ms: c.lastS3Ms ?? 0,
+            tire: c.tire,
+            pitted: Boolean(c.lastLapPitted),
+          });
+        }
+
         if (c.isPlayer || c.isPlayer2) {
           if (res.hitWall > 0.06) {
             this.audio.playCollision(res.hitWall);
             if (c.isPlayer) {
               this.impactShake = Math.max(this.impactShake, Math.min(1, res.hitWall));
+              if (this.phase === 'testing' && this.labDamage && res.hitWall >= 0.14) {
+                const dx = (res.hitWallX ?? c.x) - c.x;
+                const dz = (res.hitWallZ ?? c.z) - c.z;
+                const fx = Math.sin(c.yaw);
+                const fz = Math.cos(c.yaw);
+                const rx = Math.cos(c.yaw);
+                const rz = -Math.sin(c.yaw);
+                this.labDamage.applyImpact(
+                  this.carRigs[i],
+                  res.hitWall,
+                  dx * rx + dz * rz,
+                  dx * fx + dz * fz
+                );
+              }
             } else {
               this.impactShakeP2 = Math.max(this.impactShakeP2, Math.min(1, res.hitWall));
             }
@@ -2393,10 +2740,17 @@ export class ApexGameEngine {
           }
           if (res.crossedLine) {
             const minLapMs = Math.round(getMinPhysicalLapSec(this.trackData.totalLength) * 1000);
-            if (c.isPlayer && c.lastLapTime * 1000 >= minLapMs) {
+            const lapMs = Math.round(c.lastLapTime * 1000);
+            if (c.isPlayer && lapMs >= minLapMs) {
+              if (this.raceConfig.sessionMode === 'time_trial' && this.ghostSystem) {
+                const newGhost = this.ghostSystem.commitLapIfBest(lapMs, true);
+                if (newGhost) {
+                  this.pushNotice('NEW GHOST SAVED', formatLapMs(lapMs), 'success', 3.0);
+                }
+              }
               const isNewPb = saveBestLap(
                 this.trackData.def.id,
-                Math.round(c.lastLapTime * 1000),
+                lapMs,
                 minLapMs
               );
               if (isNewPb && c.lastLapTime === c.bestLapTime) {
@@ -2408,7 +2762,7 @@ export class ApexGameEngine {
                 );
                 this.commentary.onPersonalBest(
                   c.driver.code,
-                  Math.round(c.lastLapTime * 1000),
+                  lapMs,
                   performance.now()
                 );
               }
@@ -2528,6 +2882,11 @@ export class ApexGameEngine {
         const tier = this.carLod.resolveTier(i, dxL * dxL + dzL * dzL);
         stride = this.carLod.getUpdateStride(tier);
       }
+      if (c.isPlayer) {
+        rig.driverHeadGroup.visible = this.freeCamActive || this.cameraMode !== 'fpp';
+      } else if (c.isPlayer2) {
+        rig.driverHeadGroup.visible = this.cameraModeP2 !== 'fpp';
+      }
       if (stride === 1 || (i + this.visualFrameTick) % stride === 0) {
         rig.setTireCompound(c.tire);
         rig.updateVisuals(
@@ -2544,6 +2903,19 @@ export class ApexGameEngine {
           c.pitLimiter,
           stride > 1 ? dt * stride : dt
         );
+      }
+
+      if (c.isPlayer && this.ghostSystem && this.phase === 'racing' && this.raceConfig.sessionMode === 'time_trial') {
+        this.ghostSystem.recordStep(c.currentLapTime, dt, {
+          x: pose.x,
+          y: pose.y,
+          z: pose.z,
+          yaw: pose.yaw,
+          pitch: pose.pitch,
+          roll: pose.roll,
+          steerAngle: c.steerAngle,
+        });
+        this.lastGhostDeltaMs = this.ghostSystem.updatePlayback(c.currentLapTime, dt);
       }
 
       const pSpawnScale = this.settings.quality === 'low' ? 0.4 : 1;
@@ -2844,25 +3216,44 @@ private updateCameraForCar(
     return;
   }
   if (mode === 'fpp') {
-    const targetSurge = Math.max(-0.022, Math.min(0.028, (p.brakeActual - p.throttleActual * 0.6) * 0.028));
+    // Realistic driver eye-level inside the open cockpit tub looking through the Halo & over the steering wheel
+    const targetSurge = Math.max(-0.022, Math.min(0.026, (p.brakeActual - p.throttleActual * 0.6) * 0.024));
     camState.headSurge = THREE.MathUtils.damp(camState.headSurge, targetSurge, 10, dt);
-    const eyeFwd = 0.14 + camState.headSurge;
-    const eyeUp = 0.875 + jitterY * 0.65;
+    const eyeFwd = 0.24 + camState.headSurge;
+    const eyeUp = 0.748 + jitterY * 0.5;
+    cam.position.set(
+      pose.x + pfx * eyeFwd + upX * eyeUp + jitterX * 0.5,
+      pose.y + upY * eyeUp,
+      pose.z + pfz * eyeFwd + upZ * eyeUp
+    );
+    const apexLook = Math.max(-3.4, Math.min(3.4, p.steerAngle * 6.8));
+    _camTarget.set(
+      pose.x + pfx * 24 * dirSign + prx * apexLook + upX * 0.62,
+      pose.y + upY * 0.62,
+      pose.z + pfz * 24 * dirSign + prz * apexLook + upZ * 0.62
+    );
+    cam.lookAt(_camTarget);
+    const shakeRoll = camState.impactShake > 0.02 ? (Math.random() - 0.5) * camState.impactShake * 0.05 : 0;
+    camState.roll = THREE.MathUtils.damp(camState.roll, p.steerAngle * 0.068, 10, dt);
+    cam.rotation.z += camState.roll + shakeRoll;
+    return;
+  }
+  if (mode === 'halo') {
+    // Center Halo / front T-cam POV mounted directly atop the Halo arch crest (z=0.78, y=0.855)
+    const apexOffset = Math.max(-2.6, Math.min(2.6, p.steerAngle * 5.2));
+    const eyeFwd = 0.72 * dirSign;
+    const eyeUp = 0.915 + jitterY * 0.65;
     cam.position.set(
       pose.x + pfx * eyeFwd + upX * eyeUp + jitterX * 0.65,
       pose.y + upY * eyeUp,
       pose.z + pfz * eyeFwd + upZ * eyeUp
     );
-    const apexLook = Math.max(-3.8, Math.min(3.8, p.steerAngle * 8.2));
     _camTarget.set(
-      pose.x + pfx * 24 * dirSign + prx * apexLook + upX * 0.685,
-      pose.y + upY * 0.685,
-      pose.z + pfz * 24 * dirSign + prz * apexLook + upZ * 0.685
+      pose.x + pfx * 28 * dirSign + prx * apexOffset + upX * 0.67,
+      pose.y + upY * 0.67,
+      pose.z + pfz * 28 * dirSign + prz * apexOffset + upZ * 0.67
     );
     cam.lookAt(_camTarget);
-    const shakeRoll = camState.impactShake > 0.02 ? (Math.random() - 0.5) * camState.impactShake * 0.055 : 0;
-    camState.roll = THREE.MathUtils.damp(camState.roll, p.steerAngle * 0.075, 10, dt);
-    cam.rotation.z += camState.roll + shakeRoll;
     return;
   }
   if (mode === 'tcam') {
@@ -2938,7 +3329,35 @@ private updateRaceCamera(dt: number): void {
     this.getPlayer2Index() >= 0;
 
   const playerIdx = this.getPlayerIndex();
-  if (playerIdx >= 0) {
+  if (this.phase === 'testing' && this.freeCamActive) {
+    const cp = Math.cos(this.freeCamPitch);
+    const sp = Math.sin(this.freeCamPitch);
+    const cy = Math.cos(this.freeCamYaw);
+    const sy = Math.sin(this.freeCamYaw);
+    this.freeCamForward.set(-sy * cp, sp, -cy * cp).normalize();
+    this.freeCamRight.set(cy, 0, -sy).normalize();
+    const speed = this.freeCamSpeed * (this.freeCamKeys.fast ? 2.5 : 1) * dt;
+    if (this.freeCamKeys.fwd) this.freeCamPos.addScaledVector(this.freeCamForward, speed);
+    if (this.freeCamKeys.back) this.freeCamPos.addScaledVector(this.freeCamForward, -speed);
+    if (this.freeCamKeys.right) this.freeCamPos.addScaledVector(this.freeCamRight, speed);
+    if (this.freeCamKeys.left) this.freeCamPos.addScaledVector(this.freeCamRight, -speed);
+    if (this.freeCamKeys.up) this.freeCamPos.y += speed;
+    if (this.freeCamKeys.down) this.freeCamPos.y -= speed;
+    if (playerIdx >= 0) {
+      const floorY = this.renderCarPoses[playerIdx].y + 0.18;
+      if (this.freeCamPos.y < floorY) this.freeCamPos.y = floorY;
+    } else if (this.freeCamPos.y < 0.22) {
+      this.freeCamPos.y = 0.22;
+    }
+    this.camera.up.set(0, 1, 0);
+    this.camera.position.copy(this.freeCamPos);
+    _camTarget.copy(this.freeCamPos).add(this.freeCamForward);
+    this.camera.lookAt(_camTarget);
+    if (Math.abs(this.camera.fov - 52) > 0.05) {
+      this.camera.fov = THREE.MathUtils.damp(this.camera.fov, 52, 8, dt);
+      this.camera.updateProjectionMatrix();
+    }
+  } else if (playerIdx >= 0) {
     const st1 = {
       yaw: this.camYaw,
       roll: this.camRoll,
@@ -3096,6 +3515,14 @@ private buildCarSnapshot(
     steerAngleDeg: Math.round(((p.steerAngle * 180) / Math.PI) * 10) / 10,
     maxSteerAngleDeg: this.settings.steeringMaxAngleDeg ?? 21,
     weather: this.raceConfig.weather ?? 'golden',
+    wetness: this.weatherState.wetness,
+    ghostDeltaMs: this.ghostSystem ? this.lastGhostDeltaMs : null,
+    ghostAvailable: this.ghostSystem ? this.ghostSystem.hasGhost() : false,
+    ghostBestMs: this.ghostSystem ? this.ghostSystem.getBestLapMs() : 0,
+    labDamagePct:
+      this.phase === 'testing' && this.labDamage ? this.labDamage.getSnapshot().pct : undefined,
+    lapHistory: this.phase === 'finished' ? this.lapHistory : undefined,
+    freeCamActive: this.phase === 'testing' && this.freeCamActive,
     sessionMode: this.raceConfig.isTestingGround ? 'testing' : (this.raceConfig.sessionMode ?? 'race'),
     sessionTimeLeftSec:
       (this.raceConfig.sessionMode ?? 'race') === 'qualifying'
@@ -3302,6 +3729,9 @@ clearTimeout(this.frameId);
 window.removeEventListener('keydown', this.boundKeyDown);
 window.removeEventListener('keyup', this.boundKeyUp);
 window.removeEventListener('mousemove', this.boundMouseMove);
+window.removeEventListener('mouseup', this.boundMouseUp);
+this.renderer.domElement.removeEventListener('mousedown', this.boundMouseDown);
+this.renderer.domElement.removeEventListener('wheel', this.boundWheel);
 window.removeEventListener('resize', this.boundResize);
 window.removeEventListener('blur', this.boundBlur);
 document.removeEventListener('visibilitychange', this.boundVisibility);
@@ -3311,6 +3741,11 @@ this.physicsWorker?.terminate();
 this.physicsWorker = null;
 this.physicsWorkerReady = false;
 this.sharedViews = null;
+if (this.ghostSystem) {
+  this.ghostSystem.dispose(this.scene);
+  this.ghostSystem = null;
+}
+this.labDamage = null;
 this.voice.dispose();
 this.audio.dispose();
 this.envRig?.dispose();

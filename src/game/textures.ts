@@ -669,7 +669,15 @@ export function createTireSidewallTexture(
   ctx.fill();
 
   const stripeColor =
-    compound === 'soft' ? '#ef233c' : compound === 'medium' ? '#facc15' : '#e5e7eb';
+    compound === 'soft'
+      ? '#ef233c'
+      : compound === 'medium'
+      ? '#facc15'
+      : compound === 'inter'
+      ? '#22c55e'
+      : compound === 'wet'
+      ? '#38bdf8'
+      : '#e5e7eb';
 
   ctx.strokeStyle = stripeColor;
   ctx.lineWidth = 14;
@@ -711,7 +719,15 @@ export function createTireSidewallTexture(
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(
-    compound === 'soft' ? 'SOFT · C5' : compound === 'medium' ? 'MED · C3' : 'HARD · C1',
+    compound === 'soft'
+      ? 'SOFT · C5'
+      : compound === 'medium'
+      ? 'MED · C3'
+      : compound === 'inter'
+      ? 'INTER · WET'
+      : compound === 'wet'
+      ? 'FULL WET'
+      : 'HARD · C1',
     cx,
     cy - 172
   );
@@ -911,6 +927,38 @@ export function createStartFinishTexture(maxAnisotropy: number): THREE.CanvasTex
   return configureColorTexture(tex, maxAnisotropy);
 }
 
+export function createAlcantaraTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#14171c';
+  ctx.fillRect(0, 0, size, size);
+  for (let y = 0; y < size; y += 2) {
+    for (let x = 0; x < size; x += 2) {
+      const n = hash2d(x, y);
+      const v = 18 + Math.round(n * 16);
+      ctx.fillStyle = `rgb(${v},${v + 1},${v + 4})`;
+      ctx.fillRect(x, y, 2, 2);
+    }
+  }
+  // Subtle micro-perforation pattern for motorsport suede grip feel
+  ctx.fillStyle = 'rgba(5,6,8,0.55)';
+  for (let y = 4; y < size; y += 8) {
+    const off = ((y / 8) % 2) * 4;
+    for (let x = off; x < size; x += 8) {
+      ctx.beginPath();
+      ctx.arc(x, y, 1.05, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 3);
+  return configureColorTexture(tex, maxAnisotropy);
+}
+
 export class SteeringWheelScreen {
   readonly canvas: HTMLCanvasElement;
   readonly ctx: CanvasRenderingContext2D;
@@ -919,8 +967,8 @@ export class SteeringWheelScreen {
 
   constructor(maxAnisotropy: number) {
     this.canvas = document.createElement('canvas');
-    this.canvas.width = 256;
-    this.canvas.height = 128;
+    this.canvas.width = 512;
+    this.canvas.height = 256;
     this.ctx = this.canvas.getContext('2d')!;
     this.texture = new THREE.CanvasTexture(this.canvas);
     configureColorTexture(this.texture, maxAnisotropy);
@@ -929,62 +977,122 @@ export class SteeringWheelScreen {
 
   update(gear: number, speedKmh: number, rpmRatio: number, drs: boolean, pit: boolean): void {
     const spd = Math.round(speedKmh);
-    const leds = Math.round(Math.min(1, Math.max(0, rpmRatio)) * 12);
+    const leds = Math.round(Math.min(1, Math.max(0, rpmRatio)) * 15);
     const key = `${gear}|${spd}|${leds}|${drs ? 1 : 0}|${pit ? 1 : 0}`;
     if (key === this.lastKey) return;
     this.lastKey = key;
 
     const ctx = this.ctx;
-    ctx.fillStyle = '#090b0f';
-    ctx.fillRect(0, 0, 256, 128);
+    // Deep recessed OLED panel backing
+    ctx.fillStyle = '#06080c';
+    ctx.fillRect(0, 0, 512, 256);
 
-    for (let i = 0; i < 12; i++) {
+    // Subtle glass screen inset border
+    ctx.strokeStyle = '#1e2430';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(4, 4, 504, 248);
+
+    // Top multi-zone RPM shift LED bar (5 green / 5 red / 5 blue)
+    ctx.fillStyle = '#0e1118';
+    ctx.fillRect(14, 14, 484, 38);
+    for (let i = 0; i < 15; i++) {
       const on = i < leds;
-      ctx.fillStyle = on
-        ? i < 4
-          ? '#14b866'
-          : i < 8
-          ? '#ef233c'
-          : '#3b82f6'
-        : '#1f2430';
+      const cx = 36 + i * 31.4;
+      const cy = 33;
+      const baseColor = i < 5 ? '#16c964' : i < 10 ? '#ef2b37' : '#3b82f6';
+      ctx.fillStyle = on ? baseColor : '#1d232f';
       ctx.beginPath();
-      ctx.arc(19 + i * 19.8, 16, 6, 0, Math.PI * 2);
+      ctx.arc(cx, cy, 9.5, 0, Math.PI * 2);
       ctx.fill();
+      if (on) {
+        ctx.fillStyle = 'rgba(255,255,255,0.55)';
+        ctx.beginPath();
+        ctx.arc(cx - 2.2, cy - 2.2, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
+    // Thin divider rule below shift lights
+    ctx.fillStyle = '#232936';
+    ctx.fillRect(18, 60, 476, 2);
+
     if (pit) {
-      ctx.fillStyle = '#f59e0b';
-      ctx.fillRect(10, 32, 236, 86);
-      ctx.fillStyle = '#0b0d11';
-      ctx.font = 'bold 42px monospace';
+      ctx.fillStyle = '#d97706';
+      ctx.fillRect(22, 74, 468, 158);
+      ctx.fillStyle = '#090b0f';
+      ctx.font = 'bold 78px monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('PIT LIM', 128, 76);
+      ctx.fillText('PIT LIM', 256, 156);
     } else {
+      // Left telemetry column (DRS + Tire/Bias status)
+      ctx.fillStyle = drs ? '#16c964' : '#151922';
+      ctx.fillRect(22, 82, 118, 52);
+      ctx.strokeStyle = drs ? '#4ade80' : '#2a3242';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(22, 82, 118, 52);
+      ctx.fillStyle = drs ? '#05150c' : '#64748b';
+      ctx.font = 'bold 28px monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('DRS', 81, 109);
+
+      ctx.fillStyle = '#11151d';
+      ctx.fillRect(22, 148, 118, 44);
+      ctx.fillStyle = '#64748b';
+      ctx.font = 'bold 14px monospace';
+      ctx.fillText('BIAS', 81, 162);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = 'bold 20px monospace';
+      ctx.fillText('56.0', 81, 181);
+
+      // Right telemetry column (ERS deploy bar + mode)
+      ctx.fillStyle = '#11151d';
+      ctx.fillRect(372, 82, 118, 52);
+      ctx.strokeStyle = '#2a3242';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(372, 82, 118, 52);
+      ctx.fillStyle = '#0ea5e9';
+      const barW = Math.max(18, Math.round(108 * Math.min(1, 0.35 + rpmRatio * 0.65)));
+      ctx.fillRect(377, 87, barW, 42);
+      ctx.fillStyle = '#07111a';
+      ctx.font = 'bold 24px monospace';
+      ctx.fillText('ERS', 431, 109);
+
+      ctx.fillStyle = '#11151d';
+      ctx.fillRect(372, 148, 118, 44);
+      ctx.fillStyle = '#64748b';
+      ctx.font = 'bold 14px monospace';
+      ctx.fillText('DELTA', 431, 162);
+      ctx.fillStyle = '#22c55e';
+      ctx.font = 'bold 20px monospace';
+      ctx.fillText('-0.04', 431, 181);
+
+      // Center large Gear + Speed readout
       ctx.fillStyle = '#f8fafc';
-      ctx.font = 'bold 64px monospace';
+      ctx.font = 'bold 124px monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       const gStr = gear === -1 ? 'R' : gear === 0 ? 'N' : String(gear);
-      ctx.fillText(gStr, 128, 72);
+      ctx.fillText(gStr, 256, 134);
 
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = 'bold 34px monospace';
+      ctx.fillText(`${spd}`, 226, 206);
+      ctx.fillStyle = '#64748b';
+      ctx.font = 'bold 18px monospace';
+      ctx.fillText('KM/H', 302, 208);
+
+      // Bottom subtle status strip
+      ctx.fillStyle = '#12161f';
+      ctx.fillRect(22, 224, 468, 18);
+      ctx.fillStyle = '#eab308';
+      ctx.font = 'bold 12px monospace';
+      ctx.fillText('STRAT 3', 82, 234);
       ctx.fillStyle = '#94a3b8';
-      ctx.font = 'bold 20px monospace';
-      ctx.fillText(`${spd} KM/H`, 128, 112);
-
-      ctx.fillStyle = drs ? '#14b866' : '#1f2430';
-      ctx.fillRect(10, 44, 58, 28);
-      ctx.fillStyle = drs ? '#07130c' : '#64748b';
-      ctx.font = 'bold 16px monospace';
-      ctx.fillText('DRS', 39, 58);
-
-      ctx.fillStyle = '#1f2430';
-      ctx.fillRect(188, 44, 58, 28);
+      ctx.fillText('DIFF 50%', 256, 234);
       ctx.fillStyle = '#38bdf8';
-      ctx.fillRect(188, 44, 44, 28);
-      ctx.fillStyle = '#0b0d11';
-      ctx.font = 'bold 15px monospace';
-      ctx.fillText('ERS', 217, 58);
+      ctx.fillText('MIX OPT', 430, 234);
     }
 
     this.texture.needsUpdate = true;

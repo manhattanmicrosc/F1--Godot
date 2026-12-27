@@ -63,7 +63,7 @@ export const DEFAULT_RACE_CONFIG: RaceConfig = {
 
 const VALID_INPUT_MODES: InputMode[] = ['keyboard', 'mouse', 'gamepad'];
 const VALID_TC_MODES: TractionControlMode[] = ['off', 'medium', 'full'];
-const VALID_CAMERAS: CameraMode[] = ['fpp', 'tcam', 'tpp_near', 'tpp_far', 'showroom'];
+const VALID_CAMERAS: CameraMode[] = ['fpp', 'halo', 'tcam', 'tpp_near', 'tpp_far', 'showroom'];
 const VALID_QUALITIES: QualityPreset[] = ['low', 'medium', 'high'];
 const VALID_WEATHER: WeatherPreset[] = ['golden', 'clear', 'overcast', 'rain'];
 const VALID_TOUCH_MODES: TouchControlsMode[] = ['auto', 'on', 'off'];

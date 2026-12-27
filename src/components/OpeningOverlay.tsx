@@ -8,6 +8,7 @@ import {
   Lock,
   Play,
   Settings2,
+  Timer,
   Trophy,
   Users,
   Wrench,
@@ -35,6 +36,7 @@ interface OpeningOverlayProps {
   campaign: CampaignState | null;
   onChangeConfig: (next: RaceConfig) => void;
   onStartRace: (sessionOverride?: SessionMode) => void;
+  onStartTimeTrial: () => void;
   onStartTestingGround: () => void;
   trainingLabUnlocked: boolean;
   onOpenCampaign: () => void;
@@ -53,6 +55,7 @@ export function OpeningOverlay({
   campaign,
   onChangeConfig,
   onStartRace,
+  onStartTimeTrial,
   onStartTestingGround,
   trainingLabUnlocked,
   onOpenCampaign,
@@ -265,6 +268,29 @@ export function OpeningOverlay({
               <Users className="h-4 w-4 shrink-0 text-cyan-300" />
               <span className="font-display text-xl font-bold uppercase tracking-[0.08em]">
                 Multiplayer
+              </span>
+            </span>
+            <ChevronRight className="h-4 w-4 opacity-70 transition group-hover:translate-x-0.5" />
+          </button>
+
+          {/* Time Trial (Ghost Car) */}
+          <button
+            type="button"
+            onClick={() => {
+              setActivePanel(null);
+              onStartTimeTrial();
+            }}
+            className="group flex items-center justify-between rounded-sm border border-white/15 bg-[#0b0e14]/92 px-4 py-2.5 text-left text-white transition hover:border-sky-400/75 hover:bg-[#141821]"
+          >
+            <span className="flex items-center gap-3">
+              <Timer className="h-4 w-4 shrink-0 text-sky-400" />
+              <span>
+                <span className="block font-display text-lg font-bold uppercase leading-none tracking-[0.08em]">
+                  Time Trial
+                </span>
+                <span className="mt-0.5 block text-[10px] font-medium uppercase tracking-[0.12em] text-zinc-400">
+                  Solo · PB Ghost Car
+                </span>
               </span>
             </span>
             <ChevronRight className="h-4 w-4 opacity-70 transition group-hover:translate-x-0.5" />
@@ -504,23 +530,33 @@ export function OpeningOverlay({
                   <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
                     Start Tire
                   </div>
-                  <div className="grid grid-cols-3 gap-1">
-                    {(['soft', 'medium', 'hard'] as TireCompound[]).map((c) => (
-                      <button
-                        key={c}
-                        type="button"
-                        onClick={() =>
-                          onChangeConfig({ ...raceConfig, startTire: c })
-                        }
-                        className={`rounded-sm border py-1.5 text-[10px] font-bold uppercase transition ${
-                          raceConfig.startTire === c
-                            ? 'border-white/60 bg-white/14 text-white'
-                            : 'border-white/10 text-zinc-400 hover:border-white/30'
-                        }`}
-                      >
-                        {TIRE_SPECS[c].short}
-                      </button>
-                    ))}
+                  <div className="grid grid-cols-5 gap-1">
+                    {(['soft', 'medium', 'hard', 'inter', 'wet'] as TireCompound[]).map((c) => {
+                      const active = raceConfig.startTire === c;
+                      const accentColor = TIRE_SPECS[c].color;
+                      return (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() =>
+                            onChangeConfig({ ...raceConfig, startTire: c })
+                          }
+                          title={TIRE_SPECS[c].label}
+                          style={
+                            active
+                              ? { borderColor: accentColor, backgroundColor: `${accentColor}26` }
+                              : undefined
+                          }
+                          className={`rounded-sm border py-1.5 text-[10px] font-bold uppercase transition ${
+                            active
+                              ? 'text-white'
+                              : 'border-white/10 text-zinc-400 hover:border-white/30'
+                          }`}
+                        >
+                          {TIRE_SPECS[c].short}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 

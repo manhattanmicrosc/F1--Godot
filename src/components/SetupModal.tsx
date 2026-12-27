@@ -58,6 +58,7 @@ const KEYBIND_LABELS: Array<{ action: KeybindAction; label: string; hint: string
 
 const CAMERA_OPTIONS: Array<{ id: CameraMode; label: string }> = [
   { id: 'fpp', label: 'FPP Cockpit' },
+  { id: 'halo', label: 'Halo Cam' },
   { id: 'tcam', label: 'T-Cam' },
   { id: 'tpp_near', label: 'Chase Near' },
   { id: 'tpp_far', label: 'Chase Far' },

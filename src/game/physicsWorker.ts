@@ -120,6 +120,17 @@ export interface PhysicsWorkerEvent {
   bumpMax: number;
   crossedLinePlayer: boolean;
   crossedLinePlayer2: boolean;
+  crossedLineCars: Array<{
+    carId: string;
+    lap: number;
+    position: number;
+    lapTimeMs: number;
+    sector1Ms: number;
+    sector2Ms: number;
+    sector3Ms: number;
+    tire: CarState['tire'];
+    pitted: boolean;
+  }>;
   incidents: Array<{
     culpritId: string;
     victimId: string;
@@ -152,6 +163,7 @@ let weatherState: WeatherState = createWeatherState('golden');
 let simTick = 0;
 let accumulator = 0;
 let aeroTick = 0;
+let evolutionTick = 0;
 const incidentsTmp: CollisionIncident[] = [];
 
 function packSharedFrame(phaseCode: number, raceElapsed: number): number {
@@ -241,10 +253,16 @@ self.onmessage = (event: MessageEvent<PhysicsWorkerCommand>) => {
     raceConfig = msg.raceConfig;
     settings = msg.settings;
     trackData = new TrackData(getTrackById(msg.trackId));
+    const sm = msg.raceConfig.sessionMode ?? 'race';
+    trackData.initEvolution(
+      msg.raceConfig.weather ?? 'golden',
+      sm === 'qualifying' || sm === 'race'
+    );
     weatherState = createWeatherState(msg.raceConfig.weather ?? 'golden');
     simTick = 0;
     accumulator = 0;
     aeroTick = 0;
+    evolutionTick = 0;
 
     cars = msg.cars.map((c) => ({
       id: c.id,
@@ -408,6 +426,7 @@ self.onmessage = (event: MessageEvent<PhysicsWorkerCommand>) => {
     let bumpMax = 0;
     let crossedLinePlayer = false;
     let crossedLinePlayer2 = false;
+    const crossedLineCars: PhysicsWorkerEvent['crossedLineCars'] = [];
     let elapsed = msg.raceElapsed;
     const outIncidents: PhysicsWorkerEvent['incidents'] = [];
 
@@ -426,6 +445,13 @@ self.onmessage = (event: MessageEvent<PhysicsWorkerCommand>) => {
           evaluateAerodynamics(cars, trackData, FIXED_DT * 3);
         }
         aeroTick = (aeroTick + 1) % 3;
+
+        if (!isCountingDown) {
+          if (evolutionTick === 0) {
+            trackData.stepEvolution(cars, (raceConfig.weather ?? 'golden') === 'rain', FIXED_DT * 9);
+          }
+          evolutionTick = (evolutionTick + 1) % 9;
+        }
 
         for (let i = 0; i < cars.length; i++) {
           const c = cars[i];
@@ -462,6 +488,23 @@ self.onmessage = (event: MessageEvent<PhysicsWorkerCommand>) => {
           if (res.crossedLine) {
             if (c.isPlayer) crossedLinePlayer = true;
             if (c.isPlayer2) crossedLinePlayer2 = true;
+            if (c.lastLapTime > 0 && !raceConfig.isTestingGround && raceConfig.sessionMode !== 'time_trial') {
+              let pos = 1;
+              for (let r = 0; r < cars.length; r++) {
+                if (cars[r] !== c && cars[r].totalProgress > c.totalProgress) pos++;
+              }
+              crossedLineCars.push({
+                carId: c.id,
+                lap: Math.max(1, c.lap - 1),
+                position: pos,
+                lapTimeMs: Math.round(c.lastLapTime * 1000),
+                sector1Ms: c.lastS1Ms ?? 0,
+                sector2Ms: c.lastS2Ms ?? 0,
+                sector3Ms: c.lastS3Ms ?? 0,
+                tire: c.tire,
+                pitted: Boolean(c.lastLapPitted),
+              });
+            }
           }
         }
 
@@ -497,6 +540,7 @@ self.onmessage = (event: MessageEvent<PhysicsWorkerCommand>) => {
       bumpMax,
       crossedLinePlayer,
       crossedLinePlayer2,
+      crossedLineCars,
       incidents: outIncidents,
       carMeta: shouldSendMeta
         ? cars.map((c) => ({

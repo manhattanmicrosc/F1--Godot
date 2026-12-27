@@ -136,6 +136,13 @@ export interface CarState {
   lastLapTime: number;
   bestLapTime: number;
   sector: 1 | 2 | 3;
+  s1TimeMs?: number;
+  s2TimeMs?: number;
+  lastS1Ms?: number;
+  lastS2Ms?: number;
+  lastS3Ms?: number;
+  lapPitted?: boolean;
+  lastLapPitted?: boolean;
   penaltySec: number;
   trackWarnings: number;
   offTrackTimer: number;
@@ -386,6 +393,31 @@ export function aiLevelToPaceScale(level: number): number {
   // Strict fair curve (never exceeds 1.0 physical limit!):
   // 0 -> 0.72, 55 -> 0.86, 75 -> 0.91, 92 -> 0.955, 100 -> 0.975, 110 -> 1.00
   return 0.72 + (clamped / 110) * 0.28;
+}
+
+/**
+ * Symmetric equal-spec wet/dry tire compound grip curve shared identically by player and AI.
+ * Slicks drop off steeply in standing water; Inters excel on damp/drying lines; Full Wets dominate heavy rain.
+ */
+export function computeTireWeatherGrip(compound: TireCompound, wetness: number): number {
+  const w = Math.max(0, Math.min(1, wetness));
+  if (compound === 'wet') {
+    if (w >= 0.6) return 1.04 + (w - 0.6) * 0.1; // 1.04..1.08 in heavy rain
+    if (w >= 0.25) return 0.90 + ((w - 0.25) / 0.35) * 0.14; // 0.90..1.04 damp
+    return 0.76 + (w / 0.25) * 0.14; // 0.76..0.90 dry overheating penalty
+  }
+  if (compound === 'inter') {
+    if (w >= 0.18 && w <= 0.68) {
+      const peak = 1 - Math.abs(w - 0.43) / 0.25;
+      return 0.99 + Math.max(0, peak) * 0.05; // up to 1.04 on damp/drying track
+    }
+    if (w < 0.18) return 0.92 + (w / 0.18) * 0.07; // 0.92..0.99 drying
+    return 0.99 - ((w - 0.68) / 0.32) * 0.11; // 0.99..0.88 heavy rain
+  }
+  // Slicks (soft / medium / hard): full dry grip, strong hydroplane loss in wet
+  if (w <= 0.08) return 1.0;
+  if (w <= 0.35) return 1.0 - ((w - 0.08) / 0.27) * 0.16; // 1.00..0.84
+  return 0.84 - ((w - 0.35) / 0.65) * 0.26; // 0.84..0.58
 }
 
 export function updateAIControls(
@@ -656,19 +688,29 @@ export function updateAIControls(
 
   // Smart 1-stop / 2-stop pit windows & compound selection (reacts to weather & undercut stagger)
   const stopsNeeded = car.aiStopPlan ?? 1;
+  const localLineWet = track.lineWetness[idx] ?? 0;
+  const onWetCompound = car.tire === 'inter' || car.tire === 'wet';
+  const needWeatherStop =
+    raceConfig.laps >= 3 &&
+    ((isRain && localLineWet >= 0.62 && car.tire !== 'wet') ||
+      (isOvercast && localLineWet >= 0.22 && localLineWet < 0.62 && car.tire !== 'inter') ||
+      (!isRain && localLineWet < 0.12 && onWetCompound));
   if (
     !isQualifying &&
     raceConfig.sessionMode !== 'practice' &&
-    raceConfig.laps >= 5 &&
     !car.pitRequested &&
-    car.pitStopCount < stopsNeeded &&
-    car.tireWear < (car.aiPitWearTarget ?? 0.36) &&
-    car.lap < raceConfig.laps
+    car.lap < raceConfig.laps &&
+    (needWeatherStop ||
+      (raceConfig.laps >= 5 &&
+        car.pitStopCount < stopsNeeded &&
+        car.tireWear < (car.aiPitWearTarget ?? 0.36)))
   ) {
     car.pitRequested = true;
     const lapsLeft = raceConfig.laps - car.lap;
-    if (isRain) {
-      car.pitNextTire = lapsLeft <= 3 ? 'medium' : 'hard';
+    if (isRain && localLineWet >= 0.58) {
+      car.pitNextTire = 'wet';
+    } else if (localLineWet >= 0.18) {
+      car.pitNextTire = 'inter';
     } else if (lapsLeft <= 3) {
       car.pitNextTire = 'soft';
     } else if (car.tire === 'soft') {
@@ -885,6 +927,7 @@ export function stepCarPhysics(
       car.pitStopCount++;
       car.mandatoryStopDone = true;
       car.pitRequested = false;
+      car.lapPitted = true;
     }
     return result;
   }
@@ -969,14 +1012,26 @@ export function stepCarPhysics(
     car.surface = 'gravel';
   }
 
+  const lineWet = track.lineWetness[car.trackIdx] ?? wetness;
+  const hasWater = wetness > 0.005 || lineWet > 0.005;
+  const localWetness = !hasWater
+    ? 0
+    : car.surface === 'line'
+      ? lineWet
+      : Math.min(1, lineWet * 1.35 + 0.12);
+
   const material = TERRAIN_MATERIALS[car.surface];
   surfaceGrip = resolveEffectiveTerrainGrip(
     material,
-    wetness,
+    localWetness,
     car.speed,
     track.getKerbGrip(),
     track.getGravelGrip()
   );
+  if (car.surface === 'line') {
+    const dynLineGrip = 1.0 + (track.rubberGrip[car.trackIdx] ?? 0) * 0.075;
+    surfaceGrip *= dynLineGrip / material.gripMultiplier;
+  }
   surfaceDrag =
     car.surface === 'gravel'
       ? track.getGravelDrag()
@@ -1077,11 +1132,13 @@ export function stepCarPhysics(
   );
   car.detachedFromCeiling = detachedFromCeiling;
 
-  // Wetness is already baked uniformly into surfaceGrip via TERRAIN_MATERIALS
+  // Equal-spec wet/dry compound grip applied symmetrically to player & AI
+  const weatherCompoundGrip = computeTireWeatherGrip(car.tire, localWetness);
   const totalGrip =
     detachedFromCeiling || car.airborne
       ? 0
       : tSpec.peakGrip *
+        weatherCompoundGrip *
         PHYSICS_SPEC.SPEC_MECHANICAL_GRIP *
         surfaceGrip *
         wearFactor *
@@ -1579,6 +1636,12 @@ export function stepCarPhysics(
   if (!car.finished) {
     car.currentLapTime += dt;
     const sec: 1 | 2 | 3 = car.s < 0.333 ? 1 : car.s < 0.666 ? 2 : 3;
+    if (car.sector === 1 && sec === 2 && !car.s1TimeMs) {
+      car.s1TimeMs = Math.round(car.currentLapTime * 1000);
+    } else if (car.sector === 2 && sec === 3 && !car.s2TimeMs) {
+      const totalMs = Math.round(car.currentLapTime * 1000);
+      car.s2TimeMs = car.s1TimeMs ? Math.max(0, totalMs - car.s1TimeMs) : 0;
+    }
     car.sector = sec;
     // Sequential 4-sector anti-cheat checkpoint tracking (blocks shortcuts/reverse-crossing)
     car.checkpointMask = updateCheckpointMask(car.checkpointMask ?? 0, car.s);
@@ -1591,6 +1654,16 @@ export function stepCarPhysics(
       const minPhysLap = getMinPhysicalLapSec(track.totalLength);
       if (checkpointsOk || car.lap === 0) {
         result.crossedLine = true;
+        const lapMs = Math.round(car.currentLapTime * 1000);
+        const s1 = car.s1TimeMs ?? 0;
+        const s2 = car.s2TimeMs ?? 0;
+        car.lastS1Ms = s1;
+        car.lastS2Ms = s2;
+        car.lastS3Ms = s1 > 0 && s2 > 0 ? Math.max(0, lapMs - s1 - s2) : 0;
+        car.lastLapPitted = Boolean(car.lapPitted);
+        car.s1TimeMs = 0;
+        car.s2TimeMs = 0;
+        car.lapPitted = false;
         if (car.currentLapTime >= minPhysLap) {
           car.lastLapTime = car.currentLapTime;
           if (car.bestLapTime === 0 || car.lastLapTime < car.bestLapTime) {

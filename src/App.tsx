@@ -238,25 +238,14 @@ export default function App() {
     handleChangeWeather(nextPreset);
   }, [handleChangeWeather]);
 
-  const handleStartRace = useCallback((sessionOverride?: SessionMode) => {
+  const handleStartRace = useCallback(async (sessionOverride?: SessionMode) => {
     setSetupOpen(false);
     setGarageOpen(false);
     setCampaignOpen(false);
-    const mode = sessionOverride ?? raceConfigRef.current.sessionMode ?? 'race';
-    const nextCfg: RaceConfig = {
-      ...raceConfigRef.current,
-      isTestingGround: false,
-      sessionMode: mode,
-      campaignRoundIndex: undefined,
-      laps:
-        mode === 'practice'
-          ? 0
-          : mode === 'qualifying'
-            ? 0
-            : raceConfigRef.current.laps === 0
-              ? 5
-              : raceConfigRef.current.laps,
-    };
+    const base = raceConfigRef.current;
+    const nextCfg: RaceConfig = base.twoPlayer
+      ? (await import('./game/multiplayerMode')).prepareMultiplayerConfig(base)
+      : (await import('./game/raceMode')).prepareRaceLaunch(base, sessionOverride).config;
     raceConfigRef.current = nextCfg;
     setRaceConfig(nextCfg);
     saveRaceConfig(nextCfg);
@@ -265,37 +254,40 @@ export default function App() {
     setTrackOutline(engineRef.current?.getTrackOutline() ?? []);
   }, []);
 
+  const handleStartTimeTrial = useCallback(async () => {
+    setSetupOpen(false);
+    setGarageOpen(false);
+    setCampaignOpen(false);
+    const nextCfg: RaceConfig = {
+      ...raceConfigRef.current,
+      isTestingGround: false,
+      twoPlayer: false,
+      sessionMode: 'time_trial',
+      campaignRoundIndex: undefined,
+      laps: 0,
+      fiaRules: true,
+    };
+    raceConfigRef.current = nextCfg;
+    setRaceConfig(nextCfg);
+    saveRaceConfig(nextCfg);
+    await engineRef.current?.startTimeTrial();
+    setTrackOutline(engineRef.current?.getTrackOutline() ?? []);
+  }, []);
+
   const handleStartCampaignSession = useCallback(
-    (sessionMode: SessionMode, overrideCampaign?: CampaignState) => {
+    async (sessionMode: SessionMode, overrideCampaign?: CampaignState) => {
       const camp = overrideCampaign ?? campaignRef.current;
       if (!camp) return;
-      const cal = CAMPAIGN_CALENDAR[camp.currentRound];
-      if (!cal) return;
+      const { prepareCampaignLaunch } = await import('./game/campaignMode');
+      const campMode =
+        sessionMode === 'practice' || sessionMode === 'qualifying' ? sessionMode : 'race';
+      const nextCfg = prepareCampaignLaunch(raceConfigRef.current, camp, campMode);
+      if (!nextCfg) return;
 
       setSetupOpen(false);
       setGarageOpen(false);
       setCampaignOpen(false);
 
-      const nextCfg: RaceConfig = {
-        ...raceConfigRef.current,
-        teamId: camp.teamId,
-        driverIndex: camp.driverIndex,
-        trackId: cal.trackId,
-        weather: cal.defaultWeather,
-        aiDifficulty: camp.aiDifficulty,
-        laps: sessionMode === 'race' ? camp.raceLaps : 0,
-        fiaRules: sessionMode === 'race' ? Boolean(raceConfigRef.current.fiaRules) : false,
-        twoPlayer: false,
-        isTestingGround: false,
-        sessionMode,
-        campaignRoundIndex: camp.currentRound,
-        customGridOrder:
-          sessionMode === 'race' && camp.qualifyingGrid.length > 0
-            ? camp.qualifyingGrid
-            : undefined,
-        customLivery: undefined,
-        p2CustomLivery: undefined,
-      };
       raceConfigRef.current = nextCfg;
       setRaceConfig(nextCfg);
       saveRaceConfig(nextCfg);
@@ -348,7 +340,7 @@ export default function App() {
     campaignRef.current = null;
   }, []);
 
-  const handleStartTestingGround = useCallback(() => {
+  const handleStartTestingGround = useCallback(async () => {
     if (!trainingLabUnlockedRef.current) return;
     setSetupOpen(false);
     setGarageOpen(false);
@@ -363,8 +355,12 @@ export default function App() {
     raceConfigRef.current = nextCfg;
     setRaceConfig(nextCfg);
     saveRaceConfig(nextCfg);
-    engineRef.current?.startTestingGround();
+    await engineRef.current?.startTestingGround();
     setTrackOutline(engineRef.current?.getTrackOutline() ?? []);
+  }, []);
+
+  const handleRepairLabCar = useCallback(() => {
+    engineRef.current?.repairLabCar();
   }, []);
 
   const handleReturnOpening = useCallback(() => {
@@ -428,6 +424,10 @@ export default function App() {
       telemetry?.cameraMode === 'showroom' ? 'tpp_near' : 'showroom'
     );
   }, [telemetry?.cameraMode]);
+
+  const handleToggleFreeCam = useCallback(() => {
+    engineRef.current?.toggleFreeCam();
+  }, []);
 
   const handleListeningChange = useCallback((listening: boolean) => {
     engineRef.current?.setListeningForKey(listening);
@@ -532,6 +532,7 @@ export default function App() {
             campaign={campaign}
             onChangeConfig={handleChangeConfig}
             onStartRace={handleStartRace}
+            onStartTimeTrial={handleStartTimeTrial}
             onStartTestingGround={handleStartTestingGround}
             trainingLabUnlocked={trainingLabUnlocked}
             onOpenCampaign={() => setCampaignOpen(true)}
@@ -555,12 +556,14 @@ export default function App() {
               onTogglePit={handleTogglePit}
               onTeleportHighSpeedTest={handleTeleportHighSpeedTest}
               onToggleShowroomCam={handleToggleShowroomCam}
+              onToggleFreeCam={handleToggleFreeCam}
               onCycleWeather={handleCycleWeather}
               onCycleCameraP2={handleCycleCameraP2}
               onSelectNextTireP2={handleSelectNextTireP2}
               onTogglePitP2={handleTogglePitP2}
               onRequestPit={handleRequestPit}
               onFinishSession={handleFinishSessionEarly}
+              onRepairLabCar={handleRepairLabCar}
             />
           )}
 
@@ -678,6 +681,7 @@ export default function App() {
         {phase === 'finished' && telemetry && (
           <FinishOverlay
             standings={telemetry.standings}
+            lapHistory={telemetry.lapHistory}
             trackName={currentTrack.name}
             sessionMode={activeSessionMode}
             isCampaign={isCampaignSession}

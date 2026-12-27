@@ -6,9 +6,9 @@ export type GamePhase =
   | 'paused'
   | 'finished';
 
-export type CameraMode = 'fpp' | 'tcam' | 'tpp_near' | 'tpp_far' | 'showroom';
+export type CameraMode = 'fpp' | 'halo' | 'tcam' | 'tpp_near' | 'tpp_far' | 'showroom';
 
-export type TireCompound = 'soft' | 'medium' | 'hard';
+export type TireCompound = 'soft' | 'medium' | 'hard' | 'inter' | 'wet';
 
 export type AeroState = 'laminar' | 'slipstream' | 'turbulent';
 
@@ -43,7 +43,22 @@ export type FlagState =
 
 export type AIDifficulty = 'rookie' | 'club' | 'pro' | 'legend';
 
-export type SessionMode = 'testing' | 'practice' | 'qualifying' | 'race';
+export type SessionMode = 'testing' | 'practice' | 'qualifying' | 'race' | 'time_trial';
+
+export interface LapRecord {
+  carId: string;
+  driverCode: string;
+  teamColor: string;
+  isPlayer: boolean;
+  lap: number;
+  position: number;
+  lapTimeMs: number;
+  sector1Ms: number;
+  sector2Ms: number;
+  sector3Ms: number;
+  tire: TireCompound;
+  pitted: boolean;
+}
 
 export type GameMode = 'quick' | 'campaign' | 'multiplayer' | 'testing';
 
@@ -402,6 +417,13 @@ export interface TelemetrySnapshot {
     tag: string;
     tone: 'hype' | 'info' | 'alert' | 'podium';
   } | null;
+  wetness?: number;
+  ghostDeltaMs?: number | null;
+  ghostAvailable?: boolean;
+  ghostBestMs?: number;
+  labDamagePct?: number;
+  lapHistory?: LapRecord[];
+  freeCamActive?: boolean;
 }
 
 export const TIRE_SPECS: Record<
@@ -442,6 +464,24 @@ export const TIRE_SPECS: Record<
     wearPerMeter: 0.0000068,
     optimalTemp: 106,
     heatRate: 0.82,
+  },
+  inter: {
+    label: 'Inter',
+    short: 'I',
+    color: '#22c55e',
+    peakGrip: 0.99,
+    wearPerMeter: 0.0000125,
+    optimalTemp: 76,
+    heatRate: 1.05,
+  },
+  wet: {
+    label: 'Full Wet',
+    short: 'W',
+    color: '#38bdf8',
+    peakGrip: 0.95,
+    wearPerMeter: 0.0000145,
+    optimalTemp: 62,
+    heatRate: 0.95,
   },
 };
 

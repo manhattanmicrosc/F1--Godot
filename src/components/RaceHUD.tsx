@@ -3,6 +3,7 @@ import {
   Camera,
   CloudSun,
   CornerDownRight,
+  Move3d,
   Pause,
   RotateCw,
   Settings2,
@@ -38,10 +39,13 @@ interface RaceHUDProps {
   onTogglePitP2?: () => void;
   onRequestPit?: (playerNum?: 1 | 2) => void;
   onFinishSession?: () => void;
+  onRepairLabCar?: () => void;
+  onToggleFreeCam?: () => void;
 }
 
 const CAMERA_LABELS: Record<CameraMode, string> = {
   fpp: 'FPP Cockpit',
+  halo: 'Halo Cam',
   tcam: 'Onboard T-Cam',
   tpp_near: 'TPP Near',
   tpp_far: 'TPP Far',
@@ -170,14 +174,19 @@ function SplitPlayerPane({
               {Math.round(snap.tireWear * 100)}%
             </span>
             <div className="flex gap-0.5">
-              {(['soft', 'medium', 'hard'] as TireCompound[]).map((c) => (
+              {(['soft', 'medium', 'hard', 'inter', 'wet'] as TireCompound[]).map((c) => (
                 <button
                   key={c}
                   type="button"
                   onClick={() => onSelectNextTire(c)}
+                  style={
+                    snap.pitNextTire === c
+                      ? { borderColor: TIRE_SPECS[c].color, backgroundColor: `${TIRE_SPECS[c].color}26` }
+                      : undefined
+                  }
                   className={`rounded-sm border px-1.5 py-0.5 text-[9px] font-bold transition ${
                     snap.pitNextTire === c
-                      ? 'border-white/55 bg-white/15 text-white'
+                      ? 'text-white'
                       : 'border-white/10 text-zinc-400 hover:border-white/30'
                   }`}
                 >
@@ -302,6 +311,8 @@ export function RaceHUD({
   onTogglePitP2,
   onRequestPit,
   onFinishSession,
+  onRepairLabCar,
+  onToggleFreeCam,
 }: RaceHUDProps) {
   const [viewport, setViewport] = useState<{ w: number; h: number }>(() => ({
     w: typeof window !== 'undefined' ? window.innerWidth : 1280,
@@ -527,14 +538,16 @@ export function RaceHUD({
               <span className="text-[7px] font-semibold uppercase tracking-[0.14em] opacity-85">
                 {isTesting
                   ? 'TEST'
-                  : telemetry.sessionMode === 'qualifying'
-                    ? 'QUALI'
-                    : telemetry.sessionMode === 'practice'
-                      ? 'PRAC'
-                      : 'POS'}
+                  : telemetry.sessionMode === 'time_trial'
+                    ? 'TT'
+                    : telemetry.sessionMode === 'qualifying'
+                      ? 'QUALI'
+                      : telemetry.sessionMode === 'practice'
+                        ? 'PRAC'
+                        : 'POS'}
               </span>
               <span className="font-mono-num font-display text-lg font-bold leading-none">
-                {isTesting ? 'PG' : `P${telemetry.position}`}
+                {isTesting ? 'PG' : telemetry.sessionMode === 'time_trial' ? 'PB' : `P${telemetry.position}`}
               </span>
             </div>
             <div className="flex items-center gap-2.5 px-2.5 py-1">
@@ -612,7 +625,30 @@ export function RaceHUD({
             )}
           </div>
 
-          {/* Proving Ground Downforce & High-Speed Launch Controls */}
+          {/* Time Trial Ghost Delta Badge */}
+          {telemetry.sessionMode === 'time_trial' && (
+            <div className="flex items-center gap-2 rounded-sm border border-sky-400/35 bg-[#0b0e14]/90 px-3 py-1.5 text-[11px]">
+              <span className="text-[9px] font-bold uppercase tracking-[0.14em] text-sky-300">
+                Ghost
+              </span>
+              {telemetry.ghostDeltaMs !== null && telemetry.ghostDeltaMs !== undefined ? (
+                <span
+                  className={`font-mono-num font-bold ${
+                    telemetry.ghostDeltaMs <= 0 ? 'text-emerald-300' : 'text-red-400'
+                  }`}
+                >
+                  {telemetry.ghostDeltaMs <= 0 ? '' : '+'}
+                  {(telemetry.ghostDeltaMs / 1000).toFixed(2)}s
+                </span>
+              ) : (
+                <span className="font-mono-num text-[10px] font-semibold text-zinc-400">
+                  {telemetry.ghostAvailable ? formatLapMs(telemetry.ghostBestMs ?? 0) : 'SET PB'}
+                </span>
+              )}
+            </div>
+          )}
+
+          {/* Proving Ground Downforce, Visual Damage Repair & High-Speed Launch Controls */}
           {isTesting && (
             <div className="flex flex-wrap items-center gap-2.5 rounded-sm border border-amber-400/30 bg-[#0b0e14]/90 px-3 py-1.5 text-[11px]">
               <div>
@@ -630,6 +666,31 @@ export function RaceHUD({
                 <span className="font-mono-num font-bold text-white">
                   {telemetry.invertedAngleDeg}°
                 </span>
+              </div>
+              <div className="flex items-center gap-1.5 border-l border-white/10 pl-2">
+                <span className="text-[9px] uppercase tracking-[0.12em] text-zinc-400">
+                  DMG{' '}
+                </span>
+                <span
+                  className={`font-mono-num font-bold ${
+                    (telemetry.labDamagePct ?? 0) > 40
+                      ? 'text-red-400'
+                      : (telemetry.labDamagePct ?? 0) > 10
+                        ? 'text-amber-300'
+                        : 'text-emerald-300'
+                  }`}
+                >
+                  {telemetry.labDamagePct ?? 0}%
+                </span>
+                {onRepairLabCar && (telemetry.labDamagePct ?? 0) > 0 && (
+                  <button
+                    type="button"
+                    onClick={onRepairLabCar}
+                    className="pointer-events-auto whitespace-nowrap rounded-sm border border-emerald-400/50 bg-emerald-500/20 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.1em] text-emerald-200 hover:bg-emerald-500/35"
+                  >
+                    Repair
+                  </button>
+                )}
               </div>
               {onTeleportHighSpeedTest && (
                 <button
@@ -731,6 +792,12 @@ export function RaceHUD({
             </div>
           )}
 
+          {telemetry.freeCamActive && isTesting && (
+            <div className="rounded-sm border border-amber-400/45 bg-[#0b0e14]/90 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-amber-200">
+              WASD Move · Q/E Height · Drag Mouse Look · Scroll Speed · G Exit
+            </div>
+          )}
+
           {telemetry.notice && (
             <div
               className={`rounded-sm border px-4 py-1.5 text-center shadow-lg ${
@@ -780,9 +847,25 @@ export function RaceHUD({
               type="button"
               onClick={onToggleShowroomCam}
               className="flex items-center gap-1 whitespace-nowrap shrink-0 rounded-sm border border-white/15 bg-[#0b0e14]/90 px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-zinc-200 transition hover:border-white/35"
-              title="Toggle Showroom Orbit"
+              title="Toggle Showroom Orbit (V)"
             >
               <RotateCw className="h-3.5 w-3.5" />
+            </button>
+          )}
+
+          {isTesting && onToggleFreeCam && (
+            <button
+              type="button"
+              onClick={onToggleFreeCam}
+              className={`flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-sm border px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] transition ${
+                telemetry.freeCamActive
+                  ? 'border-amber-400/70 bg-amber-500/25 text-amber-200'
+                  : 'border-white/15 bg-[#0b0e14]/90 text-zinc-200 hover:border-white/35'
+              }`}
+              title="Toggle Free Cam (G)"
+            >
+              <Move3d className="h-3.5 w-3.5" />
+              <span className="hidden md:inline">Free Cam</span>
             </button>
           )}
 
@@ -854,17 +937,32 @@ export function RaceHUD({
             </div>
 
             <div className="flex items-center gap-1">
-              {(['soft', 'medium', 'hard'] as TireCompound[]).map((c) => {
+              {(['soft', 'medium', 'hard', 'inter', 'wet'] as TireCompound[]).map((c) => {
                 const active = telemetry.pitNextTire === c;
+                const wet = telemetry.wetness ?? (activeWeather === 'rain' ? 0.85 : activeWeather === 'overcast' ? 0.25 : 0);
+                const recommended =
+                  (wet >= 0.65 && c === 'wet') ||
+                  (wet >= 0.15 && wet < 0.65 && c === 'inter') ||
+                  (wet < 0.15 && (telemetry.tireCompound === 'inter' || telemetry.tireCompound === 'wet') && c === 'soft');
                 return (
                   <button
                     key={c}
                     type="button"
                     onClick={() => onSelectNextTire(c)}
-                    className={`whitespace-nowrap shrink-0 rounded-sm border px-2 py-0.5 text-[10px] font-bold transition ${
+                    title={recommended ? `${TIRE_SPECS[c].label} (Recommended)` : TIRE_SPECS[c].label}
+                    style={
                       active
-                        ? 'border-white/55 bg-white/15 text-white'
-                        : 'border-white/10 text-zinc-400 hover:border-white/30'
+                        ? { borderColor: TIRE_SPECS[c].color, backgroundColor: `${TIRE_SPECS[c].color}26` }
+                        : recommended
+                          ? { borderColor: TIRE_SPECS[c].color }
+                          : undefined
+                    }
+                    className={`whitespace-nowrap shrink-0 rounded-sm border px-1.5 py-0.5 text-[10px] font-bold transition ${
+                      active
+                        ? 'text-white'
+                        : recommended
+                          ? 'text-white ring-1 ring-white/25'
+                          : 'border-white/10 text-zinc-400 hover:border-white/30'
                     }`}
                   >
                     {TIRE_SPECS[c].short}

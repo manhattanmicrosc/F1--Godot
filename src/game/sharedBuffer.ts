@@ -99,7 +99,7 @@ const SURFACE_LIST: readonly TrackSurface[] = Object.freeze([
   'pit',
 ]);
 
-const TIRE_LIST: readonly TireCompound[] = Object.freeze(['soft', 'medium', 'hard']);
+const TIRE_LIST: readonly TireCompound[] = Object.freeze(['soft', 'medium', 'hard', 'inter', 'wet']);
 
 export function encodeSurface(s: TrackSurface): number {
   const idx = SURFACE_LIST.indexOf(s);

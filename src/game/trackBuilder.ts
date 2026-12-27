@@ -465,10 +465,10 @@ export function buildTrackGeometry(
     new THREE.MeshStandardMaterial({
       map: asphalt.map,
       roughnessMap: asphalt.roughnessMap,
-      roughness: THREE.MathUtils.clamp(atmosphere.asphaltRoughnessMul, 0.22, 1.0),
-      metalness: 0.1 + atmosphere.asphaltMetalnessAdd,
+      roughness: THREE.MathUtils.clamp(atmosphere.asphaltRoughnessMul, 0.18, 1.0),
+      metalness: 0.12 + atmosphere.asphaltMetalnessAdd,
       envMapIntensity:
-        atmosphere.preset === 'rain' ? 2.05 : atmosphere.preset === 'golden' ? 1.35 : 1.08,
+        atmosphere.preset === 'rain' ? 2.45 : atmosphere.preset === 'golden' ? 1.68 : 1.24,
       side: THREE.DoubleSide,
       polygonOffset: true,
       polygonOffsetFactor: 0,
@@ -487,10 +487,10 @@ export function buildTrackGeometry(
     new THREE.MeshStandardMaterial({
       map: racingLineTex,
       transparent: true,
-      opacity: 0.74,
-      roughness: atmosphere.preset === 'rain' ? 0.28 : 0.46,
-      metalness: atmosphere.preset === 'rain' ? 0.16 : 0.08,
-      envMapIntensity: atmosphere.preset === 'rain' ? 1.85 : 1.25,
+      opacity: atmosphere.preset === 'rain' ? 0.62 : 0.78,
+      roughness: atmosphere.preset === 'rain' ? 0.18 : 0.36,
+      metalness: atmosphere.preset === 'rain' ? 0.24 : 0.12,
+      envMapIntensity: atmosphere.preset === 'rain' ? 2.3 : 1.55,
       depthWrite: false,
       polygonOffset: true,
       polygonOffsetFactor: -1,

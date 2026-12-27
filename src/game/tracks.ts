@@ -60,6 +60,8 @@ export class TrackData {
   readonly isDrsZone: Uint8Array;
   readonly aiSpeedProfile: Float32Array;
   readonly aiLineOffset: Float32Array;
+  readonly rubberGrip: Float32Array;
+  readonly lineWetness: Float32Array;
   readonly stepMeters: number;
 
   private _tempPt = new THREE.Vector3();
@@ -96,6 +98,8 @@ export class TrackData {
     this.isDrsZone = new Uint8Array(n);
     this.aiSpeedProfile = new Float32Array(n);
     this.aiLineOffset = new Float32Array(n);
+    this.rubberGrip = new Float32Array(n);
+    this.lineWetness = new Float32Array(n);
 
     const defaultBankSpan = def.bankingSpan ?? 0.048;
 
@@ -529,6 +533,74 @@ export class TrackData {
       yaw: Math.atan2(sample.tx, sample.tz),
       bank: sample.bank,
     };
+  }
+
+  /**
+   * Initializes dynamic racing-line rubber grip and surface wetness across spline samples.
+   */
+  initEvolution(preset: 'clear' | 'sunny' | 'golden' | 'overcast' | 'night' | 'rain', preRubbered: boolean): void {
+    const startGrip = preRubbered ? 0.35 : 0.0;
+    const startWet = preset === 'rain' ? 0.85 : preset === 'overcast' ? 0.45 : 0.0;
+    this.rubberGrip.fill(startGrip);
+    this.lineWetness.fill(startWet);
+  }
+
+  /**
+   * Steps dynamic track evolution at 10 Hz (called every 9 physics ticks with dt ≈ 0.1s).
+   * Cars on the racing line deposit rubber and displace water with 20% neighbor diffusion.
+   */
+  stepEvolution(
+    cars: ReadonlyArray<{ lateral: number; trackIdx: number }>,
+    isRain: boolean,
+    dt: number
+  ): void {
+    const n = this.sampleCount;
+    const halfW = this.def.width * 0.5;
+    const lineHalf = halfW * 0.58;
+    const rg = this.rubberGrip;
+    const lw = this.lineWetness;
+
+    for (let i = 0; i < cars.length; i++) {
+      const c = cars[i];
+      if (Math.abs(c.lateral) <= lineHalf) {
+        const idx = ((c.trackIdx % n) + n) % n;
+        const prev = idx === 0 ? n - 1 : idx - 1;
+        const next = idx === n - 1 ? 0 : idx + 1;
+
+        const gAdd = 0.0018;
+        const gNext = rg[idx] + gAdd;
+        rg[idx] = gNext > 1 ? 1 : gNext;
+        const gDiff = gAdd * 0.2;
+        rg[prev] = rg[prev] + gDiff > 1 ? 1 : rg[prev] + gDiff;
+        rg[next] = rg[next] + gDiff > 1 ? 1 : rg[next] + gDiff;
+
+        const wSub = 0.012;
+        const wCur = lw[idx] - wSub;
+        lw[idx] = wCur < 0 ? 0 : wCur;
+        const wDiff = wSub * 0.2;
+        lw[prev] = lw[prev] - wDiff < 0 ? 0 : lw[prev] - wDiff;
+        lw[next] = lw[next] - wDiff < 0 ? 0 : lw[next] - wDiff;
+      }
+    }
+
+    if (isRain) {
+      const wetUp = 0.018 * dt;
+      const gripWash = 0.008 * dt;
+      for (let i = 0; i < n; i++) {
+        const nw = lw[i] + wetUp;
+        lw[i] = nw > 1 ? 1 : nw;
+        const ng = rg[i] - gripWash;
+        rg[i] = ng < 0 ? 0 : ng;
+      }
+    } else {
+      const evap = 0.004 * dt;
+      for (let i = 0; i < n; i++) {
+        const cur = lw[i];
+        if (cur > 0) {
+          lw[i] = cur > evap ? cur - evap : 0;
+        }
+      }
+    }
   }
 }
 
