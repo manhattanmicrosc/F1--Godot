@@ -72,6 +72,5 @@ jobs:
             ### Downloads
             - **Linux:** `.deb` or `.AppImage`
             - **Windows:** `.msi` or `-setup.exe`
-            - **Android:** `.apk`
           releaseDraft: false
           prerelease: false

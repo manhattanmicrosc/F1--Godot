@@ -1,6 +1,17 @@
 import * as THREE from 'three';
 import {createAlcantaraTexture, createTeamLiveryTexture, SteeringWheelScreen} from './textures';
+import {
+  createRB22InstanceFromGltf,
+  getCachedRB22,
+  preloadRB22Model,
+  type RB22CarInstance,
+} from './rb22ModelLoader';
 import type {CarDetailLevel, DriverInfo, TeamInfo, TireCompound} from './types';
+
+// Begin downloading the rigged RB22 GLB immediately on boot
+if (typeof window !== 'undefined') {
+  void preloadRB22Model();
+}
 
 export interface DamagePartRef {
   mesh: THREE.Object3D;
@@ -1993,6 +2004,92 @@ export function buildF1Car(
     }
   };
 
+  const damagePartsObj: CarDamageParts | undefined = isHero
+    ? {
+        noseTip: dmgNoseTip,
+        fwFlapUpper: dmgFwFlapUpper,
+        fwEndplateL: dmgFwEndplateL,
+        fwEndplateR: dmgFwEndplateR,
+        rwEndplateL: dmgRwEndplateL,
+        rwEndplateR: dmgRwEndplateR,
+        list: dmgList,
+      }
+    : undefined;
+
+  const makeDmgRef = (obj: THREE.Object3D | null): DamagePartRef | undefined =>
+    obj
+      ? {
+          mesh: obj,
+          basePos: obj.position.clone(),
+          baseRot: obj.rotation.clone(),
+        }
+      : undefined;
+
+  let rb22Rig: RB22CarInstance | null = null;
+  let isDisposed = false;
+  let currentDrsRot = 0;
+  let currentFlexRot = 0;
+
+  const attachRB22 = (instance: RB22CarInstance) => {
+    if (isDisposed) {
+      for (const m of instance.clonedMaterials) m.dispose();
+      return;
+    }
+    rb22Rig = instance;
+    // Hide procedural chassis, wheels & steering wheel while keeping ground contact shadowMesh
+    for (const child of [...bodyGroup.children]) {
+      child.visible = false;
+    }
+    flPivot.visible = false;
+    frPivot.visible = false;
+    rlWheel.visible = false;
+    rrWheel.visible = false;
+    if (steeringWheelGroup) steeringWheelGroup.visible = false;
+
+    const ghostMat = root.userData.rb22GhostMaterial as THREE.Material | undefined;
+    if (ghostMat) {
+      instance.root.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) {
+          obj.castShadow = false;
+          obj.receiveShadow = false;
+          obj.renderOrder = 3;
+          obj.material = ghostMat;
+        }
+      });
+    }
+
+    // Rewire Lab / Proving Ground damage references to visible RB22 wing nodes
+    if (damagePartsObj) {
+      const fwl = makeDmgRef(instance.frontWingL);
+      const fwr = makeDmgRef(instance.frontWingR);
+      const rwl = makeDmgRef(instance.rearEndplateL);
+      const rwr = makeDmgRef(instance.rearEndplateR);
+      damagePartsObj.noseTip = undefined;
+      damagePartsObj.fwFlapUpper = undefined;
+      damagePartsObj.fwEndplateL = fwl;
+      damagePartsObj.fwEndplateR = fwr;
+      damagePartsObj.rwEndplateL = rwl;
+      damagePartsObj.rwEndplateR = rwr;
+      damagePartsObj.list = [fwl, fwr, rwl, rwr].filter((x): x is DamagePartRef => Boolean(x));
+    }
+
+    bodyGroup.add(instance.root);
+    // Dispose cloned per-car materials on cleanup
+    for (const m of instance.clonedMaterials) disposableMaterials.push(m);
+  };
+
+  // Zero-wait synchronous mount when GLB is already cached in memory
+  const cachedGltf = getCachedRB22();
+  if (cachedGltf) {
+    attachRB22(createRB22InstanceFromGltf(cachedGltf, team, castShadow, receiveShadow));
+  } else {
+    void preloadRB22Model().then((gltf) => {
+      if (gltf && !isDisposed && !rb22Rig) {
+        attachRB22(createRB22InstanceFromGltf(gltf, team, castShadow, receiveShadow));
+      }
+    });
+  }
+
   let lastGlow = 0;
   let strobeTimer = 0;
 
@@ -2010,6 +2107,51 @@ export function buildF1Car(
     pitLimiter: boolean,
     dt = 1 / 60,
   ) => {
+    bodyGroup.rotation.x = pitch;
+    bodyGroup.rotation.z = roll;
+
+    strobeTimer += dt;
+    const strobeOn = Math.floor(strobeTimer * 10) % 2 === 0;
+    const rearLit =
+      brakeIntensity > 0.35 || ((harvestFlash || pitLimiter) && strobeOn);
+
+    if (rb22Rig) {
+      // Animate rigged 16-node RB22 GLB hierarchy
+      if (rb22Rig.steerFL) rb22Rig.steerFL.rotation.y = steerAngle;
+      if (rb22Rig.steerFR) rb22Rig.steerFR.rotation.y = steerAngle;
+      if (rb22Rig.wheelFL) rb22Rig.wheelFL.rotation.x = wheelSpin;
+      if (rb22Rig.wheelFR) rb22Rig.wheelFR.rotation.x = wheelSpin;
+      if (rb22Rig.wheelRL) rb22Rig.wheelRL.rotation.x = wheelSpin;
+      if (rb22Rig.wheelRR) rb22Rig.wheelRR.rotation.x = wheelSpin;
+
+      if (rb22Rig.steeringWheel) {
+        rb22Rig.steeringWheel.rotation.z = Math.max(-1.45, Math.min(1.45, -steerAngle * 3.85));
+      }
+
+      const speedRatio = Math.max(0, Math.min(1, speedKmh / 375));
+      const flexTarget = speedRatio * 0.032;
+      const drsK = 1 - Math.exp(-16 * Math.min(0.05, dt));
+      currentFlexRot += (flexTarget - currentFlexRot) * drsK;
+      const targetDrs = drsOpen ? -0.62 : currentFlexRot;
+      currentDrsRot += (targetDrs - currentDrsRot) * drsK;
+
+      if (rb22Rig.rearWingFlap && rb22Rig.rearWingFlap.visible) {
+        rb22Rig.rearWingFlap.rotation.x = currentDrsRot;
+      }
+      if (rb22Rig.frontWingL && rb22Rig.frontWingL.visible) {
+        rb22Rig.frontWingL.rotation.x = currentFlexRot * 0.55;
+      }
+      if (rb22Rig.frontWingR && rb22Rig.frontWingR.visible) {
+        rb22Rig.frontWingR.rotation.x = currentFlexRot * 0.55;
+      }
+      for (const rm of rb22Rig.rearLightMats) {
+        rm.emissive.setHex(rearLit ? 0xff1e14 : 0x000000);
+        rm.emissiveIntensity = rearLit ? 2.6 : 0;
+      }
+      return;
+    }
+
+    // Fallback procedural car animation while RB22 GLB is loading
     flPivot.rotation.y = steerAngle;
     frPivot.rotation.y = steerAngle;
 
@@ -2018,15 +2160,10 @@ export function buildF1Car(
     rlWheel.rotation.x = wheelSpin;
     rrWheel.rotation.x = wheelSpin;
 
-    bodyGroup.rotation.x = pitch;
-    bodyGroup.rotation.z = roll;
-
-    // Frame-rate independent DRS trailing-edge hinge rotation
     const targetDrsRot = drsOpen ? -0.04 : 0.34;
     const drsK = 1 - Math.exp(-16 * Math.min(0.05, dt));
     drsHinge.rotation.x += (targetDrsRot - drsHinge.rotation.x) * drsK;
 
-    // Glowing carbon brake discs on hero car
     if (isHero) {
       const glow =
         brakeIntensity > 0.2 && speedKmh > 55
@@ -2040,18 +2177,8 @@ export function buildF1Car(
       }
     }
 
-    // Authentic rapid-strobe ERS harvest / rain light
-    strobeTimer += dt;
-    const strobeOn = Math.floor(strobeTimer * 10) % 2 === 0;
-    if (brakeIntensity > 0.35) {
-      rearLightMat.color.setHex(0xff1a1a);
-    } else if ((harvestFlash || pitLimiter) && strobeOn) {
-      rearLightMat.color.setHex(0xff1a1a);
-    } else {
-      rearLightMat.color.setHex(0x3a0808);
-    }
+    rearLightMat.color.setHex(rearLit ? 0xff1a1a : 0x3a0808);
 
-    // Player steering wheel turns in exact correct direction (+Z facing driver => -steerAngle)
     if (steeringWheelGroup) {
       steeringWheelGroup.rotation.z = Math.max(-1.45, Math.min(1.45, -steerAngle * 3.85));
     }
@@ -2061,6 +2188,7 @@ export function buildF1Car(
   };
 
   const dispose = () => {
+    isDisposed = true;
     steeringScreen?.dispose();
     for (const g of disposableGeometries) g.dispose();
     for (const m of disposableMaterials) m.dispose();
@@ -2080,17 +2208,7 @@ export function buildF1Car(
     steeringScreen,
     driverHeadGroup,
     tireSidewallMats: Object.values(assets.tireSidewallByCompound),
-    damageParts: isHero
-      ? {
-          noseTip: dmgNoseTip,
-          fwFlapUpper: dmgFwFlapUpper,
-          fwEndplateL: dmgFwEndplateL,
-          fwEndplateR: dmgFwEndplateR,
-          rwEndplateL: dmgRwEndplateL,
-          rwEndplateR: dmgRwEndplateR,
-          list: dmgList,
-        }
-      : undefined,
+    damageParts: damagePartsObj,
     setTireCompound,
     updateVisuals,
     dispose,

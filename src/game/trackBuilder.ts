@@ -443,6 +443,7 @@ export function buildTrackGeometry(
 
   trackD(asphalt.map);
   trackD(asphalt.bumpMap);
+  trackD(asphalt.normalMap);
   trackD(asphalt.roughnessMap);
   trackD(kerbTex);
   trackD(gravelTex);
@@ -462,18 +463,26 @@ export function buildTrackGeometry(
     buildSplineRibbon(track, -halfW, halfW, TRACK_SURFACE_Y.asphalt, 16, true)
   );
   const trackMat = trackD(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       map: asphalt.map,
       roughnessMap: asphalt.roughnessMap,
       roughness: THREE.MathUtils.clamp(atmosphere.asphaltRoughnessMul, 0.18, 1.0),
       metalness: 0.12 + atmosphere.asphaltMetalnessAdd,
+      clearcoat: atmosphere.preset === 'rain' ? 0.85 : atmosphere.preset === 'golden' ? 0.16 : 0.08,
+      clearcoatRoughness: atmosphere.preset === 'rain' ? 0.14 : 0.48,
+      ior: 1.48,
       envMapIntensity:
-        atmosphere.preset === 'rain' ? 2.45 : atmosphere.preset === 'golden' ? 1.68 : 1.24,
+        atmosphere.preset === 'rain' ? 2.45 : atmosphere.preset === 'golden' ? 1.78 : 1.32,
       side: THREE.DoubleSide,
       polygonOffset: true,
       polygonOffsetFactor: 0,
       polygonOffsetUnits: 0,
-      ...(quality !== 'low' ? { bumpMap: asphalt.bumpMap, bumpScale: 0.056 } : {}),
+      ...(quality !== 'low'
+        ? {
+            normalMap: asphalt.normalMap,
+            normalScale: new THREE.Vector2(0.85, 0.85),
+          }
+        : {}),
     })
   );
   const trackMesh = new THREE.Mesh(trackGeo, trackMat);
@@ -484,13 +493,15 @@ export function buildTrackGeometry(
     buildRacingLineRibbon(track, def.width * 0.44, TRACK_SURFACE_Y.asphalt + 0.012, 18)
   );
   const grooveMat = trackD(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       map: racingLineTex,
       transparent: true,
       opacity: atmosphere.preset === 'rain' ? 0.62 : 0.78,
-      roughness: atmosphere.preset === 'rain' ? 0.18 : 0.36,
+      roughness: atmosphere.preset === 'rain' ? 0.16 : 0.34,
       metalness: atmosphere.preset === 'rain' ? 0.24 : 0.12,
-      envMapIntensity: atmosphere.preset === 'rain' ? 2.3 : 1.55,
+      clearcoat: atmosphere.preset === 'rain' ? 0.92 : 0.32,
+      clearcoatRoughness: atmosphere.preset === 'rain' ? 0.10 : 0.34,
+      envMapIntensity: atmosphere.preset === 'rain' ? 2.35 : 1.65,
       depthWrite: false,
       polygonOffset: true,
       polygonOffsetFactor: -1,
@@ -1356,46 +1367,62 @@ export function buildTrackGeometry(
 
   const applyWeather = (atmo: WeatherAtmosphere) => {
     if (atmo.preset === 'rain') {
-      trackMat.roughness = THREE.MathUtils.clamp(atmo.asphaltRoughnessMul * 0.72, 0.22, 0.38);
+      trackMat.roughness = THREE.MathUtils.clamp(atmo.asphaltRoughnessMul * 0.68, 0.20, 0.36);
       trackMat.metalness = 0.18 + atmo.asphaltMetalnessAdd;
-      trackMat.envMapIntensity = 2.15;
+      trackMat.clearcoat = 0.85;
+      trackMat.clearcoatRoughness = 0.14;
+      trackMat.envMapIntensity = 2.35;
       grooveMat.opacity = 0.62;
-      grooveMat.roughness = 0.26;
-      grooveMat.metalness = 0.18;
-      grooveMat.envMapIntensity = 1.9;
+      grooveMat.roughness = 0.16;
+      grooveMat.metalness = 0.24;
+      grooveMat.clearcoat = 0.92;
+      grooveMat.clearcoatRoughness = 0.10;
+      grooveMat.envMapIntensity = 2.25;
       kerbMat.roughness = 0.34;
       kerbMat.metalness = 0.15;
       kerbMat.envMapIntensity = 1.55;
     } else if (atmo.preset === 'golden') {
-      trackMat.roughness = THREE.MathUtils.clamp(atmo.asphaltRoughnessMul * 0.88, 0.42, 0.74);
+      trackMat.roughness = THREE.MathUtils.clamp(atmo.asphaltRoughnessMul * 0.86, 0.40, 0.72);
       trackMat.metalness = 0.11 + atmo.asphaltMetalnessAdd;
-      trackMat.envMapIntensity = 1.42;
+      trackMat.clearcoat = 0.18;
+      trackMat.clearcoatRoughness = 0.44;
+      trackMat.envMapIntensity = 1.72;
       grooveMat.opacity = 0.76;
-      grooveMat.roughness = 0.42;
-      grooveMat.metalness = 0.1;
-      grooveMat.envMapIntensity = 1.38;
-      kerbMat.roughness = 0.58;
+      grooveMat.roughness = 0.34;
+      grooveMat.metalness = 0.12;
+      grooveMat.clearcoat = 0.36;
+      grooveMat.clearcoatRoughness = 0.32;
+      grooveMat.envMapIntensity = 1.62;
+      kerbMat.roughness = 0.56;
       kerbMat.metalness = 0.09;
-      kerbMat.envMapIntensity = 1.15;
+      kerbMat.envMapIntensity = 1.2;
     } else if (atmo.preset === 'overcast') {
       trackMat.roughness = THREE.MathUtils.clamp(atmo.asphaltRoughnessMul, 0.42, 0.82);
       trackMat.metalness = 0.1 + atmo.asphaltMetalnessAdd;
-      trackMat.envMapIntensity = 1.28;
+      trackMat.clearcoat = 0.08;
+      trackMat.clearcoatRoughness = 0.54;
+      trackMat.envMapIntensity = 1.32;
       grooveMat.opacity = 0.72;
-      grooveMat.roughness = 0.48;
+      grooveMat.roughness = 0.44;
       grooveMat.metalness = 0.08;
-      grooveMat.envMapIntensity = 1.2;
+      grooveMat.clearcoat = 0.22;
+      grooveMat.clearcoatRoughness = 0.40;
+      grooveMat.envMapIntensity = 1.26;
       kerbMat.roughness = 0.62;
       kerbMat.metalness = 0.08;
       kerbMat.envMapIntensity = 1.08;
     } else {
       trackMat.roughness = THREE.MathUtils.clamp(atmo.asphaltRoughnessMul, 0.48, 0.88);
       trackMat.metalness = 0.09 + atmo.asphaltMetalnessAdd;
-      trackMat.envMapIntensity = 1.12;
+      trackMat.clearcoat = 0.10;
+      trackMat.clearcoatRoughness = 0.48;
+      trackMat.envMapIntensity = 1.28;
       grooveMat.opacity = 0.74;
-      grooveMat.roughness = 0.46;
-      grooveMat.metalness = 0.07;
-      grooveMat.envMapIntensity = 1.15;
+      grooveMat.roughness = 0.38;
+      grooveMat.metalness = 0.09;
+      grooveMat.clearcoat = 0.28;
+      grooveMat.clearcoatRoughness = 0.36;
+      grooveMat.envMapIntensity = 1.35;
       kerbMat.roughness = 0.64;
       kerbMat.metalness = 0.07;
       kerbMat.envMapIntensity = 1.05;

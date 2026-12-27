@@ -47,7 +47,12 @@ function configureDataTexture(tex: THREE.CanvasTexture, maxAnisotropy: number): 
 export function createAsphaltTextures(
   baseHex: string,
   maxAnisotropy: number
-): { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture; roughnessMap: THREE.CanvasTexture } {
+): {
+  map: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+  normalMap: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+} {
   const w = 512;
   const h = 512;
 
@@ -157,6 +162,37 @@ export function createAsphaltTextures(
   ctx.fillStyle = 'rgba(255,255,255,0.04)';
   ctx.fillRect(w * 0.496, 0, w * 0.008, h);
 
+  // Generate tangent-space Sobel normal map from asphalt heightfield (aggregate + micro-cracks)
+  const normCanvas = document.createElement('canvas');
+  normCanvas.width = w;
+  normCanvas.height = h;
+  const nCtx = normCanvas.getContext('2d')!;
+  const nImg = nCtx.createImageData(w, h);
+  const strength = 2.6;
+  const sampleH = (sx: number, sy: number) => {
+    const cx = ((sx % w) + w) % w;
+    const cy = ((sy % h) + h) % h;
+    return bImg.data[(cy * w + cx) * 4] / 255;
+  };
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const hL = sampleH(x - 1, y);
+      const hR = sampleH(x + 1, y);
+      const hD = sampleH(x, y - 1);
+      const hU = sampleH(x, y + 1);
+      const dx = (hL - hR) * strength;
+      const dy = (hD - hU) * strength;
+      const dz = 1.0;
+      const invLen = 1 / Math.sqrt(dx * dx + dy * dy + dz * dz);
+      const idx = (y * w + x) * 4;
+      nImg.data[idx] = Math.round((dx * invLen * 0.5 + 0.5) * 255);
+      nImg.data[idx + 1] = Math.round((dy * invLen * 0.5 + 0.5) * 255);
+      nImg.data[idx + 2] = Math.round((dz * invLen * 0.5 + 0.5) * 255);
+      nImg.data[idx + 3] = 255;
+    }
+  }
+  nCtx.putImageData(nImg, 0, 0);
+
   const map = new THREE.CanvasTexture(colCanvas);
   map.wrapS = THREE.ClampToEdgeWrapping;
   map.wrapT = THREE.RepeatWrapping;
@@ -167,12 +203,17 @@ export function createAsphaltTextures(
   bumpMap.wrapT = THREE.RepeatWrapping;
   configureDataTexture(bumpMap, maxAnisotropy);
 
+  const normalMap = new THREE.CanvasTexture(normCanvas);
+  normalMap.wrapS = THREE.ClampToEdgeWrapping;
+  normalMap.wrapT = THREE.RepeatWrapping;
+  configureDataTexture(normalMap, maxAnisotropy);
+
   const roughnessMap = new THREE.CanvasTexture(roughCanvas);
   roughnessMap.wrapS = THREE.ClampToEdgeWrapping;
   roughnessMap.wrapT = THREE.RepeatWrapping;
   configureDataTexture(roughnessMap, maxAnisotropy);
 
-  return { map, bumpMap, roughnessMap };
+  return { map, bumpMap, normalMap, roughnessMap };
 }
 
 export function createKerbTexture(

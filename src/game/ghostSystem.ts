@@ -127,6 +127,7 @@ export class GhostCarSystem {
     });
     this.ghostMaterials.push(ghostPaintMat, ghostEdgeMat);
 
+    rig.root.userData.rb22GhostMaterial = ghostPaintMat;
     rig.root.traverse((obj) => {
       if (obj instanceof THREE.Mesh) {
         obj.castShadow = false;

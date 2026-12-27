@@ -18,6 +18,7 @@ import {
   createReflectionEnvironmentScene,
   EnvironmentRig,
 } from './environmentBuilder';
+import { PostProcessingPipeline } from './postProcessing';
 import { F1_TEAMS, resolveTeamInfo } from './teams';
 import {
   CarState,
@@ -162,6 +163,7 @@ export class ApexGameEngine {
   private hemiLight: THREE.HemisphereLight;
   private pmremGenerator: THREE.PMREMGenerator;
   private pmremTarget: THREE.WebGLRenderTarget | null = null;
+  private postProcessing: PostProcessingPipeline | null = null;
   private sharedAssets: SharedCarAssets;
   private audio = new F1AudioEngine();
 
@@ -339,7 +341,7 @@ export class ApexGameEngine {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.02;
+    this.renderer.toneMappingExposure = 1.06;
     const targetDpr = this.getTargetDpr(initialSettings.quality);
     this.adaptiveDpr = targetDpr;
     this.renderer.setPixelRatio(targetDpr);
@@ -381,7 +383,7 @@ export class ApexGameEngine {
     this.dirLight.shadow.camera.bottom = -d;
     this.dirLight.shadow.bias = -0.00018;
     this.dirLight.shadow.normalBias = 0.022;
-    this.dirLight.shadow.radius = 1.65;
+    this.dirLight.shadow.radius = 2.4;
     this.scene.add(this.dirLight);
     this.scene.add(this.dirLight.target);
 
@@ -471,6 +473,15 @@ export class ApexGameEngine {
     this.rebuildWorld(false);
     this.snapCameraToPlayer();
     if (!isSoftwareGl) {
+      this.postProcessing = new PostProcessingPipeline(
+        this.renderer,
+        this.scene,
+        this.camera,
+        container.clientWidth || window.innerWidth,
+        Math.max(1, container.clientHeight || window.innerHeight),
+        initialSettings.quality
+      );
+      this.postProcessing.applyWeather(initialConfig.weather ?? 'golden');
       this.renderer.compile(this.scene, this.camera);
     }
     this.engineReady = true;
@@ -998,102 +1009,44 @@ export class ApexGameEngine {
   }
 
   private bakeSkyEnvironment(atmo: WeatherAtmosphere): void {
-    const envScene = new THREE.Scene();
-    const elevRad = THREE.MathUtils.degToRad(atmo.sunElevation);
-    const azRad = THREE.MathUtils.degToRad(atmo.sunAzimuth);
-    const sunDir = new THREE.Vector3(
-      Math.cos(elevRad) * Math.sin(azRad),
-      Math.sin(elevRad),
-      Math.cos(elevRad) * Math.cos(azRad)
-    ).normalize();
+    // Rich HDR sky, layered clouds, distant hills/harbour horizon, and asphalt ground bounce
+    const envBuilt = createReflectionEnvironmentScene(atmo, this.trackData.def);
+    const envScene = envBuilt.scene;
 
-    const domeGeo = new THREE.SphereGeometry(20, 32, 20);
-    const domeMat = new THREE.ShaderMaterial({
-      side: THREE.BackSide,
-      depthWrite: false,
-      uniforms: {
-        uTop: { value: new THREE.Color(atmo.skyTop) },
-        uMid: { value: new THREE.Color(atmo.skyMid) },
-        uHorizon: { value: new THREE.Color(atmo.skyHorizon) },
-        uGround: { value: new THREE.Color(atmo.hemiGround).multiplyScalar(0.55) },
-        uSunColor: { value: new THREE.Color(atmo.sunColor) },
-        uSunDir: { value: sunDir },
-        uCloud: { value: atmo.cloudCoverage },
-        uGolden: { value: atmo.goldenGlow },
-      },
-      vertexShader: /* glsl */ `
-        varying vec3 vDir;
-        void main() {
-          vDir = normalize(position);
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }
-      `,
-      fragmentShader: /* glsl */ `
-        uniform vec3 uTop;
-        uniform vec3 uMid;
-        uniform vec3 uHorizon;
-        uniform vec3 uGround;
-        uniform vec3 uSunColor;
-        uniform vec3 uSunDir;
-        uniform float uCloud;
-        uniform float uGolden;
-        varying vec3 vDir;
-        void main() {
-          vec3 d = normalize(vDir);
-          float h = d.y;
-          vec3 col;
-          if (h >= 0.0) {
-            float tMid = smoothstep(0.0, 0.34, h);
-            float tTop = smoothstep(0.28, 0.92, h);
-            col = mix(uHorizon, uMid, tMid);
-            col = mix(col, uTop, tTop);
-            // Bright luminous horizon band for automotive clearcoat reflections
-            float band = exp(-h * 8.5);
-            col += mix(uHorizon, uSunColor, 0.42) * band * (0.58 + uGolden * 0.55);
-          } else {
-            float tg = smoothstep(0.0, -0.35, h);
-            col = mix(uHorizon * 0.52, uGround, tg);
-          }
-          // Solar specular hotspot for GT-grade bodywork highlights
-          float sunDot = max(dot(d, uSunDir), 0.0);
-          float crispSun = pow(sunDot, 220.0) * (1.0 - uCloud * 0.65) * 6.5;
-          float haloSun = pow(sunDot, 12.0) * (0.48 + uGolden * 0.78) * (1.0 - uCloud * 0.5);
-          col += uSunColor * (crispSun + haloSun);
-          // Subtle soft cloud sheen variation so reflections aren't flat gradients
-          float ridge = sin(d.x * 7.5 + d.z * 5.2) * cos(d.z * 6.4 - d.x * 4.1);
-          col *= 1.0 + ridge * 0.08 * clamp(h * 3.0, 0.0, 1.0) * (0.5 + uCloud * 0.8);
-          gl_FragColor = vec4(col, 1.0);
-        }
-      `,
-    });
-    const dome = new THREE.Mesh(domeGeo, domeMat);
-    envScene.add(dome);
-
-    // Subtle overhead bright strip reflectors (automotive sheen ribbons along F1 nose & sidepods)
-    const stripGeo = new THREE.PlaneGeometry(18, 2.2);
-    const stripColor = new THREE.Color(atmo.preset === 'golden' ? 0xffe4b8 : atmo.preset === 'rain' ? 0xdbeafe : 0xffffff);
-    const stripIntensity = atmo.preset === 'rain' ? 1.55 : atmo.preset === 'overcast' ? 1.35 : 2.3;
+    // HDR overhead studio sheen ribbons (authentic glossy highlights across RB22 nose & sidepods)
+    const stripGeo = new THREE.PlaneGeometry(20, 2.4);
+    const stripColor = new THREE.Color(
+      atmo.preset === 'golden' ? 0xffe4b8 : atmo.preset === 'rain' ? 0xdbeafe : 0xffffff
+    );
+    const stripIntensity = atmo.preset === 'rain' ? 1.85 : atmo.preset === 'overcast' ? 1.4 : 2.6;
     const stripMat = new THREE.MeshBasicMaterial({
       color: stripColor.multiplyScalar(stripIntensity),
       side: THREE.DoubleSide,
     });
     const stripA = new THREE.Mesh(stripGeo, stripMat);
-    stripA.position.set(0, 14, 7);
+    stripA.position.set(0, 14, 7.5);
     stripA.lookAt(0, 0, 0);
     const stripB = new THREE.Mesh(stripGeo, stripMat);
-    stripB.position.set(0, 14, -7);
+    stripB.position.set(0, 14, -7.5);
     stripB.lookAt(0, 0, 0);
     envScene.add(stripA, stripB);
 
-    const nextTarget = this.pmremGenerator.fromScene(envScene, 0.025);
+    const nextTarget = this.pmremGenerator.fromScene(envScene, 0.022);
     if (this.pmremTarget) {
       this.pmremTarget.dispose();
     }
     this.pmremTarget = nextTarget;
     this.scene.environment = nextTarget.texture;
+    this.scene.environmentIntensity =
+      atmo.preset === 'rain'
+        ? 1.32
+        : atmo.preset === 'golden'
+        ? 1.26
+        : atmo.preset === 'overcast'
+        ? 0.96
+        : 1.16;
 
-    domeGeo.dispose();
-    domeMat.dispose();
+    envBuilt.dispose();
     stripGeo.dispose();
     stripMat.dispose();
   }
@@ -1110,7 +1063,8 @@ export class ApexGameEngine {
     this.hemiLight.intensity = atmo.hemiIntensity;
     this.dirLight.color.set(atmo.sunColor);
     this.dirLight.intensity = atmo.sunIntensity;
-    this.renderer.toneMappingExposure = atmo.exposure * (preset === 'golden' ? 1.04 : preset === 'rain' ? 1.05 : 1.02);
+    this.renderer.toneMappingExposure =
+      atmo.exposure * (preset === 'golden' ? 1.08 : preset === 'rain' ? 1.08 : preset === 'overcast' ? 1.02 : 1.05);
 
     const elevRad = THREE.MathUtils.degToRad(atmo.sunElevation);
     const azRad = THREE.MathUtils.degToRad(atmo.sunAzimuth);
@@ -1122,9 +1076,10 @@ export class ApexGameEngine {
     this.rimLight.color.set(
       preset === 'golden' ? '#b8d0f7' : preset === 'rain' ? '#c2dbf7' : preset === 'overcast' ? '#cbd5e1' : '#d6e9ff'
     );
-    this.rimLight.intensity = preset === 'golden' ? 0.85 : preset === 'rain' ? 0.78 : 0.60;
+    this.rimLight.intensity = preset === 'golden' ? 0.92 : preset === 'rain' ? 0.84 : 0.64;
 
     this.bakeSkyEnvironment(atmo);
+    this.postProcessing?.applyWeather(preset);
 
     const ap = this.ambientParticles;
     const showAmbient = atmo.ambientParticles === 'rain' && atmo.ambientCount > 0;
@@ -1509,9 +1464,17 @@ export class ApexGameEngine {
         this.dirLight.shadow.camera.updateProjectionMatrix();
         this.dirLight.shadow.bias = -0.00018;
         this.dirLight.shadow.normalBias = 0.022;
-        this.dirLight.shadow.radius = 1.65;
+        this.dirLight.shadow.radius = 2.4;
         this.dirLight.shadow.map?.dispose();
         this.dirLight.shadow.map = null;
+      }
+      if (this.postProcessing) {
+        this.postProcessing.setQuality(next.quality);
+        this.postProcessing.setSize(
+          this.container.clientWidth || window.innerWidth,
+          Math.max(1, this.container.clientHeight || window.innerHeight),
+          dpr
+        );
       }
       this.rebuildWorld(this.phase === 'opening');
     }
@@ -2331,6 +2294,7 @@ export class ApexGameEngine {
     this.cameraP2.aspect = w / h;
     this.cameraP2.updateProjectionMatrix();
     this.renderer.setSize(w, h);
+    this.postProcessing?.setSize(w, h, this.adaptiveDpr);
   }
 
   private snapCameraToPlayer(): void {
@@ -2380,6 +2344,11 @@ export class ApexGameEngine {
         if (Math.abs(nextDpr - this.adaptiveDpr) > 0.02) {
           this.adaptiveDpr = Math.round(nextDpr * 100) / 100;
           this.renderer.setPixelRatio(this.adaptiveDpr);
+          this.postProcessing?.setSize(
+            this.container.clientWidth || window.innerWidth,
+            Math.max(1, this.container.clientHeight || window.innerHeight),
+            this.adaptiveDpr
+          );
         }
       }
     }
@@ -2478,7 +2447,12 @@ export class ApexGameEngine {
         this.camera.aspect = targetAspect;
         this.camera.updateProjectionMatrix();
       }
-      this.renderer.render(this.scene, this.camera);
+      if (!isSoftwareGl && this.postProcessing?.isEnabled()) {
+        this.postProcessing.setCamera(this.camera);
+        this.postProcessing.render();
+      } else {
+        this.renderer.render(this.scene, this.camera);
+      }
 
       // Permanent top-center rear-view camera
       if (showRearCam) {
@@ -3761,6 +3735,8 @@ for (const rig of this.carRigs) {
 rig.dispose();
 }
 disposeSharedCarAssets(this.sharedAssets);
+this.postProcessing?.dispose();
+this.postProcessing = null;
 if (this.pmremTarget) {
 this.pmremTarget.dispose();
 this.pmremTarget = null;

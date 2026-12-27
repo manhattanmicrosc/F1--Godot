@@ -156,7 +156,3 @@ Then open `http://localhost:3000`.
 npm run tauri:dev    # Launch the desktop window in dev mode
 npm run tauri:build  # Package native installers (.deb / .AppImage / .msi / .exe)
 ```
-
-### Android Mobile Build
-
-Push to the `mobile` branch to trigger the Android APK workflow automatically. See [`docs/MOBILE_BRANCH.md`](docs/MOBILE_BRANCH.md) for setup steps.
