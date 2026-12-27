@@ -168,7 +168,6 @@ jobs:
         id: version
         shell: bash
         run: echo "APP_VERSION=$(node -p "require('./package.json').version")" >> $GITHUB_OUTPUT
-
       - name: Attach Android APK to GitHub Release
         uses: softprops/action-gh-release@v2
         env:
@@ -176,7 +175,5 @@ jobs:
         with:
           tag_name: v${{ steps.version.outputs.APP_VERSION }}
           name: Redline GP v${{ steps.version.outputs.APP_VERSION }}
-          files: |
-            src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk
-            src-tauri/gen/android/app/build/outputs/apk/universal/debug/*.apk
+          files: src-tauri/gen/android/app/build/outputs/apk/**/*.apk
           fail_on_unmatched_files: true
