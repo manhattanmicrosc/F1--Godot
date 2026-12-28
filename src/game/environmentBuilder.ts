@@ -354,18 +354,26 @@ export function buildCircuitEnvironment(
       const v = y / 256;
       for (let x = 0; x < 512; x++) {
         const u = x / 512;
+        // Channel R: sculpted fair-weather cumulus puffs with crisp edges
         const c1 =
-          vNoise(u * 6, v * 4, 6) * 0.52 +
-          vNoise(u * 12, v * 8, 12) * 0.28 +
-          vNoise(u * 24, v * 16, 24) * 0.14 +
-          vNoise(u * 48, v * 32, 48) * 0.06;
+          vNoise(u * 5, v * 4, 5) * 0.48 +
+          vNoise(u * 10 + 1.7, v * 8 + 0.9, 10) * 0.30 +
+          vNoise(u * 20, v * 16, 20) * 0.15 +
+          vNoise(u * 40, v * 32, 40) * 0.07;
+        // Channel G: wind-streaked high-altitude cirrus wisps
         const c2 =
-          vNoise(u * 8 + 3.1, v * 3 + 1.4, 8) * 0.6 +
-          vNoise(u * 16 + 7.2, v * 6 + 2.8, 16) * 0.4;
+          vNoise(u * 6 + 3.1, v * 18 + 1.4, 18) * 0.58 +
+          vNoise(u * 12 + 7.2, v * 36 + 2.8, 36) * 0.28 +
+          vNoise(u * 24 + 2.3, v * 6, 24) * 0.14;
+        // Channel B: broad stratocumulus / storm anvil deck for dramatic overcast variety
+        const c3 =
+          vNoise(u * 3 + 5.2, v * 3 + 2.1, 3) * 0.55 +
+          vNoise(u * 6 + 1.3, v * 6 + 4.7, 6) * 0.30 +
+          vNoise(u * 12 + 8.4, v * 12 + 0.6, 12) * 0.15;
         const idx = (y * 512 + x) * 4;
         data[idx] = Math.round(Math.max(0, Math.min(255, c1 * 255)));
         data[idx + 1] = Math.round(Math.max(0, Math.min(255, c2 * 255)));
-        data[idx + 2] = 0;
+        data[idx + 2] = Math.round(Math.max(0, Math.min(255, c3 * 255)));
         data[idx + 3] = 255;
       }
     }
@@ -427,66 +435,74 @@ export function buildCircuitEnvironment(
           vec3 dir = normalize(vWorldDir);
           vec3 sDir = normalize(sunDir);
           float h = clamp(dir.y, 0.0, 1.0);
-          float stormFactor = smoothstep(0.55, 0.92, cloudCoverage);
+          float stormFactor = smoothstep(0.56, 0.90, cloudCoverage);
 
-          // Rayleigh vertical atmospheric gradient with rich zenith depth
-          vec3 zenithDeep = mix(zenithColor * 0.88, vec3(0.14, 0.17, 0.22), stormFactor * 0.55);
-          vec3 midRich = mix(midSkyColor, vec3(0.28, 0.33, 0.40), stormFactor * 0.48);
-          vec3 horRich = mix(horizonColor, vec3(0.46, 0.50, 0.56), stormFactor * 0.45);
+          // Rayleigh vertical atmospheric gradient with clean contrast
+          vec3 zenithDeep = mix(zenithColor * 0.90, vec3(0.14, 0.17, 0.22), stormFactor * 0.58);
+          vec3 midRich = mix(midSkyColor, vec3(0.28, 0.34, 0.42), stormFactor * 0.48);
+          vec3 horRich = mix(horizonColor, vec3(0.46, 0.52, 0.59), stormFactor * 0.42);
 
-          vec3 col = mix(horRich, midRich, smoothstep(0.0, 0.32, h));
-          col = mix(col, zenithDeep, smoothstep(0.12, 0.92, h));
+          vec3 col = mix(horRich, midRich, smoothstep(0.0, 0.30, h));
+          col = mix(col, zenithDeep, smoothstep(0.14, 0.90, h));
 
           if (dir.y < 0.0) {
             float gDrop = clamp(-dir.y * 3.5, 0.0, 1.0);
-            col = mix(horRich, horRich * 0.38, gDrop);
+            col = mix(horRich, horRich * 0.36, gDrop);
           }
 
-          // Fast sun scattering halo & crisp solar disc
+          // Restrained, natural solar scattering halo (no bloom washout in rear view!)
           float sunCos = max(dot(dir, sDir), 0.0);
           float sunCos2 = sunCos * sunCos;
           float sunCos4 = sunCos2 * sunCos2;
-          float sunCos16 = sunCos4 * sunCos4 * sunCos4 * sunCos4;
-          vec3 warmScatter = mix(sunColor, vec3(1.0, 0.62, 0.28), goldenGlow * 0.52);
+          float sunCos32 = sunCos4 * sunCos4 * sunCos4 * sunCos4;
+          vec3 warmScatter = mix(sunColor, vec3(1.0, 0.72, 0.42), goldenGlow * 0.45);
 
-          col += warmScatter * (sunCos2 * 0.24 + sunCos16 * 0.45) * (1.0 + goldenGlow * 1.1) * (1.0 - stormFactor * 0.72);
-          float sunDiscMask = 1.0 - smoothstep(0.24, 0.56, cloudCoverage);
-          col += sunColor * smoothstep(0.9988, 0.99978, sunCos) * 4.2 * sunDiscMask;
+          col += warmScatter * (sunCos2 * 0.12 + sunCos32 * 0.28) * (1.0 + goldenGlow * 0.45) * (1.0 - stormFactor * 0.78);
+          float sunDiscMask = 1.0 - smoothstep(0.28, 0.60, cloudCoverage);
+          col += sunColor * smoothstep(0.9990, 0.99982, sunCos) * 1.45 * sunDiscMask;
 
-          // Ultra-fast 2-tap texture cloud layer (smooth, zero pixelation, ~40x faster than FBM)
-          if (dir.y > 0.01) {
-            vec2 cloudUV = dir.xz / (dir.y + 0.19) * 0.22 + vec2(uTime * 0.0022, uTime * 0.0008);
-            vec2 cSample = texture2D(uCloudMap, cloudUV).rg;
-            float sunOffset = texture2D(uCloudMap, cloudUV + sDir.xz * 0.025).r;
+          // Lightweight 3-layer dynamic clouds (2-3 texture taps total — zero raymarching!)
+          if (dir.y > 0.015) {
+            float invH = 1.0 / (dir.y + 0.21);
+            vec2 baseUV = dir.xz * invH;
+            vec2 uvCumulus = baseUV * 0.20 + vec2(uTime * 0.0026, uTime * 0.0009);
+            vec2 uvHigh = baseUV * 0.14 + vec2(-uTime * 0.0014, uTime * 0.0021) + vec2(0.37, 0.19);
+            vec3 cLow = texture2D(uCloudMap, uvCumulus).rgb;
+            float cCirrus = texture2D(uCloudMap, uvHigh).g;
+            float sunOffset = texture2D(uCloudMap, uvCumulus + sDir.xz * 0.022).r;
 
-            // Cirrus wisps (channel g)
-            float cirrus = smoothstep(0.56 - cloudCoverage * 0.22, 0.88, cSample.g);
-            float cirrusMask = smoothstep(0.04, 0.22, h) * (1.0 - smoothstep(0.56, 0.94, h));
-            vec3 cirrusCol = mix(vec3(0.97, 0.98, 1.0), warmScatter, 0.26 + goldenGlow * 0.52);
-            col = mix(col, cirrusCol, cirrus * cirrusMask * (0.20 + cloudCoverage * 0.24) * (1.0 - stormFactor * 0.3));
+            // Morph cloud shape continuously over race time for varied cloud formations
+            float shapeShift = 0.5 + 0.5 * sin(uTime * 0.025 + baseUV.x * 0.35);
 
-            // Sculpted lit cumulus deck (channel r) with directional sun shading
-            float density = smoothstep(0.46 - cloudCoverage * 0.32, 0.80 - cloudCoverage * 0.14, cSample.r);
-            float lightTrans = clamp(0.52 + (cSample.r - sunOffset) * 3.8, 0.0, 1.0);
-            float altitudeLit = smoothstep(0.06, 0.48, h);
+            // High-altitude cirrus wisps
+            float cirrus = smoothstep(0.58 - cloudCoverage * 0.18, 0.90, cCirrus);
+            float cirrusMask = smoothstep(0.05, 0.24, h) * (1.0 - smoothstep(0.58, 0.96, h));
+            vec3 cirrusCol = mix(vec3(0.96, 0.98, 1.0), warmScatter, 0.18 + goldenGlow * 0.35);
+            col = mix(col, cirrusCol, cirrus * cirrusMask * (0.18 + cloudCoverage * 0.20) * (1.0 - stormFactor * 0.35));
 
-            vec3 cloudShadow = mix(horRich * 0.68, vec3(0.22, 0.27, 0.35), 0.54 + stormFactor * 0.34);
-            vec3 cloudLit = mix(vec3(1.0, 0.99, 0.98), warmScatter, 0.22 + goldenGlow * 0.52 + 0.26 * sunCos2);
-            cloudLit = mix(cloudLit, vec3(0.62, 0.66, 0.72), stormFactor * 0.52);
+            // Mid-altitude broad stratocumulus deck (blends smoothly with cumulus puffs)
+            float blendedField = mix(cLow.r, cLow.b, clamp(stormFactor * 0.72 + shapeShift * 0.18, 0.0, 0.85));
+            float density = smoothstep(0.49 - cloudCoverage * 0.32, 0.82 - cloudCoverage * 0.12, blendedField);
+            float lightTrans = clamp(0.54 + (blendedField - sunOffset) * 3.4, 0.0, 1.0);
+            float altitudeLit = smoothstep(0.08, 0.52, h);
 
-            float shade = smoothstep(0.08, 0.88, lightTrans * 0.80 + altitudeLit * 0.20);
+            vec3 cloudShadow = mix(horRich * 0.66, vec3(0.20, 0.25, 0.33), 0.50 + stormFactor * 0.38);
+            vec3 cloudLit = mix(vec3(0.98, 0.98, 0.99), warmScatter, 0.15 + goldenGlow * 0.36 + 0.18 * sunCos2);
+            cloudLit = mix(cloudLit, vec3(0.56, 0.61, 0.68), stormFactor * 0.55);
+
+            float shade = smoothstep(0.10, 0.88, lightTrans * 0.78 + altitudeLit * 0.22);
             vec3 cloudCol = mix(cloudShadow, cloudLit, shade);
-            float silverLining = sunCos4 * (1.0 - smoothstep(0.42, 0.76, cSample.r)) * density;
-            cloudCol += warmScatter * silverLining * (0.55 + goldenGlow * 0.65) * (1.0 - stormFactor * 0.55);
+            float silverLining = sunCos4 * (1.0 - smoothstep(0.44, 0.76, blendedField)) * density;
+            cloudCol += warmScatter * silverLining * (0.28 + goldenGlow * 0.35) * (1.0 - stormFactor * 0.65);
 
-            float cloudFade = smoothstep(0.015, 0.14, h) * (1.0 - smoothstep(0.54, 0.95, h));
-            col = mix(col, cloudCol, density * cloudFade * (0.68 + cloudCoverage * 0.28));
+            float cloudFade = smoothstep(0.02, 0.14, h) * (1.0 - smoothstep(0.56, 0.95, h));
+            col = mix(col, cloudCol, density * cloudFade * (0.64 + cloudCoverage * 0.30));
           }
 
-          // Smooth atmospheric horizon haze tying terrain hills seamlessly to sky
-          float horizonHaze = pow(1.0 - h, mix(8.2, 4.4, goldenGlow));
-          vec3 hazeCol = mix(horRich, warmScatter, (0.10 + goldenGlow * 0.30) * pow(sunCos, 1.8));
-          col = mix(col, hazeCol, horizonHaze * (0.76 + goldenGlow * 0.18 + stormFactor * 0.10));
+          // Subtle atmospheric horizon haze (never washes out distant cars)
+          float horizonHaze = pow(1.0 - h, mix(9.2, 6.2, goldenGlow));
+          vec3 hazeCol = mix(horRich, warmScatter, (0.08 + goldenGlow * 0.18) * pow(sunCos, 2.2));
+          col = mix(col, hazeCol, horizonHaze * (0.58 + goldenGlow * 0.12 + stormFactor * 0.10));
 
           gl_FragColor = vec4(col, 1.0);
         }
@@ -1488,8 +1504,8 @@ export function createReflectionEnvironmentScene(
         }
 
         // Restrained natural solar corona & disc (avoids harsh plastic blown-out glare)
-        float crispSun = pow(sunDot, 220.0) * (1.0 - uCloud * 0.68) * 4.2;
-        float softSun = pow(sunDot, 16.0) * (0.28 + uGolden * 0.48) * (1.0 - uCloud * 0.45);
+        float crispSun = pow(sunDot, 260.0) * (1.0 - uCloud * 0.72) * 2.4;
+        float softSun = pow(sunDot, 22.0) * (0.16 + uGolden * 0.24) * (1.0 - uCloud * 0.55);
         col += uSunColor * (crispSun + softSun);
 
         gl_FragColor = vec4(col, 1.0);

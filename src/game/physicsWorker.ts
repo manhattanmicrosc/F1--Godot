@@ -105,6 +105,7 @@ export type PhysicsWorkerCommand =
       lateral: number;
       speedMs: number;
       gear: number;
+      resetLapTimers?: boolean;
     };
 
 export interface PhysicsWorkerEvent {
@@ -407,6 +408,18 @@ self.onmessage = (event: MessageEvent<PhysicsWorkerCommand>) => {
       target.pitch = 0;
       target.roll = 0;
       target.airborne = false;
+      if (msg.resetLapTimers) {
+        target.currentLapTime = 0;
+        target.s1TimeMs = 0;
+        target.s2TimeMs = 0;
+        target.sector = 1;
+        target.checkpointMask = 0;
+        target.penaltySec = 0;
+        target.trackWarnings = 0;
+        target.drsActive = false;
+        target.ersCharge = 1;
+        target.tireWear = 1;
+      }
       target.gear = msg.gear;
       target.pitLimiter = false;
     }
@@ -512,7 +525,14 @@ self.onmessage = (event: MessageEvent<PhysicsWorkerCommand>) => {
           }
         }
 
-        const bump = resolveCarCollisions(cars, Boolean(raceConfig.fiaRules), incidentsTmp);
+        const carCollisionsEnabled =
+          Boolean(raceConfig.carCollisions ?? true) && raceConfig.sessionMode !== 'time_trial';
+        const bump = resolveCarCollisions(
+          cars,
+          Boolean(raceConfig.fiaRules),
+          incidentsTmp,
+          carCollisionsEnabled
+        );
         if (bump > bumpMax) bumpMax = bump;
         for (let k = 0; k < incidentsTmp.length; k++) {
           const inc = incidentsTmp[k];

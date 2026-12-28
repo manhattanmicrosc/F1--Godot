@@ -49,23 +49,23 @@ const KEYBIND_LABELS: Array<{ action: KeybindAction; label: string; hint: string
   { action: 'reverse', label: 'Reverse', hint: 'Slow down then engage reverse' },
   { action: 'steerLeft', label: 'Steer Left', hint: 'Speed-sensitive lock' },
   { action: 'steerRight', label: 'Steer Right', hint: 'Speed-sensitive lock' },
-  { action: 'drs', label: 'DRS Flap', hint: 'Toggle rear wing open / off anytime' },
-  { action: 'ers', label: 'ERS Deploy', hint: 'Hold for MGU-K battery boost' },
-  { action: 'pit', label: 'Pit Limiter', hint: 'Request stop / 80 km/h cap' },
-  { action: 'gearUp', label: 'Gear Up', hint: 'Manual gearbox upshift' },
-  { action: 'gearDown', label: 'Gear Down', hint: 'Manual gearbox downshift' },
-  { action: 'camera', label: 'Cycle Camera', hint: 'Switch onboard/chase views' },
-  { action: 'lookBack', label: 'Look Back', hint: 'Rear mirror camera' },
-  { action: 'pause', label: 'Pause Menu', hint: 'Toggle session pause' },
+  { action: 'drs', label: 'DRS Flap', hint: 'Open or close the rear wing for extra speed' },
+  { action: 'ers', label: 'Boost', hint: 'Hold for extra battery overtaking power' },
+  { action: 'pit', label: 'Pit Limiter', hint: 'Request a pit stop or turn on 80 km/h limit' },
+  { action: 'gearUp', label: 'Gear Up', hint: 'Shift up one gear' },
+  { action: 'gearDown', label: 'Gear Down', hint: 'Shift down one gear' },
+  { action: 'camera', label: 'Switch Camera', hint: 'Change between cockpit and chase views' },
+  { action: 'lookBack', label: 'Look Back', hint: 'Check behind your car' },
+  { action: 'pause', label: 'Pause Menu', hint: 'Pause or resume the session' },
 ];
 
 const CAMERA_OPTIONS: Array<{ id: CameraMode; label: string }> = [
-  { id: 'fpp', label: 'FPP Cockpit' },
-  { id: 'halo', label: 'Halo Cam' },
-  { id: 'tcam', label: 'T-Cam' },
-  { id: 'tpp_near', label: 'Chase Near' },
-  { id: 'tpp_far', label: 'Chase Far' },
-  { id: 'showroom', label: 'Showroom' },
+  { id: 'fpp', label: 'Cockpit View' },
+  { id: 'halo', label: 'Halo View' },
+  { id: 'tcam', label: 'TV Pod View' },
+  { id: 'tpp_near', label: 'Close Chase' },
+  { id: 'tpp_far', label: 'Wide Chase' },
+  { id: 'showroom', label: 'Showcase' },
 ];
 
 function ProgressionCurve({ exponent, color }: { exponent: number; color: string }) {
@@ -534,17 +534,17 @@ export function SetupModal({
         <div className="flex items-center justify-between border-b border-white/10 px-5 py-3.5">
           <div>
             <h2 className="font-display text-xl font-bold uppercase tracking-[0.12em] text-white">
-              Setup & Preferences
+              Settings
             </h2>
             <p className="text-[11px] text-zinc-400">
-              All bindings and tuning values persist automatically across restarts.
+              Your controls and preferences are saved automatically.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
             className="rounded-sm border border-white/10 p-1.5 text-zinc-400 transition hover:border-white/30 hover:text-white"
-            aria-label="Close setup"
+            aria-label="Close settings"
           >
             <X className="h-4 w-4" />
           </button>
@@ -555,7 +555,7 @@ export function SetupModal({
           {[
             { id: 'controls' as const, label: 'P1 Controls', icon: Keyboard },
             { id: 'controlsP2' as const, label: 'P2 Controls', icon: Keyboard },
-            { id: 'handling' as const, label: 'Handling', icon: Gauge },
+            { id: 'handling' as const, label: 'Driving & Steering', icon: Gauge },
             { id: 'visuals' as const, label: 'Weather & Visuals', icon: CloudSun },
             { id: 'audio' as const, label: 'Audio', icon: Volume2 },
           ].map(({ id, label, icon: Icon }) => (
@@ -1195,9 +1195,9 @@ export function SetupModal({
                   <div className="grid grid-cols-3 gap-1.5">
                     {(
                       [
-                        { id: 'low', label: 'Low', hint: 'Max FPS' },
+                        { id: 'low', label: 'Low', hint: 'Fastest' },
                         { id: 'medium', label: 'Medium', hint: 'Balanced' },
-                        { id: 'high', label: 'High', hint: '60 FPS E7250' },
+                        { id: 'high', label: 'High', hint: 'Best Look' },
                       ] as Array<{ id: QualityPreset; label: string; hint: string }>
                     ).map((q) => (
                       <button
@@ -1233,14 +1233,14 @@ export function SetupModal({
                     Display & Rendering Controls
                   </span>
                   <span className="font-mono-num text-[9px] uppercase tracking-[0.1em] text-emerald-400/90">
-                    Calibrated for 60 FPS Intel HD 5500
+                    Smooth Performance Settings
                   </span>
                 </div>
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                   <div>
                     <div className="mb-1 flex justify-between text-xs">
-                      <span className="text-zinc-200">Gamma</span>
+                      <span className="text-zinc-200">Contrast</span>
                       <span className="font-mono-num text-zinc-400">
                         {(draft.gamma ?? 1.0).toFixed(2)}
                       </span>
@@ -1280,7 +1280,7 @@ export function SetupModal({
 
                   <div>
                     <div className="mb-1 flex justify-between text-xs">
-                      <span className="text-zinc-200">Resolution Scale</span>
+                      <span className="text-zinc-200">Screen Clarity</span>
                       <span className="font-mono-num text-zinc-400">
                         {Math.round(
                           (draft.resolutionScale ??
@@ -1405,7 +1405,7 @@ export function SetupModal({
                     }`}
                   >
                     <span className="text-[9px] font-semibold uppercase tracking-[0.1em] opacity-80">
-                      Auto 60 FPS
+                      Auto Smoothness
                     </span>
                     <span className="text-[10px] font-bold uppercase">
                       {(draft.autoFpsScale ?? true) ? 'On' : 'Off'}
@@ -1472,7 +1472,7 @@ export function SetupModal({
                     }`}
                   >
                     <span className="text-[9px] font-semibold uppercase tracking-[0.1em] opacity-80">
-                      Bloom / AO
+                      Glow Effects
                     </span>
                     <span className="text-[10px] font-bold uppercase">
                       {draft.postFx ? 'On' : 'Off'}
@@ -1673,7 +1673,7 @@ export function SetupModal({
               className="flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-sm bg-[#e10600] px-4 py-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-white transition hover:bg-[#ff1e14]"
             >
               <Save className="h-3.5 w-3.5" />
-              <span>Save & Persist</span>
+              <span>Save Settings</span>
             </button>
           </div>
         </div>

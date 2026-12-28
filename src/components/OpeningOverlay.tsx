@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
+  ArrowLeft,
   ChevronDown,
   ChevronRight,
   CloudSun,
@@ -138,7 +139,7 @@ export function OpeningOverlay({
             {p1Driver.code}
             {bestLapMs > 0 ? (
               <span className="font-mono-num ml-2 text-emerald-300">
-                PB {formatLapMs(bestLapMs)}
+                Best {formatLapMs(bestLapMs)}
               </span>
             ) : null}
           </div>
@@ -204,10 +205,11 @@ export function OpeningOverlay({
         </div>
       </div>
 
-      {/* BOTTOM AREA: Expandable Quick/Multiplayer drawer + Primary Mode Rail */}
-      <div className="flex flex-col items-start gap-3 lg:flex-row lg:items-end lg:justify-between">
-        {/* Primary Mode Navigation */}
-        <div className="pointer-events-auto flex w-full max-w-xs flex-col gap-1.5">
+      {/* WINDOW 1: Clean Main Menu Mode Rail over Live 3D Grid */}
+      {activePanel === null && (
+        <div className="flex flex-col items-start gap-3 lg:flex-row lg:items-end lg:justify-between">
+          {/* Primary Mode Navigation */}
+          <div className="pointer-events-auto flex w-full max-w-xs flex-col gap-1.5">
           {/* Quick Race */}
           <button
             type="button"
@@ -289,7 +291,7 @@ export function OpeningOverlay({
                   Time Trial
                 </span>
                 <span className="mt-0.5 block text-[10px] font-medium uppercase tracking-[0.12em] text-zinc-400">
-                  Solo · PB Ghost Car
+                  Solo · Race Your Best Ghost
                 </span>
               </span>
             </span>
@@ -305,17 +307,17 @@ export function OpeningOverlay({
                 className="flex items-center justify-center gap-2 rounded-sm border border-white/15 bg-[#0b0e14]/92 px-3 py-2.5 text-[11px] font-bold uppercase tracking-[0.12em] text-zinc-100 transition hover:border-emerald-400/70 hover:bg-[#141821]"
               >
                 <FlaskConical className="h-3.5 w-3.5 text-emerald-400" />
-                <span>Testing</span>
+                <span>Test Track</span>
               </button>
             ) : (
               <button
                 type="button"
                 disabled
-                title="Enter cheat code in Settings to unlock Training Lab"
+                title="Enter the unlock code in Settings to open the Test Track"
                 className="flex cursor-not-allowed items-center justify-center gap-2 rounded-sm border border-white/10 bg-[#0b0e14]/65 px-3 py-2.5 text-[11px] font-bold uppercase tracking-[0.12em] text-zinc-500"
               >
                 <Lock className="h-3.5 w-3.5 text-zinc-500" />
-                <span>Lab</span>
+                <span>Test Track</span>
               </button>
             )}
             <button
@@ -327,16 +329,33 @@ export function OpeningOverlay({
               <span>Garage</span>
             </button>
           </div>
+          </div>
         </div>
+      )}
 
-        {/* Context Setup Panel for Quick Race or Multiplayer */}
+      {/* WINDOW 2: Dedicated Centered Race Settings Window (Quick Race / Multiplayer) */}
+      {activePanel !== null && (
+        <div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-[#06080d]/72 p-3 sm:p-6">
         {activePanel === 'quick' && (
-          <div className="pointer-events-auto w-full max-w-xl rounded-sm border border-white/15 bg-[#0b0e14]/95 p-5 text-zinc-100 shadow-2xl">
-            <div className="mb-4 flex items-center justify-between border-b border-white/10 pb-3">
-              <div>
-                <h2 className="font-display text-2xl font-bold uppercase tracking-wide text-white">
-                  Quick Race
-                </h2>
+          <div className="f1-scroll max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-sm border border-white/18 bg-[#0b0e14]/97 p-5 text-zinc-100 shadow-2xl sm:p-6">
+            <div className="mb-4 flex items-center justify-between gap-3 border-b border-white/12 pb-3">
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setActivePanel(null)}
+                  className="flex items-center gap-1.5 rounded-sm border border-white/18 bg-white/[0.04] px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-zinc-200 transition hover:border-white/45 hover:bg-white/[0.1]"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  <span>Back</span>
+                </button>
+                <div>
+                  <h2 className="font-display text-2xl font-bold uppercase leading-none tracking-wide text-white sm:text-3xl">
+                    Quick Race
+                  </h2>
+                  <div className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
+                    Race Settings
+                  </div>
+                </div>
               </div>
               <button
                 type="button"
@@ -402,7 +421,7 @@ export function OpeningOverlay({
                     {(
                       [
                         { id: 'practice', label: 'Practice' },
-                        { id: 'qualifying', label: 'Quali' },
+                        { id: 'qualifying', label: 'Qualifying' },
                         { id: 'race', label: 'Race' },
                       ] as Array<{ id: SessionMode; label: string }>
                     ).map((s) => (
@@ -431,7 +450,7 @@ export function OpeningOverlay({
 
                 <div>
                   <div className="mb-1.5 flex items-center justify-between text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
-                    <span>AI</span>
+                    <span>Difficulty</span>
                     <span className="font-mono-num text-white">
                       {Math.round(
                         raceConfig.aiLevel ??
@@ -528,7 +547,7 @@ export function OpeningOverlay({
 
                 <div>
                   <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
-                    Start Tire
+                    Tires
                   </div>
                   <div className="grid grid-cols-5 gap-1">
                     {(['soft', 'medium', 'hard', 'inter', 'wet'] as TireCompound[]).map((c) => {
@@ -562,7 +581,7 @@ export function OpeningOverlay({
 
                 <div>
                   <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
-                    Grid
+                    Start Position
                   </div>
                   <div className="grid grid-cols-3 gap-1">
                     {(['front', 'mid', 'back'] as GridStartOption[]).map((g) => (
@@ -590,35 +609,69 @@ export function OpeningOverlay({
                 </div>
               </div>
 
-              <div className="flex items-center justify-between rounded-sm border border-white/10 bg-white/[0.02] px-3 py-2">
-                <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
-                  Stewards
-                </span>
-                <div className="flex gap-1">
-                  <button
-                    type="button"
-                    disabled={sessionMode !== 'race'}
-                    onClick={() => onChangeConfig({ ...raceConfig, fiaRules: false })}
-                    className={`rounded-sm border px-3 py-1 text-[10px] font-bold uppercase transition disabled:opacity-35 ${
-                      !raceConfig.fiaRules
-                        ? 'border-white/60 bg-white/14 text-white'
-                        : 'border-white/10 text-zinc-400 hover:border-white/30'
-                    }`}
-                  >
-                    Off
-                  </button>
-                  <button
-                    type="button"
-                    disabled={sessionMode !== 'race'}
-                    onClick={() => onChangeConfig({ ...raceConfig, fiaRules: true })}
-                    className={`rounded-sm border px-3 py-1 text-[10px] font-bold uppercase transition disabled:opacity-35 ${
-                      raceConfig.fiaRules
-                        ? 'border-[#e10600] bg-[#e10600]/25 text-white'
-                        : 'border-white/10 text-zinc-400 hover:border-white/30'
-                    }`}
-                  >
-                    On
-                  </button>
+              <div className="space-y-1.5 rounded-sm border border-white/10 bg-white/[0.02] p-2.5">
+                <div className="text-[9px] font-bold uppercase tracking-[0.18em] text-zinc-500">
+                  Race Rules
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-zinc-300">
+                    Car Contact
+                  </span>
+                  <div className="flex gap-1">
+                    <button
+                      type="button"
+                      onClick={() => onChangeConfig({ ...raceConfig, carCollisions: true })}
+                      className={`rounded-sm border px-2.5 py-1 text-[10px] font-bold uppercase transition ${
+                        (raceConfig.carCollisions ?? true)
+                          ? 'border-white/60 bg-white/14 text-white'
+                          : 'border-white/10 text-zinc-400 hover:border-white/30'
+                      }`}
+                    >
+                      Solid Cars
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onChangeConfig({ ...raceConfig, carCollisions: false })}
+                      className={`rounded-sm border px-2.5 py-1 text-[10px] font-bold uppercase transition ${
+                        !(raceConfig.carCollisions ?? true)
+                          ? 'border-sky-400/70 bg-sky-500/20 text-sky-200'
+                          : 'border-white/10 text-zinc-400 hover:border-white/30'
+                      }`}
+                    >
+                      Ghost (No Crashes)
+                    </button>
+                  </div>
+                </div>
+                <div className="flex items-center justify-between gap-2 border-t border-white/[0.06] pt-1.5">
+                  <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-zinc-300">
+                    Penalties &amp; Rules
+                  </span>
+                  <div className="flex gap-1">
+                    <button
+                      type="button"
+                      disabled={sessionMode !== 'race'}
+                      onClick={() => onChangeConfig({ ...raceConfig, fiaRules: false })}
+                      className={`rounded-sm border px-2.5 py-1 text-[10px] font-bold uppercase transition disabled:opacity-35 ${
+                        !raceConfig.fiaRules
+                          ? 'border-white/60 bg-white/14 text-white'
+                          : 'border-white/10 text-zinc-400 hover:border-white/30'
+                      }`}
+                    >
+                      Off
+                    </button>
+                    <button
+                      type="button"
+                      disabled={sessionMode !== 'race'}
+                      onClick={() => onChangeConfig({ ...raceConfig, fiaRules: true })}
+                      className={`rounded-sm border px-2.5 py-1 text-[10px] font-bold uppercase transition disabled:opacity-35 ${
+                        raceConfig.fiaRules
+                          ? 'border-[#e10600] bg-[#e10600]/25 text-white'
+                          : 'border-white/10 text-zinc-400 hover:border-white/30'
+                      }`}
+                    >
+                      On
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -630,10 +683,10 @@ export function OpeningOverlay({
                 <Play className="h-4 w-4 fill-current" />
                 <span>
                   {sessionMode === 'qualifying'
-                    ? 'Qualify'
+                    ? 'Start Qualifying'
                     : sessionMode === 'practice'
-                      ? 'Practice'
-                      : 'Race'}
+                      ? 'Start Practice'
+                      : 'Start Race'}
                 </span>
               </button>
             </div>
@@ -641,19 +694,32 @@ export function OpeningOverlay({
         )}
 
         {activePanel === 'multiplayer' && (
-          <div className="pointer-events-auto w-full max-w-xl rounded-sm border border-cyan-400/35 bg-[#0b0e14]/95 p-5 text-zinc-100 shadow-2xl">
-            <div className="mb-4 flex items-center justify-between border-b border-white/10 pb-3">
-              <div>
-                <h2 className="font-display text-2xl font-bold uppercase tracking-wide text-white">
-                  Split Screen
-                </h2>
+          <div className="f1-scroll max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-sm border border-cyan-400/40 bg-[#0b0e14]/97 p-5 text-zinc-100 shadow-2xl sm:p-6">
+            <div className="mb-4 flex items-center justify-between gap-3 border-b border-white/12 pb-3">
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setActivePanel(null)}
+                  className="flex items-center gap-1.5 rounded-sm border border-white/18 bg-white/[0.04] px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-zinc-200 transition hover:border-white/45 hover:bg-white/[0.1]"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  <span>Back</span>
+                </button>
+                <div>
+                  <h2 className="font-display text-2xl font-bold uppercase leading-none tracking-wide text-white sm:text-3xl">
+                    2-Player Split Screen
+                  </h2>
+                  <div className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-cyan-300/80">
+                    Race Setup
+                  </div>
+                </div>
               </div>
               <button
                 type="button"
                 onClick={onOpenGarage}
                 className="rounded-sm border border-cyan-400/35 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-cyan-200 hover:border-cyan-300"
               >
-                Cars
+                Choose Cars
               </button>
             </div>
 
@@ -781,37 +847,75 @@ export function OpeningOverlay({
                 </div>
               </div>
 
-              <div className="flex items-center justify-between rounded-sm border border-white/10 bg-white/[0.02] px-3 py-2">
-                <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
-                  Stewards
-                </span>
-                <div className="flex gap-1">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onChangeConfig({ ...raceConfig, twoPlayer: true, fiaRules: false })
-                    }
-                    className={`rounded-sm border px-3 py-1 text-[10px] font-bold uppercase transition ${
-                      !raceConfig.fiaRules
-                        ? 'border-cyan-400 bg-cyan-500/20 text-white'
-                        : 'border-white/10 text-zinc-400 hover:border-white/30'
-                    }`}
-                  >
-                    Off
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onChangeConfig({ ...raceConfig, twoPlayer: true, fiaRules: true })
-                    }
-                    className={`rounded-sm border px-3 py-1 text-[10px] font-bold uppercase transition ${
-                      raceConfig.fiaRules
-                        ? 'border-cyan-400 bg-cyan-500/20 text-white'
-                        : 'border-white/10 text-zinc-400 hover:border-white/30'
-                    }`}
-                  >
-                    On
-                  </button>
+              <div className="space-y-1.5 rounded-sm border border-white/10 bg-white/[0.02] p-2.5">
+                <div className="text-[9px] font-bold uppercase tracking-[0.18em] text-zinc-500">
+                  Race Rules
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-zinc-300">
+                    Car Contact
+                  </span>
+                  <div className="flex gap-1">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onChangeConfig({ ...raceConfig, twoPlayer: true, carCollisions: true })
+                      }
+                      className={`rounded-sm border px-2.5 py-1 text-[10px] font-bold uppercase transition ${
+                        (raceConfig.carCollisions ?? true)
+                          ? 'border-cyan-400 bg-cyan-500/20 text-white'
+                          : 'border-white/10 text-zinc-400 hover:border-white/30'
+                      }`}
+                    >
+                      Solid Cars
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onChangeConfig({ ...raceConfig, twoPlayer: true, carCollisions: false })
+                      }
+                      className={`rounded-sm border px-2.5 py-1 text-[10px] font-bold uppercase transition ${
+                        !(raceConfig.carCollisions ?? true)
+                          ? 'border-sky-400 bg-sky-500/25 text-sky-100'
+                          : 'border-white/10 text-zinc-400 hover:border-white/30'
+                      }`}
+                    >
+                      Ghost (No Crashes)
+                    </button>
+                  </div>
+                </div>
+                <div className="flex items-center justify-between gap-2 border-t border-white/[0.06] pt-1.5">
+                  <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-zinc-300">
+                    Penalties &amp; Rules
+                  </span>
+                  <div className="flex gap-1">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onChangeConfig({ ...raceConfig, twoPlayer: true, fiaRules: false })
+                      }
+                      className={`rounded-sm border px-2.5 py-1 text-[10px] font-bold uppercase transition ${
+                        !raceConfig.fiaRules
+                          ? 'border-cyan-400 bg-cyan-500/20 text-white'
+                          : 'border-white/10 text-zinc-400 hover:border-white/30'
+                      }`}
+                    >
+                      Off
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onChangeConfig({ ...raceConfig, twoPlayer: true, fiaRules: true })
+                      }
+                      className={`rounded-sm border px-2.5 py-1 text-[10px] font-bold uppercase transition ${
+                        raceConfig.fiaRules
+                          ? 'border-cyan-400 bg-cyan-500/20 text-white'
+                          : 'border-white/10 text-zinc-400 hover:border-white/30'
+                      }`}
+                    >
+                      On
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -828,12 +932,13 @@ export function OpeningOverlay({
                 className="flex w-full items-center justify-center gap-2 rounded-sm bg-cyan-600 py-3 text-xs font-bold uppercase tracking-[0.18em] text-white transition hover:bg-cyan-500"
               >
                 <Play className="h-4 w-4 fill-current" />
-                <span>Race</span>
+                <span>Start Race</span>
               </button>
             </div>
           </div>
         )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -98,24 +98,24 @@ export function resolveWeatherAtmosphere(
       swatchTop: '#243c66',
       swatchHorizon: '#ffbb70',
       accentHex: '#f59e0b',
-      skyTop: '#22385e',
-      skyMid: '#9a6b5e',
-      skyHorizon: '#ffbe76',
-      fogColor: '#e8b37c',
-      fogDensity: Math.max(0.00062, track.fogDensity * 0.95),
-      sunColor: '#ffaa52',
-      sunIntensity: 4.2,
-      sunElevation: 9.0,
+      skyTop: '#213a66',
+      skyMid: '#7d6b72',
+      skyHorizon: '#e8b680',
+      fogColor: '#d9b58e',
+      fogDensity: Math.max(0.00048, track.fogDensity * 0.72),
+      sunColor: '#ffc886',
+      sunIntensity: 3.15,
+      sunElevation: 16.0,
       sunAzimuth: track.sunAzimuth,
-      hemiSky: '#7a95be',
-      hemiGround: '#2c1f14',
-      hemiIntensity: 0.62,
-      exposure: 1.12,
-      asphaltRoughnessMul: 0.52,
-      asphaltMetalnessAdd: 0.08,
+      hemiSky: '#89a7cf',
+      hemiGround: '#322920',
+      hemiIntensity: 0.72,
+      exposure: 1.04,
+      asphaltRoughnessMul: 0.58,
+      asphaltMetalnessAdd: 0.04,
       gripMultiplier: 1.0,
-      cloudCoverage: 0.34,
-      goldenGlow: 1.0,
+      cloudCoverage: 0.36,
+      goldenGlow: 0.42,
       ambientParticles: 'motes',
       ambientCount: 0,
       ambientColor: '#ffd480',
@@ -179,8 +179,8 @@ export function resolveWeatherAtmosphere(
       hemiGround: '#151b23',
       hemiIntensity: 0.76,
       exposure: 1.04,
-      asphaltRoughnessMul: 0.15,
-      asphaltMetalnessAdd: 0.34,
+      asphaltRoughnessMul: 0.30,
+      asphaltMetalnessAdd: 0.10,
       gripMultiplier: 0.89,
       cloudCoverage: 0.90,
       goldenGlow: 0.0,
@@ -238,9 +238,9 @@ export function createSoftParticleTexture(): THREE.CanvasTexture {
   const half = size / 2;
   const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
   grad.addColorStop(0.0, 'rgba(255,255,255,1.0)');
-  grad.addColorStop(0.28, 'rgba(255,250,235,0.82)');
-  grad.addColorStop(0.62, 'rgba(255,240,200,0.28)');
-  grad.addColorStop(1.0, 'rgba(255,240,200,0.0)');
+  grad.addColorStop(0.28, 'rgba(248,251,255,0.78)');
+  grad.addColorStop(0.62, 'rgba(235,242,250,0.26)');
+  grad.addColorStop(1.0, 'rgba(225,235,248,0.0)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
 

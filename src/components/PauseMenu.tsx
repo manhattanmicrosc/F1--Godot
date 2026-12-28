@@ -29,7 +29,7 @@ const PAUSE_TABS: Array<{ id: PauseTab; label: string; icon: typeof MapIcon }> =
   { id: 'map', label: 'Map', icon: MapIcon },
   { id: 'weather', label: 'Weather', icon: CloudSun },
   { id: 'settings', label: 'Settings', icon: Sliders },
-  { id: 'session', label: 'Standings', icon: Trophy },
+  { id: 'session', label: 'Race Order', icon: Trophy },
 ];
 
 interface PauseMenuProps {
@@ -48,6 +48,11 @@ interface PauseMenuProps {
   onFinishSession?: () => void;
   onChangeWeather: (preset: WeatherPreset) => void;
   onUpdateSettings: (next: ControlSettings) => void;
+  carCollisions?: boolean;
+  fiaRules?: boolean;
+  onToggleCarCollisions?: (enabled: boolean) => void;
+  onToggleFiaRules?: (enabled: boolean) => void;
+  onResetTimeTrialLap?: () => void;
 }
 
 export function PauseMenu({
@@ -66,6 +71,11 @@ export function PauseMenu({
   onFinishSession,
   onChangeWeather,
   onUpdateSettings,
+  carCollisions = true,
+  fiaRules = false,
+  onToggleCarCollisions,
+  onToggleFiaRules,
+  onResetTimeTrialLap,
 }: PauseMenuProps) {
   const [tab, setTab] = useState<PauseTab>('map');
 
@@ -237,7 +247,7 @@ export function PauseMenu({
                 <div className="relative overflow-hidden rounded-sm border border-white/15 bg-[#090c12]/92 p-4">
                   <div className="mb-2 flex items-center justify-between">
                     <div className="text-[10px] font-bold uppercase tracking-[0.18em] text-zinc-400">
-                      Circuit Telemetry Map
+                      Track Map
                     </div>
                     <div className="font-mono-num text-[10px] font-semibold uppercase tracking-[0.12em] text-zinc-400">
                       {trackLengthM ? `${(trackLengthM / 1000).toFixed(2)} KM` : trackName}
@@ -418,13 +428,94 @@ export function PauseMenu({
                   Quick Preferences
                 </div>
 
+                {/* Race Rules Group */}
+                {(onToggleCarCollisions || onToggleFiaRules) && (
+                  <div className="space-y-2.5 rounded-sm border border-white/10 bg-white/[0.025] p-3">
+                    <div className="text-[9px] font-bold uppercase tracking-[0.18em] text-zinc-400">
+                      Race Rules
+                    </div>
+                    {onToggleCarCollisions && (
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <div className="text-xs font-bold uppercase tracking-wide text-zinc-100">
+                            Car Contact
+                          </div>
+                          <div className="text-[11px] text-zinc-400">
+                            Solid collisions or transparent pass-through cars
+                          </div>
+                        </div>
+                        <div className="flex shrink-0 gap-1">
+                          <button
+                            type="button"
+                            onClick={() => onToggleCarCollisions(true)}
+                            className={`rounded-sm border px-2.5 py-1 text-[10px] font-bold uppercase transition ${
+                              carCollisions
+                                ? 'border-white/60 bg-white/15 text-white'
+                                : 'border-white/12 text-zinc-400 hover:border-white/35'
+                            }`}
+                          >
+                            Solid Cars
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onToggleCarCollisions(false)}
+                            className={`rounded-sm border px-2.5 py-1 text-[10px] font-bold uppercase transition ${
+                              !carCollisions
+                                ? 'border-sky-400/70 bg-sky-500/20 text-sky-200'
+                                : 'border-white/12 text-zinc-400 hover:border-white/35'
+                            }`}
+                          >
+                            Ghost (No Crashes)
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                    {onToggleFiaRules && (
+                      <div className="flex items-center justify-between gap-2 border-t border-white/[0.08] pt-2.5">
+                        <div>
+                          <div className="text-xs font-bold uppercase tracking-wide text-zinc-100">
+                            Penalties &amp; Rules
+                          </div>
+                          <div className="text-[11px] text-zinc-400">
+                            Track limits warnings, time penalties, and flags
+                          </div>
+                        </div>
+                        <div className="flex shrink-0 gap-1">
+                          <button
+                            type="button"
+                            onClick={() => onToggleFiaRules(false)}
+                            className={`rounded-sm border px-2.5 py-1 text-[10px] font-bold uppercase transition ${
+                              !fiaRules
+                                ? 'border-white/60 bg-white/15 text-white'
+                                : 'border-white/12 text-zinc-400 hover:border-white/35'
+                            }`}
+                          >
+                            Off
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onToggleFiaRules(true)}
+                            className={`rounded-sm border px-2.5 py-1 text-[10px] font-bold uppercase transition ${
+                              fiaRules
+                                ? 'border-[#e10600] bg-[#e10600]/25 text-white'
+                                : 'border-white/12 text-zinc-400 hover:border-white/35'
+                            }`}
+                          >
+                            On
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 <div className="flex items-center justify-between border-b border-white/10 pb-3">
                   <div>
                     <div className="text-xs font-bold uppercase tracking-wide text-zinc-100">
-                      Graphics Preset
+                      Graphics Quality
                     </div>
                     <div className="text-[11px] text-zinc-400">
-                      Calibrated for 60 FPS avg on Intel HD 5500 (E7250)
+                      Choose the best balance of visuals and smoothness
                     </div>
                   </div>
                   <div className="flex gap-1.5">
@@ -454,7 +545,7 @@ export function PauseMenu({
                 <div className="grid grid-cols-1 gap-3 border-b border-white/10 pb-3 sm:grid-cols-2">
                   <div>
                     <div className="mb-1 flex justify-between text-[11px]">
-                      <span className="font-bold uppercase tracking-wide text-zinc-200">Gamma</span>
+                      <span className="font-bold uppercase tracking-wide text-zinc-200">Contrast</span>
                       <span className="font-mono-num text-zinc-400">
                         {(settings.gamma ?? 1.0).toFixed(2)}
                       </span>
@@ -474,7 +565,7 @@ export function PauseMenu({
                   <div>
                     <div className="mb-1 flex justify-between text-[11px]">
                       <span className="font-bold uppercase tracking-wide text-zinc-200">
-                        Res Scale
+                        Screen Clarity
                       </span>
                       <span className="font-mono-num text-zinc-400">
                         {Math.round(
@@ -692,6 +783,22 @@ export function PauseMenu({
               </span>
             </button>
 
+            {sessionMode === 'time_trial' && onResetTimeTrialLap && (
+              <button
+                type="button"
+                onClick={onResetTimeTrialLap}
+                className="flex items-center justify-between rounded-sm border border-sky-400/50 bg-sky-500/15 px-4 py-2.5 text-left text-xs font-bold uppercase tracking-[0.16em] text-sky-100 transition hover:bg-sky-500/25"
+              >
+                <span className="flex items-center gap-2.5">
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>Reset Lap</span>
+                </span>
+                <span className="rounded-sm bg-black/35 px-1.5 py-0.5 font-mono-num text-[9px]">
+                  BKSP
+                </span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={onRestart}
@@ -707,7 +814,7 @@ export function PauseMenu({
               className="flex items-center gap-2.5 rounded-sm border border-white/15 bg-white/[0.05] px-4 py-2.5 text-left text-xs font-bold uppercase tracking-[0.16em] text-zinc-100 transition hover:border-white/40 hover:bg-white/[0.12]"
             >
               <Settings2 className="h-3.5 w-3.5" />
-              <span>Full Setup & Controls</span>
+              <span>All Settings</span>
             </button>
 
             {canFinishEarly && onFinishSession && (
@@ -717,7 +824,7 @@ export function PauseMenu({
                 className="flex items-center gap-2.5 rounded-sm border border-amber-400/50 bg-amber-500/15 px-4 py-2.5 text-left text-xs font-bold uppercase tracking-[0.16em] text-amber-100 transition hover:bg-amber-500/25"
               >
                 <Flag className="h-3.5 w-3.5" />
-                <span>Finish & Classify</span>
+                <span>End Session</span>
               </button>
             )}
 

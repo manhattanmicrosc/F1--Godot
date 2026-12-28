@@ -1076,14 +1076,16 @@ export class SteeringWheelScreen {
     drs: boolean,
     pit: boolean,
     ersCharge = 0.8,
-    redlineFlash = false
+    redlineFlash = false,
+    deltaMs: number | null = null
   ): void {
     const spd = Math.round(speedKmh);
     const clampedRpm = Math.min(1, Math.max(0, rpmRatio));
     const leds = Math.round(clampedRpm * 15);
     const ersPct = Math.round(Math.min(1, Math.max(0, ersCharge)) * 100);
     const flash = clampedRpm >= 0.94 && redlineFlash;
-    const key = `${gear}|${spd}|${leds}|${drs ? 1 : 0}|${pit ? 1 : 0}|${Math.round(ersPct / 2)}|${flash ? 1 : 0}`;
+    const dKey = deltaMs === null ? 'n' : Math.round(deltaMs / 20);
+    const key = `${gear}|${spd}|${leds}|${drs ? 1 : 0}|${pit ? 1 : 0}|${Math.round(ersPct / 2)}|${flash ? 1 : 0}|${dKey}`;
     if (key === this.lastKey) return;
     this.lastKey = key;
 
@@ -1136,7 +1138,7 @@ export class SteeringWheelScreen {
       ctx.textBaseline = 'middle';
       ctx.fillText('PIT LIM', 256, 156);
     } else {
-      // Left telemetry column (DRS + Tire/Bias status)
+      // Left telemetry column (DRS + Bias)
       ctx.fillStyle = drs ? '#16c964' : '#151922';
       ctx.fillRect(22, 82, 118, 52);
       ctx.strokeStyle = drs ? '#4ade80' : '#2a3242';
@@ -1152,10 +1154,10 @@ export class SteeringWheelScreen {
       ctx.fillRect(22, 148, 118, 44);
       ctx.fillStyle = '#64748b';
       ctx.font = 'bold 14px monospace';
-      ctx.fillText('BIAS', 81, 162);
+      ctx.fillText('MODE', 81, 162);
       ctx.fillStyle = '#e2e8f0';
       ctx.font = 'bold 20px monospace';
-      ctx.fillText('56.0', 81, 181);
+      ctx.fillText('RACE', 81, 181);
 
       // Right telemetry column (LIVE ERS battery bar + percentage)
       ctx.fillStyle = '#11151d';
@@ -1175,9 +1177,16 @@ export class SteeringWheelScreen {
       ctx.fillStyle = '#64748b';
       ctx.font = 'bold 14px monospace';
       ctx.fillText('DELTA', 431, 162);
-      ctx.fillStyle = '#22c55e';
-      ctx.font = 'bold 20px monospace';
-      ctx.fillText('-0.04', 431, 181);
+      if (deltaMs === null) {
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = 'bold 20px monospace';
+        ctx.fillText('--.--', 431, 181);
+      } else {
+        const dSec = deltaMs / 1000;
+        ctx.fillStyle = deltaMs <= 0 ? '#22c55e' : '#ef4444';
+        ctx.font = 'bold 20px monospace';
+        ctx.fillText(`${dSec > 0 ? '+' : ''}${dSec.toFixed(2)}`, 431, 181);
+      }
 
       // Center large Gear + Speed readout
       ctx.fillStyle = flash ? '#93c5fd' : '#f8fafc';

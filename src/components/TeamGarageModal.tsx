@@ -150,9 +150,9 @@ export function TeamGarageModal({
                         {t.name}
                       </div>
                       <div className="font-mono-num mt-0.5 text-[10px] text-zinc-400">
-                        PWR {Math.round(t.enginePower * 100)} · AERO{' '}
-                        {Math.round(t.aeroGrip * 100)} · GRIP{' '}
-                        {Math.round(t.mechanicalGrip * 100)} · DRAG{' '}
+                        Power {Math.round(t.enginePower * 100)} · Aero{' '}
+                        {Math.round(t.aeroGrip * 100)} · Grip{' '}
+                        {Math.round(t.mechanicalGrip * 100)} · Speed{' '}
                         {Math.round(t.dragEfficiency * 100)}
                       </div>
                     </div>
@@ -202,7 +202,7 @@ export function TeamGarageModal({
             onClick={onClose}
             className="w-full rounded-sm bg-[#e10600] py-2.5 text-xs font-bold uppercase tracking-[0.16em] text-white transition hover:bg-[#ff1e14]"
           >
-            Confirm Selection
+            Use This Car
           </button>
         </div>
       </aside>

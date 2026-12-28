@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { LoadingScreen } from './components/LoadingScreen';
 import type { TouchInputPatch } from './components/TouchControls';
-import { ApexGameEngine } from './game/engine';
+import { ApexGameEngine, type LoadingState } from './game/engine';
 
 const CampaignModal = lazy(() =>
   import('./components/CampaignModal').then((m) => ({ default: m.CampaignModal }))
@@ -78,6 +79,11 @@ export default function App() {
   const [setupOpen, setSetupOpen] = useState(false);
   const [garageOpen, setGarageOpen] = useState(false);
   const [campaignOpen, setCampaignOpen] = useState(false);
+  const [loadingState, setLoadingState] = useState<LoadingState>({
+    active: true,
+    progress: 6,
+    label: 'Starting Redline GP...',
+  });
   const setupListeningRef = useRef(false);
   const [isTouchDevice, setIsTouchDevice] = useState(false);
 
@@ -142,6 +148,9 @@ export default function App() {
       raceConfig,
       (snap) => {
         setTelemetry(snap);
+      },
+      (loadState) => {
+        setLoadingState(loadState);
       }
     );
     engineRef.current = engine;
@@ -277,7 +286,7 @@ export default function App() {
     setRaceConfig(nextCfg);
     saveRaceConfig(nextCfg);
     engineRef.current?.updateRaceConfig(nextCfg);
-    engineRef.current?.startRace();
+    await engineRef.current?.startRace();
     setTrackOutline(engineRef.current?.getTrackOutline() ?? []);
   }, []);
 
@@ -292,13 +301,17 @@ export default function App() {
       sessionMode: 'time_trial',
       campaignRoundIndex: undefined,
       laps: 0,
-      fiaRules: true,
+      fiaRules: raceConfigRef.current.fiaRules,
     };
     raceConfigRef.current = nextCfg;
     setRaceConfig(nextCfg);
     saveRaceConfig(nextCfg);
     await engineRef.current?.startTimeTrial();
     setTrackOutline(engineRef.current?.getTrackOutline() ?? []);
+  }, []);
+
+  const handleResetTimeTrialLap = useCallback(() => {
+    engineRef.current?.resetTimeTrialLap();
   }, []);
 
   const handleStartCampaignSession = useCallback(
@@ -319,7 +332,7 @@ export default function App() {
       setRaceConfig(nextCfg);
       saveRaceConfig(nextCfg);
       engineRef.current?.updateRaceConfig(nextCfg);
-      engineRef.current?.startRace();
+      await engineRef.current?.startRace();
       setTrackOutline(engineRef.current?.getTrackOutline() ?? []);
     },
     []
@@ -390,7 +403,7 @@ export default function App() {
     engineRef.current?.repairLabCar();
   }, []);
 
-  const handleReturnOpening = useCallback(() => {
+  const handleReturnOpening = useCallback(async () => {
     setSetupOpen(false);
     setGarageOpen(false);
     setBestLaps(loadBestLaps());
@@ -402,7 +415,7 @@ export default function App() {
     raceConfigRef.current = nextCfg;
     setRaceConfig(nextCfg);
     saveRaceConfig(nextCfg);
-    engineRef.current?.returnToOpening();
+    await engineRef.current?.returnToOpening();
     setTrackOutline(engineRef.current?.getTrackOutline() ?? []);
   }, []);
 
@@ -553,7 +566,7 @@ export default function App() {
 
       <Suspense fallback={null}>
         {/* Opening Screen — layered live over the 3D starting grid */}
-        {phase === 'opening' && (
+        {!loadingState.active && phase === 'opening' && (
           <OpeningOverlay
             raceConfig={raceConfig}
             bestLaps={bestLaps}
@@ -571,7 +584,8 @@ export default function App() {
         )}
 
         {/* Active Race / Countdown / Practice / Qualifying / Testing Ground HUD */}
-        {telemetry &&
+        {!loadingState.active &&
+          telemetry &&
           (phase === 'countdown' || phase === 'racing' || phase === 'testing') && (
             <RaceHUD
               telemetry={telemetry}
@@ -592,6 +606,7 @@ export default function App() {
               onRequestPit={handleRequestPit}
               onFinishSession={handleFinishSessionEarly}
               onRepairLabCar={handleRepairLabCar}
+              onResetTimeTrialLap={handleResetTimeTrialLap}
             />
           )}
 
@@ -631,6 +646,15 @@ export default function App() {
             onFinishSession={handleFinishSessionEarly}
             onChangeWeather={handleChangeWeather}
             onUpdateSettings={handleSaveSettings}
+            carCollisions={raceConfig.carCollisions ?? true}
+            fiaRules={raceConfig.fiaRules}
+            onToggleCarCollisions={(enabled) =>
+              handleChangeConfig({ ...raceConfigRef.current, carCollisions: enabled })
+            }
+            onToggleFiaRules={(enabled) =>
+              handleChangeConfig({ ...raceConfigRef.current, fiaRules: enabled })
+            }
+            onResetTimeTrialLap={handleResetTimeTrialLap}
           />
         )}
 
@@ -697,6 +721,14 @@ export default function App() {
           />
         )}
       </Suspense>
+
+      {loadingState.active && (
+        <LoadingScreen
+          progress={loadingState.progress}
+          label={loadingState.label}
+          trackName={currentTrack.name}
+        />
+      )}
     </div>
   );
 }

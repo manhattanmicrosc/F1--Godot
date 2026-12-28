@@ -109,21 +109,28 @@ export function preloadRB22Model(): Promise<GLTF | null> {
   if (cachedGltf) return Promise.resolve(cachedGltf);
   if (loadPromise) return loadPromise;
 
-  const loader = new GLTFLoader();
-  loadPromise = new Promise<GLTF | null>((resolve) => {
-    loader.load(
-      RB22_URL,
-      (gltf) => {
-        cachedGltf = gltf;
-        resolve(gltf);
-      },
-      undefined,
-      (err) => {
-        console.warn('[RB22Loader] Failed to load rigged RB22 GLB, falling back to procedural car:', err);
-        resolve(null);
-      }
-    );
-  });
+  loadPromise = (async (): Promise<GLTF | null> => {
+    try {
+      const probe = await fetch(RB22_URL, { method: 'HEAD' });
+      if (!probe.ok) return null;
+      const ct = probe.headers.get('content-type') || '';
+      if (ct.includes('text/html')) return null;
+    } catch {
+      return null;
+    }
+    const loader = new GLTFLoader();
+    return new Promise<GLTF | null>((resolve) => {
+      loader.load(
+        RB22_URL,
+        (gltf) => {
+          cachedGltf = gltf;
+          resolve(gltf);
+        },
+        undefined,
+        () => resolve(null)
+      );
+    });
+  })();
   return loadPromise;
 }
 

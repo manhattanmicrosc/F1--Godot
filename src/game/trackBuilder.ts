@@ -469,16 +469,16 @@ export function buildTrackGeometry(
       ? new THREE.MeshPhysicalMaterial({
           map: asphalt.map,
           roughnessMap: asphalt.roughnessMap,
-          roughness: THREE.MathUtils.clamp(atmosphere.asphaltRoughnessMul, 0.18, 1.0),
-          metalness: 0.08 + atmosphere.asphaltMetalnessAdd,
-          clearcoat: atmosphere.preset === 'rain' ? 0.96 : atmosphere.preset === 'golden' ? 0.22 : 0.08,
-          clearcoatRoughness: atmosphere.preset === 'rain' ? 0.06 : atmosphere.preset === 'golden' ? 0.36 : 0.52,
-          ior: 1.50,
+          roughness: THREE.MathUtils.clamp(atmosphere.asphaltRoughnessMul, 0.28, 1.0),
+          metalness: 0.06 + atmosphere.asphaltMetalnessAdd,
+          clearcoat: atmosphere.preset === 'rain' ? 0.62 : atmosphere.preset === 'golden' ? 0.20 : 0.08,
+          clearcoatRoughness: atmosphere.preset === 'rain' ? 0.22 : atmosphere.preset === 'golden' ? 0.38 : 0.52,
+          ior: 1.48,
           envMapIntensity:
             atmosphere.preset === 'rain'
-              ? 2.05
+              ? 1.15
               : atmosphere.preset === 'golden'
-                ? 1.32
+                ? 1.18
                 : atmosphere.preset === 'overcast'
                   ? 0.72
                   : 0.80,
@@ -492,13 +492,13 @@ export function buildTrackGeometry(
       : new THREE.MeshStandardMaterial({
           map: asphalt.map,
           roughnessMap: asphalt.roughnessMap,
-          roughness: THREE.MathUtils.clamp(atmosphere.asphaltRoughnessMul, 0.14, 1.0),
-          metalness: atmosphere.preset === 'rain' ? 0.26 : 0.08 + atmosphere.asphaltMetalnessAdd,
+          roughness: THREE.MathUtils.clamp(atmosphere.asphaltRoughnessMul, 0.28, 1.0),
+          metalness: atmosphere.preset === 'rain' ? 0.12 : 0.06 + atmosphere.asphaltMetalnessAdd,
           envMapIntensity:
             atmosphere.preset === 'rain'
-              ? 1.85
+              ? 1.05
               : atmosphere.preset === 'golden'
-                ? 1.18
+                ? 1.08
                 : atmosphere.preset === 'overcast'
                   ? 0.68
                   : 0.76,
@@ -544,9 +544,9 @@ export function buildTrackGeometry(
           `#include <roughnessmap_fragment>
           if (uRainWetness > 0.02) {
             vec2 wp = vTrackWorldPos.xz;
-            // Broad wet puddle patches (dark smooth mirror pools vs damp aggregate)
+            // Broad wet puddle patches (realistic damp sheen without blinding mirror streak)
             float puddle = smoothstep(-0.18, 0.55, sin(wp.x * 0.085) * cos(wp.y * 0.072) + 0.35 * sin((wp.x + wp.y) * 0.043));
-            roughnessFactor = mix(roughnessFactor, 0.06, puddle * uRainWetness * 0.65);
+            roughnessFactor = mix(roughnessFactor, 0.24, puddle * uRainWetness * 0.55);
           }`
         )
         .replace(
@@ -577,11 +577,11 @@ export function buildTrackGeometry(
           map: racingLineTex,
           transparent: true,
           opacity: atmosphere.preset === 'rain' ? 0.62 : 0.78,
-          roughness: atmosphere.preset === 'rain' ? 0.16 : 0.34,
-          metalness: atmosphere.preset === 'rain' ? 0.24 : 0.12,
-          clearcoat: atmosphere.preset === 'rain' ? 0.92 : 0.32,
-          clearcoatRoughness: atmosphere.preset === 'rain' ? 0.10 : 0.34,
-          envMapIntensity: atmosphere.preset === 'rain' ? 2.35 : 1.65,
+          roughness: atmosphere.preset === 'rain' ? 0.34 : 0.38,
+          metalness: atmosphere.preset === 'rain' ? 0.10 : 0.10,
+          clearcoat: atmosphere.preset === 'rain' ? 0.48 : 0.28,
+          clearcoatRoughness: atmosphere.preset === 'rain' ? 0.26 : 0.36,
+          envMapIntensity: atmosphere.preset === 'rain' ? 1.05 : 1.35,
           depthWrite: false,
           polygonOffset: true,
           polygonOffsetFactor: -1,
@@ -590,10 +590,10 @@ export function buildTrackGeometry(
       : new THREE.MeshStandardMaterial({
           map: racingLineTex,
           transparent: true,
-          opacity: atmosphere.preset === 'rain' ? 0.60 : 0.74,
-          roughness: atmosphere.preset === 'rain' ? 0.16 : 0.38,
-          metalness: atmosphere.preset === 'rain' ? 0.26 : 0.10,
-          envMapIntensity: atmosphere.preset === 'rain' ? 1.95 : 1.32,
+          opacity: atmosphere.preset === 'rain' ? 0.58 : 0.74,
+          roughness: atmosphere.preset === 'rain' ? 0.34 : 0.40,
+          metalness: atmosphere.preset === 'rain' ? 0.10 : 0.10,
+          envMapIntensity: atmosphere.preset === 'rain' ? 0.98 : 1.22,
           depthWrite: false,
           polygonOffset: true,
           polygonOffsetFactor: -1,
@@ -799,18 +799,18 @@ export function buildTrackGeometry(
 
   // Double-sided wall height matching track.getWallHeight() with concrete cap rail
   const leftWallGeo = trackD(
-    buildBarrierWall(track, -bOffset, wallH + 0.25, -0.25, 14, pitSide === -1, true)
+    buildBarrierWall(track, -bOffset, wallH + 0.25, -0.25, 14, true, true)
   );
   const rightWallGeo = trackD(
-    buildBarrierWall(track, bOffset, wallH + 0.25, -0.25, 14, pitSide === 1, true)
+    buildBarrierWall(track, bOffset, wallH + 0.25, -0.25, 14, true, true)
   );
   group.add(new THREE.Mesh(leftWallGeo, barrierMat), new THREE.Mesh(rightWallGeo, barrierMat));
 
   const leftRailGeo = trackD(
-    buildSplineRibbon(track, -bOffset - 0.22, -bOffset + 0.22, wallH, 8, true, false, pitSide === -1)
+    buildSplineRibbon(track, -bOffset - 0.22, -bOffset + 0.22, wallH, 8, true, false, true)
   );
   const rightRailGeo = trackD(
-    buildSplineRibbon(track, bOffset - 0.22, bOffset + 0.22, wallH, 8, true, false, pitSide === 1)
+    buildSplineRibbon(track, bOffset - 0.22, bOffset + 0.22, wallH, 8, true, false, true)
   );
   group.add(new THREE.Mesh(leftRailGeo, railMat), new THREE.Mesh(rightRailGeo, railMat));
 
@@ -829,10 +829,10 @@ export function buildTrackGeometry(
     );
     const fenceOffset = bOffset + 0.25;
     const leftFenceGeo = trackD(
-      buildBarrierWall(track, -fenceOffset, 3.3, wallH - 0.05, 6.5, pitSide === -1, true)
+      buildBarrierWall(track, -fenceOffset, 3.3, wallH - 0.05, 6.5, true, true)
     );
     const rightFenceGeo = trackD(
-      buildBarrierWall(track, fenceOffset, 3.3, wallH - 0.05, 6.5, pitSide === 1, true)
+      buildBarrierWall(track, fenceOffset, 3.3, wallH - 0.05, 6.5, true, true)
     );
     group.add(new THREE.Mesh(leftFenceGeo, fenceMat), new THREE.Mesh(rightFenceGeo, fenceMat));
 
@@ -859,7 +859,7 @@ export function buildTrackGeometry(
           track,
           i,
           side * (bOffset + 0.35),
-          side === pitSide
+          true
         );
         const px = track.posX[i] + fnx * latSigned;
         const py = track.posY[i] + Math.sin(bank) * side * Math.min(bOffset, Math.abs(latSigned));
@@ -970,21 +970,14 @@ export function buildTrackGeometry(
   pitWallCurved.receiveShadow = quality !== 'low';
   group.add(pitWallCurved);
 
+  // Curved sponsor fascia along the pit wall (replaces rigid 124m box that clipped Monza/Interlagos asphalt!)
+  const pwBannerCurvedGeo = trackD(buildCurvedPitWall(track, halfW + 3.2, 0.88, 0.82));
+  const pwBannerCurved = new THREE.Mesh(pwBannerCurvedGeo, bannerMat);
+  pwBannerCurved.position.y = 0.36;
+  group.add(pwBannerCurved);
+
   track.sampleAtS(def.pitBoxS, sfSample);
   const pitComplexYaw = Math.atan2(sfSample.tx, sfSample.tz);
-
-  const pitWallGrp = new THREE.Group();
-  pitWallGrp.position.set(
-    sfSample.x + sfSample.nx * pitSide * (halfW + 3.2),
-    sfSample.y,
-    sfSample.z + sfSample.nz * pitSide * (halfW + 3.2)
-  );
-  pitWallGrp.rotation.y = pitComplexYaw;
-
-  const pwBannerGeo = trackD(new THREE.BoxGeometry(0.84, 0.88, 124));
-  const pwBanner = new THREE.Mesh(pwBannerGeo, bannerMat);
-  pwBanner.position.set(pitSide * -0.05, 0.8, 0);
-  pitWallGrp.add(pwBanner);
 
   const boothCanopyGeo = trackD(new THREE.BoxGeometry(1.75, 0.14, 7.6));
   const boothDeskGeo = trackD(new THREE.BoxGeometry(0.95, 1.05, 6.8));
@@ -992,26 +985,40 @@ export function buildTrackGeometry(
   const boothScreenMat = trackD(new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
   const boothPostGeo = trackD(new THREE.BoxGeometry(0.12, 2.5, 0.12));
 
+  // Anchor each pit wall command booth individually to the curved spline so it never cuts across the track
+  const boothSample = { ...sfSample };
+  const trackLenSafe = Math.max(100, track.totalLength);
   for (let b = 0; b < 5; b++) {
     const bz = -44 + b * 22;
+    const bS = (((def.pitBoxS + bz / trackLenSafe) % 1) + 1) % 1;
+    track.sampleAtS(bS, boothSample);
+    const boothYaw = Math.atan2(boothSample.tx, boothSample.tz);
+    const boothGrp = new THREE.Group();
+    boothGrp.position.set(
+      boothSample.x + boothSample.nx * pitSide * (halfW + 3.2),
+      boothSample.y,
+      boothSample.z + boothSample.nz * pitSide * (halfW + 3.2)
+    );
+    boothGrp.rotation.y = boothYaw;
+
     const canopy = new THREE.Mesh(boothCanopyGeo, gantrySteel);
-    canopy.position.set(pitSide * 0.4, 2.85, bz);
+    canopy.position.set(pitSide * 0.4, 2.85, 0);
     const desk = new THREE.Mesh(boothDeskGeo, gantrySteel);
-    desk.position.set(pitSide * 0.4, 1.45, bz);
-    pitWallGrp.add(canopy, desk);
+    desk.position.set(pitSide * 0.4, 1.45, 0);
+    boothGrp.add(canopy, desk);
 
     for (const sz of [-2.2, 0, 2.2]) {
       const scr = new THREE.Mesh(boothScreenGeo, boothScreenMat);
-      scr.position.set(pitSide * 0.2, 2.02, bz + sz);
-      pitWallGrp.add(scr);
+      scr.position.set(pitSide * 0.2, 2.02, sz);
+      boothGrp.add(scr);
     }
     for (const pz of [-3.4, 3.4]) {
       const bp = new THREE.Mesh(boothPostGeo, gantrySteel);
-      bp.position.set(pitSide * 0.4, 1.65, bz + pz);
-      pitWallGrp.add(bp);
+      bp.position.set(pitSide * 0.4, 1.65, pz);
+      boothGrp.add(bp);
     }
+    group.add(boothGrp);
   }
-  group.add(pitWallGrp);
 
   const boxSideGeo = trackD(new THREE.PlaneGeometry(0.18, 6.2));
   const boxBackGeo = trackD(new THREE.PlaneGeometry(3.4, 0.22));
@@ -1460,7 +1467,7 @@ export function buildTrackGeometry(
 
         if (hasGravel) {
           // Tire stacks sit flush behind the clamped barrier face, never extending onto the road on sharp turns
-          const wallLat = computeWallLateral(track, idx, side * bOffset, pitSide === side);
+          const wallLat = computeWallLateral(track, idx, side * bOffset, true);
           const tireLat = Math.sign(wallLat) * Math.max(halfW + kerbW + 0.85, Math.abs(wallLat) - 0.85);
           if (Math.abs(tireLat) > halfW + kerbW + 0.65) {
             tirePositions.push({
@@ -1524,22 +1531,22 @@ export function buildTrackGeometry(
     const gPhys = grooveMat as THREE.MeshPhysicalMaterial;
     if (atmo.preset === 'rain') {
       rainShaderUniforms.uRainWetness.value = 1.0;
-      trackMat.roughness = 0.15;
-      trackMat.metalness = 0.22 + atmo.asphaltMetalnessAdd * 0.45;
+      trackMat.roughness = 0.28;
+      trackMat.metalness = 0.10 + atmo.asphaltMetalnessAdd * 0.3;
       if (usePhysicalTrack) {
-        tPhys.clearcoat = 0.96;
-        tPhys.clearcoatRoughness = 0.06;
-        gPhys.clearcoat = 1.0;
-        gPhys.clearcoatRoughness = 0.05;
+        tPhys.clearcoat = 0.62;
+        tPhys.clearcoatRoughness = 0.22;
+        gPhys.clearcoat = 0.48;
+        gPhys.clearcoatRoughness = 0.26;
       }
-      trackMat.envMapIntensity = usePhysicalTrack ? 2.08 : 1.85;
-      grooveMat.opacity = 0.68;
-      grooveMat.roughness = 0.12;
-      grooveMat.metalness = 0.28;
-      grooveMat.envMapIntensity = usePhysicalTrack ? 2.15 : 1.9;
-      kerbMat.roughness = 0.28;
-      kerbMat.metalness = 0.18;
-      kerbMat.envMapIntensity = 1.65;
+      trackMat.envMapIntensity = usePhysicalTrack ? 1.15 : 1.05;
+      grooveMat.opacity = 0.62;
+      grooveMat.roughness = 0.34;
+      grooveMat.metalness = 0.10;
+      grooveMat.envMapIntensity = usePhysicalTrack ? 1.05 : 0.98;
+      kerbMat.roughness = 0.36;
+      kerbMat.metalness = 0.12;
+      kerbMat.envMapIntensity = 1.18;
     } else if (atmo.preset === 'golden') {
       rainShaderUniforms.uRainWetness.value = 0.0;
       trackMat.roughness = 0.52;
@@ -1842,79 +1849,19 @@ function computeWallLateral(
   lateralOffset: number,
   deflectForPitSide: boolean
 ): number {
-  const n = track.sampleCount;
-  const side = Math.sign(lateralOffset) || 1;
+  const side: -1 | 1 = lateralOffset < 0 ? -1 : 1;
   const minClear = track.def.width * 0.5 + track.getKerbWidth() + 0.65;
-  let lat = lateralOffset;
+  const baseAbs = track.getBarrierOffset();
+  const smoothWallAbs = Math.abs(track.getSmoothedBarrierLat(idx, side));
+  const extraFromBase = Math.abs(lateralOffset) - baseAbs;
 
-  if (deflectForPitSide && track.isPitActive[idx] === 1) {
-    const s = idx / n;
-    const totalPitLen = Math.max(0.001, forwardWrapDist(track.def.pitLaneStartS, track.def.pitLaneEndS));
-    const t = forwardWrapDist(track.def.pitLaneStartS, s) / totalPitLen;
-    let blend = 1;
-    if (t < 0.14) {
-      const u = Math.max(0, Math.min(1, t / 0.14));
-      blend = u * u * (3 - 2 * u);
-    } else if (t > 0.86) {
-      const u = Math.max(0, Math.min(1, (1 - t) / 0.14));
-      blend = u * u * (3 - 2 * u);
-    }
-    const targetMag = Math.max(Math.abs(lateralOffset), Math.abs(track.pitOffset[idx]) + 5.55);
-    lat = side * (Math.abs(lateralOffset) + (targetMag - Math.abs(lateralOffset)) * blend);
+  if (deflectForPitSide) {
+    // Track wall / catch fence / embankment / tire stack: follow smoothed barrier directly
+    return side * Math.max(minClear, smoothWallAbs + extraFromBase);
   }
 
-  // Smoothed local max-curvature clamping on the INSIDE of sharp bends (prevents swallowtail wall cusps!)
-  let maxInsideCurv = 0;
-  const win = 5;
-  for (let d = -win; d <= win; d++) {
-    const j = (idx + d + n) % n;
-    const c = track.curvature[j];
-    // Inside of a turn is -Math.sign(curvature) along flatNorm (left turn: curv>0, inside=-flatNorm).
-    if (side === -Math.sign(c)) {
-      const ac = Math.abs(c);
-      if (ac > maxInsideCurv) maxInsideCurv = ac;
-    }
-  }
-  if (maxInsideCurv > 0.018) {
-    const maxR = Math.max(minClear, 0.72 / maxInsideCurv);
-    lat = side * Math.min(Math.abs(lat), maxR);
-  }
-
-  // Nearby road-segment clearance test: never let a wall cross within minClear of an adjacent hairpin leg
-  const absLat = Math.abs(lat);
-  if (absLat > minClear + 0.1 && !(deflectForPitSide && track.isPitActive[idx] === 1)) {
-    const px = track.posX[idx];
-    const pz = track.posZ[idx];
-    const nx = track.flatNormX[idx];
-    const nz = track.flatNormZ[idx];
-    let allowedMag = absLat;
-    const minDistSq = minClear * minClear;
-    for (let d = -26; d <= 26; d++) {
-      if (Math.abs(d) < 4) continue;
-      const j = (idx + d + n) % n;
-      // Ignore segments far away vertically (overpasses)
-      if (Math.abs(track.posY[j] - track.posY[idx]) > 4.5) continue;
-      const wx = px + nx * side * allowedMag;
-      const wz = pz + nz * side * allowedMag;
-      const dx = wx - track.posX[j];
-      const dz = wz - track.posZ[j];
-      const dSq = dx * dx + dz * dz;
-      if (dSq < minDistSq) {
-        // Pull inward smoothly using projection onto normal
-        const rx = track.posX[j] - px;
-        const rz = track.posZ[j] - pz;
-        const proj = rx * (nx * side) + rz * (nz * side);
-        if (proj > minClear) {
-          allowedMag = Math.min(allowedMag, Math.max(minClear, proj - minClear * 0.55));
-        } else {
-          allowedMag = Math.min(allowedMag, minClear);
-        }
-      }
-    }
-    lat = side * allowedMag;
-  }
-
-  return lat;
+  // Non-barrier ribbons (verge / gravel / runoff): stay safely inside the smoothed wall
+  return side * Math.min(Math.abs(lateralOffset), Math.max(minClear - 0.1, smoothWallAbs - 0.1));
 }
 
 function buildBarrierWall(

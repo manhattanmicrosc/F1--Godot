@@ -119,18 +119,18 @@ export function TouchControls({
           <HoldButton
             ariaLabel="Steer Left"
             onChange={steerLeft}
-            className="flex h-16 w-16 items-center justify-center border-white/20 bg-[#0b0e14]/78 text-white sm:h-20 sm:w-20"
+            className="flex h-14 w-14 items-center justify-center border-white/25 bg-[#0b0e14]/82 text-white sm:h-16 sm:w-16 md:h-20 md:w-20"
             activeClass="border-cyan-300 bg-cyan-500/35 text-white"
           >
-            <ChevronLeft className="h-8 w-8 sm:h-9 sm:w-9" />
+            <ChevronLeft className="h-7 w-7 sm:h-8 sm:w-8 md:h-9 md:w-9" />
           </HoldButton>
           <HoldButton
             ariaLabel="Steer Right"
             onChange={steerRight}
-            className="flex h-16 w-16 items-center justify-center border-white/20 bg-[#0b0e14]/78 text-white sm:h-20 sm:w-20"
+            className="flex h-14 w-14 items-center justify-center border-white/25 bg-[#0b0e14]/82 text-white sm:h-16 sm:w-16 md:h-20 md:w-20"
             activeClass="border-cyan-300 bg-cyan-500/35 text-white"
           >
-            <ChevronRight className="h-8 w-8 sm:h-9 sm:w-9" />
+            <ChevronRight className="h-7 w-7 sm:h-8 sm:w-8 md:h-9 md:w-9" />
           </HoldButton>
         </div>
       </div>
@@ -179,7 +179,7 @@ export function TouchControls({
             activeClass="border-amber-300 bg-amber-500/45 text-white"
           >
             <Flame className="h-3.5 w-3.5" />
-            <span>ERS</span>
+            <span>Boost</span>
           </HoldButton>
           <button
             type="button"
@@ -204,15 +204,15 @@ export function TouchControls({
           <HoldButton
             ariaLabel="Brake"
             onChange={brake}
-            className="flex h-16 w-16 flex-col items-center justify-center border-red-400/40 bg-[#1e0c0f]/82 text-[10px] font-extrabold uppercase tracking-[0.14em] text-red-200 sm:h-20 sm:w-20"
+            className="flex h-14 w-14 flex-col items-center justify-center border-red-400/45 bg-[#1e0c0f]/84 text-[10px] font-extrabold uppercase tracking-[0.14em] text-red-200 sm:h-16 sm:w-16 md:h-20 md:w-20"
             activeClass="border-[#ff3b30] bg-[#e10600]/55 text-white"
           >
-            <span>BRK</span>
+            <span>Brake</span>
           </HoldButton>
           <HoldButton
             ariaLabel="Throttle"
             onChange={throttle}
-            className="flex h-20 w-20 flex-col items-center justify-center border-emerald-400/45 bg-[#0a1d14]/84 text-[11px] font-extrabold uppercase tracking-[0.14em] text-emerald-200 sm:h-24 sm:w-24"
+            className="flex h-16 w-16 flex-col items-center justify-center border-emerald-400/50 bg-[#0a1d14]/86 text-[11px] font-extrabold uppercase tracking-[0.14em] text-emerald-200 sm:h-20 sm:w-20 md:h-24 md:w-24"
             activeClass="border-emerald-300 bg-emerald-500/50 text-white"
           >
             <span>GAS</span>

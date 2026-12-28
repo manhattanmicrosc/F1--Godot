@@ -101,10 +101,10 @@ export function FinishOverlay({
   const isPractice = sessionMode === 'practice';
 
   const headerTag = isQualifying
-    ? 'Qualifying Classification'
+    ? 'Qualifying Results'
     : isPractice
       ? 'Practice Results'
-      : 'Chequered Flag';
+      : 'Race Finished';
 
   const headline = isQualifying
     ? player
@@ -202,9 +202,9 @@ export function FinishOverlay({
                   <th className="py-2 text-right">Best Lap</th>
                   <th className="py-2 text-center">Tire</th>
                   {isCampaign && !isQualifying && !isPractice ? (
-                    <th className="py-2 pr-2 text-right">Pts</th>
+                    <th className="py-2 pr-2 text-right">Points</th>
                   ) : (
-                    <th className="py-2 pr-2 text-right">Pen</th>
+                    <th className="py-2 pr-2 text-right">Penalty</th>
                   )}
                 </tr>
               </thead>
@@ -421,7 +421,7 @@ export function FinishOverlay({
                       <th className="py-1.5 text-right">Best S1</th>
                       <th className="py-1.5 text-right">Best S2</th>
                       <th className="py-1.5 text-right">Best S3</th>
-                      <th className="py-1.5 pr-1 text-right">Theoretical</th>
+                      <th className="py-1.5 pr-1 text-right">Ideal Best</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-white/5 font-mono-num">
@@ -470,7 +470,7 @@ export function FinishOverlay({
             className="flex items-center gap-1.5 whitespace-nowrap rounded-sm border border-white/15 px-4 py-2 text-xs font-semibold uppercase tracking-[0.14em] text-zinc-200 transition hover:border-white/35 hover:text-white"
           >
             <Home className="h-3.5 w-3.5" />
-            <span>Menu</span>
+            <span>Main Menu</span>
           </button>
           <button
             type="button"
@@ -478,7 +478,7 @@ export function FinishOverlay({
             className="flex items-center gap-1.5 whitespace-nowrap rounded-sm border border-white/15 px-4 py-2 text-xs font-semibold uppercase tracking-[0.14em] text-zinc-200 transition hover:border-white/35 hover:text-white"
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            <span>Retry</span>
+            <span>Race Again</span>
           </button>
           {onProceedNext && proceedLabel && (
             <button

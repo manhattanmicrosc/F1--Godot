@@ -62,6 +62,8 @@ export class TrackData {
   readonly aiLineOffset: Float32Array;
   readonly rubberGrip: Float32Array;
   readonly lineWetness: Float32Array;
+  readonly leftBarrierLat: Float32Array;
+  readonly rightBarrierLat: Float32Array;
   readonly stepMeters: number;
 
   private _tempPt = new THREE.Vector3();
@@ -100,6 +102,8 @@ export class TrackData {
     this.aiLineOffset = new Float32Array(n);
     this.rubberGrip = new Float32Array(n);
     this.lineWetness = new Float32Array(n);
+    this.leftBarrierLat = new Float32Array(n);
+    this.rightBarrierLat = new Float32Array(n);
 
     const defaultBankSpan = def.bankingSpan ?? 0.048;
 
@@ -278,6 +282,119 @@ export class TrackData {
       }
       this.aiLineOffset[i] = sum / wSum;
     }
+
+    // Compute smooth, non-self-intersecting left/right barrier lateral bounds (single source of truth
+    // shared by trackBuilder.ts visual walls and physics.ts 4-corner rigid-body collision).
+    const baseBarrier = this.getBarrierOffset();
+    const minClear = def.width * 0.5 + this.getKerbWidth() + 0.72;
+    const rawL = new Float32Array(n);
+    const rawR = new Float32Array(n);
+    const totalPitLen = Math.max(0.001, forwardWrapDist(def.pitLaneStartS, def.pitLaneEndS));
+
+    for (let i = 0; i < n; i++) {
+      let lMag = baseBarrier;
+      let rMag = baseBarrier;
+
+      // Smooth pit-lane flare outward on pitSide
+      if (this.isPitActive[i] === 1) {
+        const s = i / n;
+        const t = forwardWrapDist(def.pitLaneStartS, s) / totalPitLen;
+        let blend = 1;
+        if (t < 0.14) blend = smoothstep01(t / 0.14);
+        else if (t > 0.86) blend = smoothstep01((1 - t) / 0.14);
+        const pitTarget = Math.max(baseBarrier, Math.abs(this.pitOffset[i]) + 5.55);
+        const flared = baseBarrier + (pitTarget - baseBarrier) * blend;
+        if (def.pitSide < 0) lMag = flared;
+        else rMag = flared;
+      }
+
+      // Continuous inside-bend curvature clamp (prevents inner-apex swallowtail spikes at Monza chicanes & hairpins)
+      const c = this.curvature[i];
+      if (c > 0.014) {
+        // Left turn: inside is left (-flatNorm)
+        const maxR = Math.max(minClear, 0.72 / c);
+        lMag = Math.min(lMag, maxR);
+      } else if (c < -0.014) {
+        // Right turn: inside is right (+flatNorm)
+        const maxR = Math.max(minClear, 0.72 / -c);
+        rMag = Math.min(rMag, maxR);
+      }
+
+      rawL[i] = lMag;
+      rawR[i] = rMag;
+    }
+
+    // Multi-pass wrapped Gaussian smoothing kills sudden step changes / jagged inward teeth
+    const smoothPass = (src: Float32Array, dst: Float32Array, radius: number) => {
+      for (let i = 0; i < n; i++) {
+        let sum = 0;
+        let wSum = 0;
+        for (let k = -radius; k <= radius; k++) {
+          const w = radius + 1 - Math.abs(k);
+          sum += src[(i + k + n) % n] * w;
+          wSum += w;
+        }
+        dst[i] = Math.max(minClear, sum / wSum);
+      }
+    };
+    const tmpL = new Float32Array(n);
+    const tmpR = new Float32Array(n);
+    smoothPass(rawL, tmpL, 6);
+    smoothPass(tmpL, rawL, 6);
+    smoothPass(rawR, tmpR, 6);
+    smoothPass(tmpR, rawR, 6);
+
+    // Adjacent hairpin leg clearance test (keeps barriers smoothly away from neighboring track legs)
+    const minDistSq = (minClear + 0.35) * (minClear + 0.35);
+    const checkWindow = Math.min(Math.floor(n * 0.25), 48);
+    const minSkip = Math.max(5, Math.round(28 / Math.max(1, this.stepMeters)));
+    for (let i = 0; i < n; i++) {
+      const px = this.posX[i];
+      const py = this.posY[i];
+      const pz = this.posZ[i];
+      const nx = this.flatNormX[i];
+      const nz = this.flatNormZ[i];
+      for (const side of [-1, 1] as const) {
+        if (this.isPitActive[i] === 1 && side === def.pitSide) continue;
+        let allowed = side < 0 ? rawL[i] : rawR[i];
+        if (allowed <= minClear + 0.05) continue;
+        for (let d = -checkWindow; d <= checkWindow; d++) {
+          if (Math.abs(d) < minSkip) continue;
+          const j = (i + d + n) % n;
+          if (Math.abs(this.posY[j] - py) > 4.5) continue;
+          const wx = px + nx * side * allowed;
+          const wz = pz + nz * side * allowed;
+          const dx = wx - this.posX[j];
+          const dz = wz - this.posZ[j];
+          if (dx * dx + dz * dz < minDistSq) {
+            const proj = (this.posX[j] - px) * (nx * side) + (this.posZ[j] - pz) * (nz * side);
+            if (proj > minClear) {
+              allowed = Math.min(allowed, Math.max(minClear, proj - minClear * 0.72));
+            }
+          }
+        }
+        if (side < 0) rawL[i] = allowed;
+        else rawR[i] = allowed;
+      }
+    }
+
+    // Final smooth pass so hairpin clamping transitions seamlessly
+    smoothPass(rawL, this.leftBarrierLat, 5);
+    smoothPass(rawR, this.rightBarrierLat, 5);
+
+    // Hard safety cap: never allow smoothing to pull an inside apex wall past the corner turning radius
+    for (let i = 0; i < n; i++) {
+      let lMag = Math.max(minClear, this.leftBarrierLat[i]);
+      let rMag = Math.max(minClear, this.rightBarrierLat[i]);
+      const c = this.curvature[i];
+      if (c > 0.012) {
+        lMag = Math.min(lMag, Math.max(minClear, 0.72 / c));
+      } else if (c < -0.012) {
+        rMag = Math.min(rMag, Math.max(minClear, 0.72 / -c));
+      }
+      this.leftBarrierLat[i] = -lMag;
+      this.rightBarrierLat[i] = rMag;
+    }
   }
 
   /* -------------------------------------------------------------------------- */
@@ -291,6 +408,15 @@ export class TrackData {
 
   getBarrierOffset(): number {
     return this.def.width * 0.5 + this.getRunoffWidth() + 0.55;
+  }
+
+  /**
+   * Signed smooth barrier bounds [leftWallLat (<0), rightWallLat (>0)] at sample index.
+   * Shared identically between visual walls (trackBuilder.ts) and physics (physics.ts).
+   */
+  getSmoothedBarrierLat(idx: number, side: -1 | 1): number {
+    const i = ((idx % this.sampleCount) + this.sampleCount) % this.sampleCount;
+    return side < 0 ? this.leftBarrierLat[i] : this.rightBarrierLat[i];
   }
 
   getWallHeight(): number {

@@ -168,12 +168,12 @@ export class PostProcessingPipeline {
     };
     this.composer.addPass(this.aoPass);
 
-    // Half-resolution bloom target keeps GPU cost low while yielding smooth emissive halos
+    // Half-resolution subtle bloom target: high threshold so sky & golden reflections NEVER wash out
     this.bloomPass = new UnrealBloomPass(
       new THREE.Vector2(Math.max(1, Math.floor(this.width * 0.5)), Math.max(1, Math.floor(this.height * 0.5))),
-      0.26, // strength
-      0.42, // radius
-      0.94  // high threshold so only LEDs, brake discs, sparks & sun highlights bloom
+      0.11, // strength (was 0.26)
+      0.28, // radius (was 0.42)
+      1.22  // high threshold so only LEDs, brake discs & sparks bloom
     );
     this.composer.addPass(this.bloomPass);
 
@@ -201,30 +201,31 @@ export class PostProcessingPipeline {
     this.enabled = enabledOverride !== undefined ? enabledOverride : quality !== 'low';
     this.aoPass.enabled = quality === 'high';
     this.smaaPass.enabled = quality === 'high';
-    this.bloomPass.enabled = quality !== 'low';
+    // Keep bloom very lightweight & off on low/medium for Intel HD 5500 clarity
+    this.bloomPass.enabled = quality === 'high';
   }
 
   public applyWeather(preset: WeatherPreset): void {
     if (preset === 'golden') {
-      this.bloomPass.strength = 0.30;
-      this.bloomPass.radius = 0.48;
-      this.bloomPass.threshold = 0.90;
-      this.aoPass.uniforms.uIntensity.value = 0.58;
-    } else if (preset === 'rain') {
-      this.bloomPass.strength = 0.34;
-      this.bloomPass.radius = 0.46;
-      this.bloomPass.threshold = 0.88;
+      this.bloomPass.strength = 0.09;
+      this.bloomPass.radius = 0.24;
+      this.bloomPass.threshold = 1.32;
       this.aoPass.uniforms.uIntensity.value = 0.52;
+    } else if (preset === 'rain') {
+      this.bloomPass.strength = 0.14;
+      this.bloomPass.radius = 0.30;
+      this.bloomPass.threshold = 1.18;
+      this.aoPass.uniforms.uIntensity.value = 0.48;
     } else if (preset === 'overcast') {
-      this.bloomPass.strength = 0.22;
-      this.bloomPass.radius = 0.40;
-      this.bloomPass.threshold = 0.96;
-      this.aoPass.uniforms.uIntensity.value = 0.60;
+      this.bloomPass.strength = 0.08;
+      this.bloomPass.radius = 0.22;
+      this.bloomPass.threshold = 1.36;
+      this.aoPass.uniforms.uIntensity.value = 0.56;
     } else {
-      this.bloomPass.strength = 0.24;
-      this.bloomPass.radius = 0.42;
-      this.bloomPass.threshold = 0.94;
-      this.aoPass.uniforms.uIntensity.value = 0.55;
+      this.bloomPass.strength = 0.10;
+      this.bloomPass.radius = 0.25;
+      this.bloomPass.threshold = 1.28;
+      this.aoPass.uniforms.uIntensity.value = 0.50;
     }
   }
 

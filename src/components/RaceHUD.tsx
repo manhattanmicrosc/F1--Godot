@@ -41,15 +41,16 @@ interface RaceHUDProps {
   onFinishSession?: () => void;
   onRepairLabCar?: () => void;
   onToggleFreeCam?: () => void;
+  onResetTimeTrialLap?: () => void;
 }
 
 const CAMERA_LABELS: Record<CameraMode, string> = {
-  fpp: 'FPP Cockpit',
-  halo: 'Halo Cam',
-  tcam: 'Onboard T-Cam',
-  tpp_near: 'TPP Near',
-  tpp_far: 'TPP Far',
-  showroom: 'Showroom Orbit',
+  fpp: 'Cockpit View',
+  halo: 'Halo View',
+  tcam: 'TV Pod View',
+  tpp_near: 'Close Chase',
+  tpp_far: 'Wide Chase',
+  showroom: 'Showcase View',
 };
 
 const FLAG_COLORS: Record<TelemetrySnapshot['flag'], string | null> = {
@@ -64,14 +65,14 @@ const FLAG_COLORS: Record<TelemetrySnapshot['flag'], string | null> = {
 };
 
 function pitButtonLabel(t: TelemetrySnapshot): string {
-  if (t.pitLimiter) return 'PIT 80';
+  if (t.pitLimiter) return 'Limiter On';
   if (t.pitRequested) {
-    return t.pitEntryDistM !== undefined ? `BOX · ${t.pitEntryDistM}m` : 'BOX';
+    return t.pitEntryDistM !== undefined ? `Pit In · ${t.pitEntryDistM}m` : 'Pit In';
   }
   if (t.pitApproach && t.pitEntryDistM !== undefined) {
-    return `ENTER PIT · ${t.pitEntryDistM}m`;
+    return `Pit Stop · ${t.pitEntryDistM}m`;
   }
-  return 'ENTER PIT';
+  return 'Pit Stop';
 }
 
 function SplitPlayerPane({
@@ -259,13 +260,13 @@ function SplitPlayerPane({
           </div>
           <div className="mt-1 flex items-center justify-between text-[9px] font-bold uppercase tracking-[0.1em]">
             <span className={snap.drsActive ? 'text-emerald-300' : 'text-zinc-500'}>
-              DRS {snap.drsActive ? 'OPEN' : 'OFF'}
+              DRS {snap.drsActive ? 'On' : 'Off'}
             </span>
             <span className="font-mono-num text-[8px] text-zinc-400">
               {snap.surface.toUpperCase()}
             </span>
             <span className="font-mono-num text-amber-300">
-              ERS {Math.round(snap.ersCharge * 100)}%
+              Boost {Math.round(snap.ersCharge * 100)}%
             </span>
           </div>
           {/* Compact steering progress bar */}
@@ -286,7 +287,7 @@ function SplitPlayerPane({
               {formatKeyCode(kb.throttle)}/{formatKeyCode(kb.reverse)}/{formatKeyCode(kb.steerLeft)}/{formatKeyCode(kb.steerRight)}
             </span>
             <span>
-              BRK {formatKeyCode(kb.brake)} · DRS {formatKeyCode(kb.drs)}
+              Brake {formatKeyCode(kb.brake)} · DRS {formatKeyCode(kb.drs)}
             </span>
           </div>
         </div>
@@ -314,6 +315,7 @@ export function RaceHUD({
   onFinishSession,
   onRepairLabCar,
   onToggleFreeCam,
+  onResetTimeTrialLap,
 }: RaceHUDProps) {
   const [viewport, setViewport] = useState<{ w: number; h: number }>(() => ({
     w: typeof window !== 'undefined' ? window.innerWidth : 1280,
@@ -547,7 +549,7 @@ export function RaceHUD({
       {/* Permanent Top-Center Rear-View Camera Bezel (respects Mirrors visual option) */}
       {(settings.mirrors ?? settings.quality !== 'low') && (
         <div
-          className="pointer-events-none fixed rounded-sm border border-white/35 shadow-[0_8px_28px_rgba(0,0,0,0.65)]"
+          className="pointer-events-none fixed rounded-sm border-2 border-zinc-200/45 shadow-[0_8px_24px_rgba(0,0,0,0.72),inset_0_0_0_1px_rgba(0,0,0,0.65)]"
           style={{
             left: mirrorRects.p1.left,
             top: mirrorRects.p1.top,
@@ -555,8 +557,8 @@ export function RaceHUD({
             height: mirrorRects.p1.height,
           }}
         >
-          <div className="absolute -bottom-3.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-sm border border-white/15 bg-[#0b0e14]/92 px-2 py-[1px] text-[8px] font-bold uppercase tracking-[0.18em] text-zinc-200">
-            Rear Cam
+          <div className="absolute left-1.5 top-1 rounded-sm bg-black/55 px-1.5 py-[1px] text-[7px] font-bold uppercase tracking-[0.18em] text-zinc-200/90">
+            Rear
           </div>
         </div>
       )}
@@ -569,24 +571,24 @@ export function RaceHUD({
             <div className="flex flex-col items-center justify-center border-r border-white/10 bg-[#e10600] px-2 py-1 text-white">
               <span className="text-[7px] font-semibold uppercase tracking-[0.14em] opacity-85">
                 {isTesting
-                  ? 'TEST'
+                  ? 'Test Track'
                   : telemetry.sessionMode === 'time_trial'
-                    ? 'TT'
+                    ? 'Time Trial'
                     : telemetry.sessionMode === 'qualifying'
-                      ? 'QUALI'
+                      ? 'Qualifying'
                       : telemetry.sessionMode === 'practice'
-                        ? 'PRAC'
-                        : 'POS'}
+                        ? 'Practice'
+                        : 'Position'}
               </span>
               <span className="font-mono-num font-display text-lg font-bold leading-none">
-                {isTesting ? 'PG' : telemetry.sessionMode === 'time_trial' ? 'PB' : `P${telemetry.position}`}
+                {isTesting ? 'Lab' : telemetry.sessionMode === 'time_trial' ? 'Best' : `P${telemetry.position}`}
               </span>
             </div>
             <div className="flex items-center gap-2.5 px-2.5 py-1">
               {!isTesting && telemetry.sessionMode === 'qualifying' && telemetry.sessionTimeLeftSec !== undefined ? (
                 <div>
                   <div className="text-[7px] uppercase tracking-[0.14em] text-amber-300">
-                    Left
+                    Time Left
                   </div>
                   <div className="font-mono-num text-xs font-bold leading-tight text-amber-200">
                     {Math.floor(telemetry.sessionTimeLeftSec / 60)}:
@@ -609,7 +611,7 @@ export function RaceHUD({
               {telemetry.campaignRound && telemetry.campaignTotalRounds && (
                 <div className="hidden md:block">
                   <div className="text-[7px] uppercase tracking-[0.14em] text-zinc-400">
-                    Rnd
+                    Round
                   </div>
                   <div className="font-mono-num text-xs font-bold leading-tight text-white">
                     {telemetry.campaignRound}/{telemetry.campaignTotalRounds}
@@ -618,7 +620,7 @@ export function RaceHUD({
               )}
               <div>
                 <div className="text-[7px] uppercase tracking-[0.14em] text-zinc-400">
-                  Cur
+                  Lap Time
                 </div>
                 <div className="font-mono-num text-xs font-semibold leading-tight text-white">
                   {formatLapMs(telemetry.currentLapMs)}
@@ -626,7 +628,7 @@ export function RaceHUD({
               </div>
               <div className="hidden sm:block">
                 <div className="text-[7px] uppercase tracking-[0.14em] text-zinc-400">
-                  Best
+                  Best Lap
                 </div>
                 <div className="font-mono-num text-xs font-semibold leading-tight text-emerald-300">
                   {formatLapMs(telemetry.bestLapMs)}
@@ -657,26 +659,67 @@ export function RaceHUD({
             )}
           </div>
 
-          {/* Time Trial Ghost Delta Badge */}
+          {/* Time Trial Delta, Sector Splits & Instant Lap Reset */}
           {telemetry.sessionMode === 'time_trial' && (
-            <div className="flex items-center gap-2 rounded-sm border border-sky-400/35 bg-[#0b0e14]/90 px-3 py-1.5 text-[11px]">
-              <span className="text-[9px] font-bold uppercase tracking-[0.14em] text-sky-300">
-                Ghost
-              </span>
-              {telemetry.ghostDeltaMs !== null && telemetry.ghostDeltaMs !== undefined ? (
-                <span
-                  className={`font-mono-num font-bold ${
-                    telemetry.ghostDeltaMs <= 0 ? 'text-emerald-300' : 'text-red-400'
-                  }`}
-                >
-                  {telemetry.ghostDeltaMs <= 0 ? '' : '+'}
-                  {(telemetry.ghostDeltaMs / 1000).toFixed(2)}s
-                </span>
-              ) : (
-                <span className="font-mono-num text-[10px] font-semibold text-zinc-400">
-                  {telemetry.ghostAvailable ? formatLapMs(telemetry.ghostBestMs ?? 0) : 'SET PB'}
-                </span>
-              )}
+            <div className="flex flex-col gap-1.5 rounded-sm border border-sky-400/35 bg-[#0b0e14]/90 px-3 py-2 text-[11px]">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <span className="text-[9px] font-bold uppercase tracking-[0.16em] text-sky-300">
+                    Delta
+                  </span>
+                  {telemetry.ghostDeltaMs !== null && telemetry.ghostDeltaMs !== undefined ? (
+                    <span
+                      className={`font-mono-num text-sm font-black ${
+                        telemetry.ghostDeltaMs <= 0 ? 'text-emerald-300' : 'text-red-400'
+                      }`}
+                    >
+                      {telemetry.ghostDeltaMs <= 0 ? '' : '+'}
+                      {(telemetry.ghostDeltaMs / 1000).toFixed(3)}s
+                    </span>
+                  ) : (
+                    <span className="font-mono-num text-[10px] font-semibold text-zinc-400">
+                      {telemetry.ghostAvailable ? formatLapMs(telemetry.ghostBestMs ?? 0) : 'Set First Time'}
+                    </span>
+                  )}
+                </div>
+                {onResetTimeTrialLap && (
+                  <button
+                    type="button"
+                    onClick={onResetTimeTrialLap}
+                    className="pointer-events-auto rounded-sm border border-sky-400/45 bg-sky-500/18 px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.12em] text-sky-100 transition hover:bg-sky-500/32"
+                    title="Restart lap from start line (Backspace)"
+                  >
+                    Restart Lap
+                  </button>
+                )}
+              </div>
+              <div className="grid grid-cols-3 gap-1.5 border-t border-white/10 pt-1.5">
+                {(['S1', 'S2', 'S3'] as const).map((label, idx) => {
+                  const split = telemetry.sectorSplitsMs?.[idx] ?? null;
+                  const best = telemetry.bestSectorSplitsMs?.[idx] ?? null;
+                  const color =
+                    split === null
+                      ? 'text-zinc-500'
+                      : best === null || split <= best
+                        ? 'text-emerald-300'
+                        : 'text-amber-300';
+                  return (
+                    <div
+                      key={label}
+                      className={`rounded-sm border px-1.5 py-0.5 text-center font-mono-num text-[9px] font-bold ${
+                        telemetry.sector === idx + 1
+                          ? 'border-sky-400/60 bg-sky-500/15'
+                          : 'border-white/10 bg-black/25'
+                      }`}
+                    >
+                      <span className="mr-1 text-zinc-400">{label}</span>
+                      <span className={color}>
+                        {split !== null ? `${(split / 1000).toFixed(2)}` : '--.--'}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           )}
 
@@ -685,7 +728,7 @@ export function RaceHUD({
             <div className="flex flex-wrap items-center gap-2.5 rounded-sm border border-amber-400/30 bg-[#0b0e14]/90 px-3 py-1.5 text-[11px]">
               <div>
                 <span className="text-[9px] uppercase tracking-[0.12em] text-zinc-400">
-                  DF{' '}
+                  Downforce{' '}
                 </span>
                 <span className="font-mono-num font-bold text-amber-300">
                   {telemetry.downforceKg} kg
@@ -693,7 +736,7 @@ export function RaceHUD({
               </div>
               <div>
                 <span className="text-[9px] uppercase tracking-[0.12em] text-zinc-400">
-                  Bank{' '}
+                  Tilt{' '}
                 </span>
                 <span className="font-mono-num font-bold text-white">
                   {telemetry.invertedAngleDeg}°
@@ -701,7 +744,7 @@ export function RaceHUD({
               </div>
               <div className="flex items-center gap-1.5 border-l border-white/10 pl-2">
                 <span className="text-[9px] uppercase tracking-[0.12em] text-zinc-400">
-                  DMG{' '}
+                  Damage{' '}
                 </span>
                 <span
                   className={`font-mono-num font-bold ${
@@ -894,11 +937,11 @@ export function RaceHUD({
             <button
               type="button"
               onClick={onCycleWeather}
-              className="flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-sm border border-white/15 bg-[#0b0e14]/90 px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-zinc-100 transition hover:border-amber-400/50"
+              className="hidden sm:flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-sm border border-white/15 bg-[#0b0e14]/90 px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-zinc-100 transition hover:border-amber-400/50"
               title="Cycle weather preset"
             >
               <CloudSun className="h-3.5 w-3.5" style={{ color: weatherMeta.accentHex }} />
-              <span>{weatherMeta.shortLabel}</span>
+              <span className="hidden md:inline">{weatherMeta.shortLabel}</span>
             </button>
           )}
 
@@ -1048,7 +1091,7 @@ export function RaceHUD({
                     : 'border-white/12 text-zinc-300 hover:border-white/30'
                 }`}
               >
-                {telemetry.pitLimiter ? 'LIM 80' : 'LIM'}
+                {telemetry.pitLimiter ? '80 km/h On' : 'Limiter'}
               </button>
             </div>
 
@@ -1134,19 +1177,19 @@ export function RaceHUD({
               <strong className="font-mono-num text-white">
                 {formatKeyCode(settings.keyBindings.ers)}
               </strong>{' '}
-              ERS
+              Boost
             </span>
             <span>
               <strong className="font-mono-num text-white">
                 {formatKeyCode(settings.keyBindings.pit)}
               </strong>{' '}
-              PIT
+              Pit
             </span>
             <span>
               <strong className="font-mono-num text-white">
                 {formatKeyCode(settings.keyBindings.camera)}
               </strong>{' '}
-              CAM
+              View
             </span>
           </div>
 
@@ -1193,11 +1236,11 @@ export function RaceHUD({
               </div>
             </div>
 
-            {/* Pedal + ERS + DRS Status Row */}
+            {/* Pedal + Boost + DRS Status Row */}
             <div className="mt-2.5 grid grid-cols-3 gap-2">
               <div>
                 <div className="mb-0.5 flex justify-between text-[9px] uppercase text-zinc-400">
-                  <span>THR</span>
+                  <span>Gas</span>
                   <span className="font-mono-num">{Math.round(telemetry.throttle * 100)}</span>
                 </div>
                 <div className="h-1.5 w-full overflow-hidden rounded-sm bg-white/10">
@@ -1209,7 +1252,7 @@ export function RaceHUD({
               </div>
               <div>
                 <div className="mb-0.5 flex justify-between text-[9px] uppercase text-zinc-400">
-                  <span>BRK</span>
+                  <span>Brake</span>
                   <span className="font-mono-num">{Math.round(telemetry.brake * 100)}</span>
                 </div>
                 <div className="h-1.5 w-full overflow-hidden rounded-sm bg-white/10">
@@ -1221,7 +1264,7 @@ export function RaceHUD({
               </div>
               <div>
                 <div className="mb-0.5 flex justify-between text-[9px] uppercase text-zinc-400">
-                  <span>ERS</span>
+                  <span>Boost</span>
                   <span className="font-mono-num">{Math.round(telemetry.ersCharge * 100)}</span>
                 </div>
                 <div className="h-1.5 w-full overflow-hidden rounded-sm bg-white/10">
@@ -1239,7 +1282,7 @@ export function RaceHUD({
                   telemetry.drsActive ? 'text-emerald-300' : 'text-zinc-500'
                 }
               >
-                DRS {telemetry.drsActive ? 'OPEN' : 'OFF'}
+                DRS {telemetry.drsActive ? 'On' : 'Off'}
               </span>
               <span className="font-mono-num text-[10px] font-medium text-zinc-400">
                 {telemetry.surface.toUpperCase()}
@@ -1249,14 +1292,14 @@ export function RaceHUD({
                   telemetry.ersActive ? 'text-amber-300' : 'text-zinc-600'
                 }
               >
-                {telemetry.ersActive ? 'OVERTAKE' : 'ERS STD'}
+                {telemetry.ersActive ? 'Boost On' : 'Boost Ready'}
               </span>
             </div>
 
             {/* Live Progressive Front-Wheel Steering Readout */}
             <div className="mt-2 border-t border-white/10 pt-1.5">
               <div className="mb-1 flex items-center justify-between text-[9px] uppercase tracking-[0.12em] text-zinc-400">
-                <span>Wheel Turn</span>
+                <span>Steering</span>
                 <span className="font-mono-num text-zinc-200">
                   {telemetry.steerAngleDeg !== undefined
                     ? `${telemetry.steerAngleDeg > 0.2 ? 'L ' : telemetry.steerAngleDeg < -0.2 ? 'R ' : ''}${Math.abs(telemetry.steerAngleDeg).toFixed(1)}°`

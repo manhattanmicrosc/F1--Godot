@@ -113,29 +113,66 @@ export class GhostCarSystem {
       false,
       false
     );
-    const ghostPaintMat = new THREE.MeshBasicMaterial({
-      color: 0x38bdf8,
+    const ghostHoloMat = new THREE.ShaderMaterial({
       transparent: true,
-      opacity: 0.34,
       depthWrite: false,
+      side: THREE.FrontSide,
+      blending: THREE.NormalBlending,
+      uniforms: {
+        uBaseColor: { value: new THREE.Color(0x0ea5e9) },
+        uRimColor: { value: new THREE.Color(0x7dd3fc) },
+        uTime: { value: 0 },
+        uOpacity: { value: 0.42 },
+      },
+      vertexShader: /* glsl */ `
+        varying vec3 vNormalView;
+        varying vec3 vViewDir;
+        varying float vWorldY;
+        void main() {
+          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+          vNormalView = normalize(normalMatrix * normal);
+          vViewDir = normalize(-mvPos.xyz);
+          vWorldY = (modelMatrix * vec4(position, 1.0)).y;
+          gl_Position = projectionMatrix * mvPos;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform vec3 uBaseColor;
+        uniform vec3 uRimColor;
+        uniform float uTime;
+        uniform float uOpacity;
+        varying vec3 vNormalView;
+        varying vec3 vViewDir;
+        varying float vWorldY;
+        void main() {
+          float ndotv = abs(dot(normalize(vNormalView), normalize(vViewDir)));
+          float fresnel = pow(1.0 - ndotv, 2.2);
+          float scan = 0.88 + 0.12 * sin(vWorldY * 32.0 - uTime * 5.0);
+          vec3 col = mix(uBaseColor, uRimColor, fresnel * 0.88) * scan;
+          float alpha = clamp((0.14 + fresnel * 0.58) * uOpacity * 1.45, 0.08, 0.68);
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
     });
     const ghostEdgeMat = new THREE.MeshBasicMaterial({
-      color: 0x0ea5e9,
+      color: 0x38bdf8,
       transparent: true,
-      opacity: 0.22,
+      opacity: 0.0,
       depthWrite: false,
     });
-    this.ghostMaterials.push(ghostPaintMat, ghostEdgeMat);
+    this.ghostMaterials.push(ghostHoloMat, ghostEdgeMat);
 
-    rig.root.userData.rb22GhostMaterial = ghostPaintMat;
+    rig.root.userData.rb22GhostMaterial = ghostHoloMat;
     rig.root.traverse((obj) => {
       if (obj instanceof THREE.Mesh) {
         obj.castShadow = false;
         obj.receiveShadow = false;
         obj.renderOrder = 3;
-        obj.material = obj.geometry === sharedAssets.shadowGeo ? ghostEdgeMat : ghostPaintMat;
         if (obj.geometry === sharedAssets.shadowGeo) {
+          obj.material = ghostEdgeMat;
           obj.visible = false;
+        } else {
+          obj.material = ghostHoloMat;
         }
       }
     });
@@ -247,13 +284,28 @@ export class GhostCarSystem {
 
     const b0 = lo * FLOATS_PER_SAMPLE;
     const b1 = hi * FLOATS_PER_SAMPLE;
+    const bPrev = Math.max(0, lo - 1) * FLOATS_PER_SAMPLE;
+    const bNext = Math.min(maxIdx, hi + 1) * FLOATS_PER_SAMPLE;
     const t0 = data[b0];
     const t1 = data[b1];
     const alpha = t1 > t0 ? Math.max(0, Math.min(1, (t - t0) / (t1 - t0))) : 0;
 
-    const x = data[b0 + 1] + (data[b1 + 1] - data[b0 + 1]) * alpha;
-    const y = data[b0 + 2] + (data[b1 + 2] - data[b0 + 2]) * alpha;
-    const z = data[b0 + 3] + (data[b1 + 3] - data[b0 + 3]) * alpha;
+    // Smooth Catmull-Rom cubic interpolation for fluid corner arcs with zero linear popping
+    const catmull = (p0: number, p1: number, p2: number, p3: number, u: number): number => {
+      const u2 = u * u;
+      const u3 = u2 * u;
+      return (
+        0.5 *
+        (2 * p1 +
+          (-p0 + p2) * u +
+          (2 * p0 - 5 * p1 + 4 * p2 - p3) * u2 +
+          (-p0 + 3 * p1 - 3 * p2 + p3) * u3)
+      );
+    };
+
+    const x = catmull(data[bPrev + 1], data[b0 + 1], data[b1 + 1], data[bNext + 1], alpha);
+    const y = catmull(data[bPrev + 2], data[b0 + 2], data[b1 + 2], data[bNext + 2], alpha);
+    const z = catmull(data[bPrev + 3], data[b0 + 3], data[b1 + 3], data[bNext + 3], alpha);
     let dyaw = data[b1 + 4] - data[b0 + 4];
     while (dyaw > Math.PI) dyaw -= Math.PI * 2;
     while (dyaw < -Math.PI) dyaw += Math.PI * 2;
@@ -261,6 +313,11 @@ export class GhostCarSystem {
     const pitch = data[b0 + 5] + (data[b1 + 5] - data[b0 + 5]) * alpha;
     const roll = data[b0 + 6] + (data[b1 + 6] - data[b0 + 6]) * alpha;
     const steer = data[b0 + 7] + (data[b1 + 7] - data[b0 + 7]) * alpha;
+
+    const holoMat = this.ghostMaterials[0];
+    if (holoMat instanceof THREE.ShaderMaterial) {
+      holoMat.uniforms.uTime.value += dt;
+    }
 
     const speedEst = Math.hypot(data[b1 + 1] - data[b0 + 1], data[b1 + 3] - data[b0 + 3]) / Math.max(0.01, t1 - t0);
     this.wheelSpin += (speedEst / 0.36) * dt;

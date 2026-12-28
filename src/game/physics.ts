@@ -529,6 +529,31 @@ export function updateAIControls(
   car.aiSetupGripMul = setup.gripMul;
   car.aiSetupLabel = setup.label;
 
+  // ---------------------------------------------------------------------------
+  // AI Goal Hierarchy (strict priority order, zero allocations):
+  //   1. Win: push hardest for P1 / defend the lead decisively
+  //   2. Better Position: hunt down and cleanly overtake cars ahead
+  //   3. Avoid Crashes & Finish: predictive braking, leave room, survive worn tires
+  // ---------------------------------------------------------------------------
+  let aheadCount = 0;
+  let leaderProgress = car.totalProgress;
+  let nextAheadGapM = Infinity;
+  for (let i = 0; i < allCars.length; i++) {
+    const other = allCars[i];
+    if (other === car || other.finished) continue;
+    if (other.totalProgress > car.totalProgress) {
+      aheadCount++;
+      if (other.totalProgress > leaderProgress) leaderProgress = other.totalProgress;
+      const gapM = (other.totalProgress - car.totalProgress) * track.totalLength;
+      if (gapM > 0 && gapM < nextAheadGapM) nextAheadGapM = gapM;
+    }
+  }
+  const rank = aheadCount + 1;
+  const gapToLeaderM = Math.max(0, (leaderProgress - car.totalProgress) * track.totalLength);
+  const goalWin = rank === 1 || (rank <= 3 && gapToLeaderM < 120);
+  const goalBetterPos = !goalWin && nextAheadGapM < 95;
+  const goalFinishSafe = car.tireWear < 0.34 || isRain;
+
   const isQualifying = raceConfig.sessionMode === 'qualifying';
   const absCurv = Math.abs(track.curvature[(idx + 4) % n]);
   const nextCurvHeavy = Math.abs(track.curvature[(idx + 14) % n]);
@@ -537,6 +562,8 @@ export function updateAIControls(
     ? Math.min(1.0, 0.95 + 0.05 * TIRE_SPECS[car.tire].peakGrip * (0.88 + 0.12 * car.tireWear))
     : 1.0;
   const qualiPush = isQualifying ? 1.015 : 1.0;
+  const goalPaceMul = goalWin ? 1.014 : goalBetterPos ? 1.008 : 1.0;
+  const survivalCornerCap = goalFinishSafe && isCorner ? (isRain ? 0.96 : 0.975) : 1.0;
   const rlPaceBias = 1 + (car.rlBrakeBias ?? 0) * 0.35 + (car.rlThrottleBias ?? 0) * 0.25;
   const errorSlow = car.aiErrorTimer && car.aiErrorTimer > 0 ? 0.91 : 1.0;
   const reliabMul = 1 - (car.aiReliabilityLoss ?? 0);
@@ -548,6 +575,8 @@ export function updateAIControls(
       Math.min(1.015, driverScale) *
       cornerTireMul *
       qualiPush *
+      goalPaceMul *
+      survivalCornerCap *
       weatherPaceMul *
       rlPaceBias *
       errorSlow *
@@ -566,19 +595,39 @@ export function updateAIControls(
   let sideBySideRoom = false;
   let drsTrainTow = false;
   let collisionAvoidSpeedCap = Infinity;
+  let leftClear = true;
+  let rightClear = true;
 
-  // Forward collision avoidance — AI lifts/brakes rather than punting rivals ahead
+  // Goal 3 (Avoid Crashes & Finish): Predictive time-to-collision braking & flank awareness
   for (let i = 0; i < allCars.length; i++) {
     const other = allCars[i];
     if (other === car || other.pitStopped || other.finished) continue;
     const dx = other.x - car.x;
     const dz = other.z - car.z;
-    if (dx * dx + dz * dz > 36 * 36) continue;
+    if (dx * dx + dz * dz > 44 * 44) continue;
     const ahead = forwardWrapDist(car.s, other.s) * track.totalLength;
-    if (ahead > 2.0 && ahead < 26) {
-      const latGap = Math.abs(other.lateral - car.lateral);
-      if (latGap < 2.65 && car.speed > other.speed + 1.4) {
-        const safeCap = Math.max(8, other.speed - (ahead < 10 ? 5.2 : 1.0));
+    const behind = forwardWrapDist(other.s, car.s) * track.totalLength;
+    const latDelta = other.lateral - car.lateral;
+    const absLat = Math.abs(latDelta);
+
+    // Track if overtaking lanes left/right are occupied before changing lines
+    if ((ahead >= 0 && ahead < 13.5) || (behind >= 0 && behind < 8.5)) {
+      if (latDelta > 1.2 && latDelta < 4.6) rightClear = false;
+      if (latDelta < -1.2 && latDelta > -4.6) leftClear = false;
+    }
+
+    if (ahead > 1.8 && ahead < 34 && absLat < 2.85) {
+      const closing = car.speed - other.speed;
+      const safeDist = 4.6 + Math.max(0, closing) * (isCorner || isRain ? 1.05 : 0.82);
+      if (closing > 0.6 && ahead < safeDist + 10) {
+        const ttc = Math.max(0.05, (ahead - 3.8) / closing);
+        if (ttc < 1.45 || ahead < 11.5) {
+          const margin = ahead < 8.5 ? 6.4 : ahead < 14 ? 3.2 : 1.1;
+          const safeCap = Math.max(6, other.speed - margin);
+          if (safeCap < collisionAvoidSpeedCap) collisionAvoidSpeedCap = safeCap;
+        }
+      } else if (ahead < 8.8 && car.speed >= other.speed - 0.5) {
+        const safeCap = Math.max(6, other.speed - 3.2);
         if (safeCap < collisionAvoidSpeedCap) collisionAvoidSpeedCap = safeCap;
       }
     }
@@ -586,7 +635,7 @@ export function updateAIControls(
 
   car.aiLaneTimer -= dt;
   if (car.aiLaneTimer <= 0) {
-    car.aiLaneTimer = 0.13 + Math.random() * 0.09;
+    car.aiLaneTimer = 0.12 + Math.random() * 0.08;
     let override = false;
     let closestThreatDist = Infinity;
 
@@ -595,12 +644,12 @@ export function updateAIControls(
       if (other === car || other.pitStopped || other.finished) continue;
       const dx = other.x - car.x;
       const dz = other.z - car.z;
-      if (dx * dx + dz * dz > 72 * 72) continue;
+      if (dx * dx + dz * dz > 76 * 76) continue;
       const ahead = forwardWrapDist(car.s, other.s) * track.totalLength;
       const behind = forwardWrapDist(other.s, car.s) * track.totalLength;
       const latGap = other.lateral - car.lateral;
 
-      // Blue flag yielding for faster lapping car
+      // Blue flag yielding for faster lapping car (Goal 3: avoid crash & finish cleanly)
       if (
         behind > 4 &&
         behind < 55 &&
@@ -614,13 +663,13 @@ export function updateAIControls(
         break;
       }
 
-      // Wheel-to-wheel side-by-side courtesy
-      if ((ahead <= 7.4 && ahead >= 0) || (behind <= 7.4 && behind >= 0)) {
-        if (Math.abs(latGap) < 4.5) {
+      // Wheel-to-wheel side-by-side courtesy — always leave a full car width to avoid contact
+      if ((ahead <= 8.2 && ahead >= 0) || (behind <= 8.2 && behind >= 0)) {
+        if (Math.abs(latGap) < 4.7) {
           const pushSign = latGap >= 0 ? -1 : 1;
           car.aiTargetOffset = Math.max(
             -safeMaxOff,
-            Math.min(safeMaxOff, other.lateral + pushSign * 3.45)
+            Math.min(safeMaxOff, other.lateral + pushSign * 3.65)
           );
           sideBySideRoom = true;
           override = true;
@@ -628,55 +677,62 @@ export function updateAIControls(
         }
       }
 
-      // Attacking & DRS-train setup against ALL cars (player & other AI)
-      if (ahead > 7.4 && ahead < 66 && ahead < closestThreatDist && Math.abs(latGap) < 6.4) {
+      // Goal 1 (Win) & Goal 2 (Better Position): Clean slipstream tow & decisive overtake
+      if (ahead > 8.2 && ahead < 70 && ahead < closestThreatDist && Math.abs(latGap) < 6.4) {
         const closingRate = car.speed - other.speed;
         closestThreatDist = ahead;
         attackingClose = true;
-        if (ahead > 22 && absCurv < 0.004 && closingRate < 8.5) {
-          // Sit cleanly in slipstream tow to build DRS-train speed
+        if (ahead > 21 && absCurv < 0.0042 && closingRate < (goalWin ? 10.5 : 8.5)) {
+          // Sit cleanly in slipstream tow to build speed for a pass
           drsTrainTow = true;
           car.aiTargetOffset = Math.max(-safeMaxOff, Math.min(safeMaxOff, other.lateral));
         } else {
-          // Late-braking dive or straight-line overtake on the side with more room
+          // Only pull out into a clear lane so we never swerve into an adjacent car
           const nextCurv = track.curvature[(idx + 16) % n];
-          const insideBias = Math.abs(nextCurv) > 0.003 && (car.rlAggression ?? 0.75) > 0.65 ? -Math.sign(nextCurv) : 0;
+          const insideBias =
+            Math.abs(nextCurv) > 0.003 && (goalWin || (car.rlAggression ?? 0.75) > 0.62)
+              ? -Math.sign(nextCurv)
+              : 0;
           const roomLeft = other.lateral - -safeMaxOff;
           const roomRight = safeMaxOff - other.lateral;
-          const passSign =
-            insideBias !== 0 && ((insideBias > 0 && roomRight > 3.6) || (insideBias < 0 && roomLeft > 3.6))
-              ? insideBias
-              : roomRight > roomLeft + 0.6
-                ? 1
-                : roomLeft > roomRight + 0.6
-                  ? -1
-                  : latGap > 0
-                    ? -1
-                    : 1;
-          car.aiTargetOffset = Math.max(
-            -safeMaxOff,
-            Math.min(safeMaxOff, other.lateral + passSign * 3.9)
-          );
+          const canGoRight = rightClear && roomRight > 3.5;
+          const canGoLeft = leftClear && roomLeft > 3.5;
+          let passSign = 0;
+          if (insideBias > 0 && canGoRight) passSign = 1;
+          else if (insideBias < 0 && canGoLeft) passSign = -1;
+          else if (canGoRight && canGoLeft) passSign = roomRight >= roomLeft ? 1 : -1;
+          else if (canGoRight) passSign = 1;
+          else if (canGoLeft) passSign = -1;
+
+          if (passSign !== 0) {
+            car.aiTargetOffset = Math.max(
+              -safeMaxOff,
+              Math.min(safeMaxOff, other.lateral + passSign * 4.0)
+            );
+          } else {
+            // Both flanks blocked — tuck behind safely and let forward TTC braking protect the nose
+            car.aiTargetOffset = Math.max(-safeMaxOff, Math.min(safeMaxOff, other.lateral));
+          }
         }
         override = true;
       }
 
-      // Defensive positioning: cover inside smoothly without late weaving
+      // Goal 1 (Win): Defend lead/position cleanly on inside without late weaving
       if (
         !override &&
         behind > 9.5 &&
-        behind < 36 &&
+        behind < (goalWin ? 46 : 36) &&
         Math.abs(latGap) < 6.5 &&
-        other.speed > car.speed - 2.2
+        other.speed > car.speed - (goalWin ? 3.2 : 2.2)
       ) {
         const nextCurv = track.curvature[(idx + 18) % n];
         if (Math.abs(nextCurv) > 0.0032) {
           const insideSide = -Math.sign(nextCurv);
-          car.aiTargetOffset = insideSide * Math.min(safeMaxOff, halfW * 0.46);
+          car.aiTargetOffset = insideSide * Math.min(safeMaxOff, halfW * 0.48);
         } else {
           car.aiTargetOffset = Math.max(
             -safeMaxOff,
-            Math.min(safeMaxOff, other.lateral * 0.56)
+            Math.min(safeMaxOff, other.lateral * (goalWin ? 0.64 : 0.56))
           );
         }
         defendingClose = true;
@@ -692,7 +748,7 @@ export function updateAIControls(
   }
 
   const tacticalBlend =
-    sideBySideRoom || yieldingBlueFlag ? 0.96 : attackingClose || defendingClose ? 0.88 : 0.72;
+    sideBySideRoom || yieldingBlueFlag ? 0.96 : attackingClose || defendingClose ? 0.90 : 0.72;
   const blendOffset = car.aiTargetOffset * tacticalBlend + desiredOffset * (1 - tacticalBlend);
 
   // Smart 1-stop / 2-stop pit windows & compound selection (reacts to weather & undercut stagger)
@@ -818,12 +874,16 @@ export function updateAIControls(
     car.throttleActual > 0.55 &&
     Math.abs(car.steerRaw) < (isRain ? 0.24 : 0.38);
 
-  // Tactical ERS deployment: save in calm mid-race stints, push when attacking/defending or in quali
+  // Tactical ERS deployment aligned to AI goals:
+  //   Win / Fighting for better position -> aggressive deployment on straights
+  //   Clear track -> conserve slightly to finish strong with battery reserve
   const ersThreshold = isQualifying
     ? 0.02
-    : attackingClose || defendingClose
-      ? 0.04
-      : Math.max(0.06, Math.min(0.45, setup.ersStraightBias + (car.rlErsSave ?? 0) + (isRain ? 0.08 : 0)));
+    : goalWin && (attackingClose || defendingClose)
+      ? 0.02
+      : attackingClose || defendingClose || goalBetterPos
+        ? 0.05
+        : Math.max(0.08, Math.min(0.42, setup.ersStraightBias + (car.rlErsSave ?? 0) + (isRain ? 0.08 : 0)));
   car.ersActive =
     car.ersCharge > ersThreshold &&
     !yieldingBlueFlag &&
@@ -1388,15 +1448,14 @@ export function stepCarPhysics(
 
   const nextSurfaceBank = _sample.bank;
   {
-    const baseBarrierLat = track.getBarrierOffset() - 0.12;
-
-    let leftWallLat = -baseBarrierLat;
-    let rightWallLat = baseBarrierLat;
-    const pitActiveHere = track.isPitActive[_closestOut.idx] === 1;
+    const idx = _closestOut.idx;
+    let leftWallLat = track.getSmoothedBarrierLat(idx, -1) + 0.14;
+    let rightWallLat = track.getSmoothedBarrierLat(idx, 1) - 0.14;
+    const pitActiveHere = track.isPitActive[idx] === 1;
     const pitSide = track.def.pitSide;
 
     if (pitActiveHere) {
-      const pitOuter = track.pitOffset[_closestOut.idx] + pitSide * 5.2;
+      const pitOuter = track.pitOffset[idx] + pitSide * 5.2;
       if (pitSide < 0) {
         leftWallLat = Math.min(leftWallLat, pitOuter);
       } else {
@@ -1528,6 +1587,19 @@ export function stepCarPhysics(
         hitWZ,
         track.def.environmentType !== 'harbour'
       );
+      // Hard anti-tunneling safety clamp: prevents any car from passing through barriers at high speeds / hairpins
+      const centerLat = (car.x - _sample.x) * wallNx + (car.z - _sample.z) * wallNz;
+      const safeLeft = leftWallLat + halfCarW * 0.92;
+      const safeRight = rightWallLat - halfCarW * 0.92;
+      if (centerLat < safeLeft) {
+        const push = safeLeft - centerLat;
+        car.x += wallNx * push;
+        car.z += wallNz * push;
+      } else if (centerLat > safeRight) {
+        const push = centerLat - safeRight;
+        car.x -= wallNx * push;
+        car.z -= wallNz * push;
+      }
     }
 
     // Solid concrete pit wall separating the main straight from the working pit lane
@@ -1758,11 +1830,14 @@ const _obbContact = { overlap: 0, mtvX: 0, mtvZ: 0, cpX: 0, cpZ: 0 };
 export function resolveCarCollisions(
   cars: CarState[],
   fiaRules = true,
-  outIncidents?: CollisionIncident[]
+  outIncidents?: CollisionIncident[],
+  carCollisionsEnabled = true
 ): number {
   let maxPlayerImpact = 0;
   const incidents = outIncidents ?? _collisionIncidents;
   incidents.length = 0;
+  // Gran Turismo-style Ghost / Pass-Through Mode: zero car-to-car contact physics or penalties
+  if (!carCollisionsEnabled) return 0;
 
   const halfW = 0.99;
   const halfL = 2.48;

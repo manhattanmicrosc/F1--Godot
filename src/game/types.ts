@@ -191,6 +191,7 @@ export interface RaceConfig {
   startTire: TireCompound;
   gridStart: GridStartOption;
   fiaRules: boolean;
+  carCollisions?: boolean; // true = Solid Collisions, false = Ghost / Pass-Through Mode
   isTestingGround?: boolean;
   customLivery?: CustomLiveryConfig;
   weather?: WeatherPreset;
@@ -494,6 +495,8 @@ export interface TelemetrySnapshot {
   ghostDeltaMs?: number | null;
   ghostAvailable?: boolean;
   ghostBestMs?: number;
+  sectorSplitsMs?: [number | null, number | null, number | null];
+  bestSectorSplitsMs?: [number | null, number | null, number | null];
   labDamagePct?: number;
   lapHistory?: LapRecord[];
   freeCamActive?: boolean;
