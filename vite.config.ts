@@ -6,8 +6,10 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   const rootDir = import.meta.dirname;
+  const isGitHubPages = process.env.GITHUB_PAGES === 'true';
+
   return {
-    base: './',
+    base: isGitHubPages ? '/F1--Godot/' : './',
     clearScreen: false,
     envPrefix: ['VITE_', 'TAURI_'],
     plugins: [
