@@ -68,6 +68,7 @@ interface OpeningOverlayProps {
   onChangeConfig: (next: RaceConfig) => void;
   onStartRace: (sessionOverride?: SessionMode) => void;
   onStartTimeTrial: () => void;
+onStartSaltFlatsJump: () => void;
   onStartTestingGround: () => void;
   trainingLabUnlocked: boolean;
   onOpenCampaign: () => void;
@@ -77,8 +78,10 @@ interface OpeningOverlayProps {
 }
 
 type ActivePanel = 'quick' | 'multiplayer' | null;
+const GP_TRACKS = TRACKS.filter(
+  (t) => t.id !== 'proving_ground' && t.id !== 'salt_flats_jump'
+);
 
-const GP_TRACKS = TRACKS.filter((t) => t.id !== 'proving_ground');
 
 export function OpeningOverlay({
   raceConfig,
@@ -87,8 +90,9 @@ export function OpeningOverlay({
   cameraMode,
   onChangeCameraMode,
   onChangeConfig,
-  onStartRace,
+    onStartRace,
   onStartTimeTrial,
+  onStartSaltFlatsJump,
   onStartTestingGround,
   trainingLabUnlocked,
   onOpenCampaign,
@@ -101,10 +105,13 @@ export function OpeningOverlay({
   const selectedTrack = useMemo(
     () =>
       getTrackById(
-        raceConfig.trackId === 'proving_ground' ? 'monza' : raceConfig.trackId
+        raceConfig.trackId === 'proving_ground' || raceConfig.trackId === 'salt_flats_jump'
+          ? 'monza'
+          : raceConfig.trackId
       ),
     [raceConfig.trackId]
   );
+
 
   const activeWeather: WeatherPreset = raceConfig.weather ?? 'golden';
   const weatherMeta =
@@ -280,7 +287,32 @@ export function OpeningOverlay({
             </button>
 
             {/* Test Track & Garage compact skewed row */}
+            {/* Salt Flats & Canyon Leap */}
+            <button
+              type="button"
+              onClick={() => {
+                setActivePanel(null);
+                onStartSaltFlatsJump();
+              }}
+              className="ui-enter-left ui-stagger-4 group flex -skew-x-6 items-center justify-between rounded-[2px] border-l-4 border-orange-400/90 bg-[#0b0e14]/88 px-4 py-2.5 text-left text-white ring-1 ring-white/12 transition duration-150 hover:bg-[#1f1610] hover:ring-orange-400/65"
+            >
+              <span className="flex skew-x-6 items-center gap-3">
+                <Flag className="h-4 w-4 shrink-0 text-orange-400" />
+                <span>
+                  <span className="block font-display text-lg font-bold italic uppercase leading-none tracking-[0.06em]">
+                    Canyon Leap
+                  </span>
+                  <span className="mt-0.5 block text-[9px] font-bold uppercase tracking-[0.16em] text-zinc-400">
+                    Salt Flats · 375 km/h &amp; 76m Ramp
+                  </span>
+                </span>
+              </span>
+              <ChevronRight className="h-4 w-4 skew-x-6 opacity-65 transition duration-150 group-hover:translate-x-1" />
+            </button>
+
+            {/* Test Track & Garage compact skewed row */}
             <div className="grid grid-cols-2 gap-1.5 pt-0.5">
+
               {trainingLabUnlocked ? (
                 <button
                   type="button"

@@ -23,7 +23,7 @@ export interface FastTelemetry {
   drsActive: boolean;
 }
 
-export type CameraMode = 'fpp' | 'halo' | 'tcam' | 'tpp_near' | 'tpp_far' | 'showroom';
+export type CameraMode = 'fpp' | 'halo' | 'tcam' | 'tpp near' | 'tpp far' | 'showroom';
 
 export type TireCompound = 'soft' | 'medium' | 'hard' | 'inter' | 'wet';
 

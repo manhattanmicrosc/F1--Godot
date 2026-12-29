@@ -1810,12 +1810,11 @@ export function buildF1Car(
 
     return tireMesh;
   };
-
   const flPivot = new THREE.Group();
   flPivot.position.set(0.98, 0.36, 1.64);
   const frPivot = new THREE.Group();
   frPivot.position.set(-0.98, 0.36, 1.64);
-  root.add(flPivot, frPivot);
+  bodyGroup.add(flPivot, frPivot);
 
   const flWheel = assembleWheel(
     assets.frontWheelGeo,
@@ -1854,8 +1853,7 @@ export function buildF1Car(
     false,
   );
   rrWheel.position.set(-0.94, 0.365, -1.66);
-  root.add(rlWheel, rrWheel);
-
+  bodyGroup.add(rlWheel, rrWheel);
   // Brake ducts, calipers & glowing ventilated carbon brake discs (hero/player cars)
   const makeDiscMat = () => {
     const m = new THREE.MeshStandardMaterial({
@@ -1881,7 +1879,7 @@ export function buildF1Car(
   if (isHero) {
     flPivot.add(dFL);
     frPivot.add(dFR);
-    root.add(dRL, dRR);
+    bodyGroup.add(dRL, dRR);
 
     const ductFL = new THREE.Mesh(assets.brakeDuctGeo, assets.carbonMat);
     ductFL.position.set(-0.18, 0, 0);
@@ -2178,20 +2176,17 @@ export function buildF1Car(
       child.visible = false;
     }
     bodyGroup.visible = true;
-        const wc = instance.wheelCenters;
+    const wc = instance.wheelCenters;
 
     // 1. Force exact Left/Right symmetry so FL==FR and RL==RR in X, Y, Z
     const frontZ = (wc.fl.z + wc.fr.z) * 0.5;
     const rearZ = (wc.rl.z + wc.rr.z) * 0.5;
     const hubY = Math.max(0.32, Math.min(0.39, (wc.fl.y + wc.fr.y + wc.rl.y + wc.rr.y) * 0.25));
 
-    // 2. Align outer tire walls cleanly (compensate for 0.33m front vs 0.42m rear tire widths)
-    const baseTrackX = Math.max(
-      (Math.abs(wc.fl.x) + Math.abs(wc.fr.x)) * 0.5,
-      (Math.abs(wc.rl.x) + Math.abs(wc.rr.x)) * 0.5
-    );
-    const frontTrackX = baseTrackX + 0.045; // Shifts narrower 0.33m front tire outward so outer faces align
-    const rearTrackX = baseTrackX;          // Wider 0.42m rear tire sits cleanly outside rear drum
+    // 2. Align front & rear track widths cleanly to the .glb drums
+const frontDrumX = (Math.abs(wc.fl.x) + Math.abs(wc.fr.x)) * 0.5;
+const frontTrackX = frontDrumX + 0.04;
+const rearTrackX = frontDrumX + 0.01; // Locks rear tire track directly to front track width
 
     // 3. Unified tire outer radius so all 4 tires sit level on y = 0 ground
     const fScale = hubY / 0.36;
@@ -2212,10 +2207,6 @@ export function buildF1Car(
     rlWheel.position.set(rearTrackX, hubY, rearZ);
     rrWheel.position.set(-rearTrackX, hubY, rearZ);
 
-    flPivot.position.set(wc.fl.x, wc.fl.y, wc.fl.z);
-    frPivot.position.set(wc.fr.x, wc.fr.y, wc.fr.z);
-    rlWheel.position.set(wc.rl.x, wc.rl.y, wc.rl.z);
-    rrWheel.position.set(wc.rr.x, wc.rr.y, wc.rr.z);
     if (steeringWheelGroup) steeringWheelGroup.visible = false;
 
     const ghostMat = root.userData.rb22GhostMaterial as THREE.Material | undefined;

@@ -4501,8 +4501,8 @@ private updateCameraForCar(
     const speedVib = Math.min(0.0085, Math.max(0, (speedKmh - 140) / 220) * 0.0075);
     const vibX = speedVib > 0 ? Math.sin(this.raceElapsed * 42) * speedVib * 0.6 : 0;
     const vibY = speedVib > 0 ? Math.cos(this.raceElapsed * 57) * speedVib : 0;
-    const eyeFwd = 0.44 + camState.headSurge;
-    const eyeUp = 0.74 - Math.max(0, camState.headSurge) * 0.2 + jitterY * 0.45 + vibY;
+    const eyeFwd = 0.42 + camState.headSurge;
+    const eyeUp = 0.77 - Math.max(0, camState.headSurge) * 0.2 + jitterY * 0.45 + vibY;
     const headLat = -p.steerAngle * 0.044;
     cam.position.set(
       pose.x + pfx * eyeFwd + prx * headLat + upX * eyeUp + jitterX * 0.45 + vibX,
@@ -4540,22 +4540,23 @@ private updateCameraForCar(
     cam.lookAt(_camTarget);
     return;
   }
-  if (mode === 'tcam') {
+if (mode === 'tcam') {
     const apexOffset = Math.max(-2.2, Math.min(2.2, p.steerAngle * 4.5));
+    const tcamHeight = 1.68; // Adjust this single value (e.g., 1.55 - 1.85) so banked turns stay centered
     cam.position.set(
-      pose.x - pfx * 0.42 * dirSign + upX * 1.38 + jitterX,
-      pose.y + upY * 1.38 + jitterY,
-      pose.z - pfz * 0.42 * dirSign + upZ * 1.38
+      pose.x - pfx * 0.42 * dirSign + upX * tcamHeight + jitterX,
+      pose.y + upY * tcamHeight + jitterY,
+      pose.z - pfz * 0.42 * dirSign + upZ * tcamHeight
     );
     _camTarget.set(
-      pose.x + pfx * 36 * dirSign + prx * apexOffset + upX * 0.72,
-      pose.y + upY * 0.72,
-      pose.z + pfz * 36 * dirSign + prz * apexOffset + upZ * 0.72
+      pose.x + pfx * 36 * dirSign + prx * apexOffset + upX * 0.92,
+      pose.y + upY * 0.92,
+      pose.z + pfz * 36 * dirSign + prz * apexOffset + upZ * 0.92
     );
     cam.lookAt(_camTarget);
     return;
   }
-  let yawDiff = pose.yaw - camState.yaw;
+let yawDiff = pose.yaw - camState.yaw;
   while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
   while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
   if (input.lookBackHeld || Math.abs(yawDiff) > 1.2) {
@@ -4567,8 +4568,9 @@ private updateCameraForCar(
   const cfx = Math.sin(camState.yaw);
   const cfz = Math.cos(camState.yaw);
   const accelPull = Math.max(-0.2, Math.min(0.42, (speedKmh / 340) * 0.42));
-  const backDist = (mode === 'tpp_near' ? 4.65 : 8.8) + accelPull;
-  const height = mode === 'tpp_near' ? 1.92 : 3.05;
+  const backDist = (mode === 'tpp_near' ? 4.25 : 8.8) + accelPull;
+const height = mode === 'tpp_near' ? 2.55 : 3.05;
+
   cam.position.set(
     pose.x - cfx * backDist * dirSign + upX * height + jitterX,
     pose.y + upY * height + jitterY,

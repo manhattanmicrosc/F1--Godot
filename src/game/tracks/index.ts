@@ -9,6 +9,7 @@ import { PROVING_GROUND_TRACK } from './proving_ground';
 import { SILVERSTONE_TRACK } from './silverstone';
 import { SPA_TRACK } from './spa';
 import { SUZUKA_TRACK } from './suzuka';
+import { SALT_FLATS_JUMP_TRACK } from './jump';
 
 export const TRACKS: TrackDefinition[] = [
   PROVING_GROUND_TRACK,
@@ -21,6 +22,7 @@ export const TRACKS: TrackDefinition[] = [
   MONACO_TRACK,
   SUZUKA_TRACK,
   INTERLAGOS_TRACK,
+  SALT_FLATS_JUMP_TRACK,
 ];
 
 export {
@@ -34,6 +36,7 @@ export {
   MONACO_TRACK,
   SUZUKA_TRACK,
   INTERLAGOS_TRACK,
+  SALT_FLATS_JUMP_TRACK,
 };
 
 export function getTrackById(id: string): TrackDefinition {

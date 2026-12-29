@@ -330,9 +330,33 @@ export default function App() {
     setTrackOutline(engineRef.current?.getTrackOutline() ?? []);
   }, []);
 
+  const handleStartSaltFlatsJump = useCallback(async () => {
+    setSetupOpen(false);
+    setGarageOpen(false);
+    setCampaignOpen(false);
+    const nextCfg: RaceConfig = {
+      ...raceConfigRef.current,
+      trackId: 'salt_flats_jump',
+      isTestingGround: false,
+      twoPlayer: false,
+      sessionMode: 'time_trial',
+      campaignRoundIndex: undefined,
+      laps: 0,
+      fiaRules: false,
+    };
+    raceConfigRef.current = nextCfg;
+    setRaceConfig(nextCfg);
+    saveRaceConfig(nextCfg);
+    engineRef.current?.updateRaceConfig(nextCfg);
+    setActiveChunk('RACE_MODE');
+    await engineRef.current?.startTimeTrial();
+    setTrackOutline(engineRef.current?.getTrackOutline() ?? []);
+  }, []);
+
   const handleResetTimeTrialLap = useCallback(() => {
     engineRef.current?.resetTimeTrialLap();
   }, []);
+
 
   const handleStartCampaignSession = useCallback(
     async (sessionMode: SessionMode, overrideCampaign?: CampaignState) => {
@@ -400,7 +424,6 @@ export default function App() {
     setCampaign(null);
     campaignRef.current = null;
   }, []);
-
   const handleStartTestingGround = useCallback(async () => {
     if (!trainingLabUnlockedRef.current) return;
     setSetupOpen(false);
@@ -445,6 +468,10 @@ export default function App() {
     setBestLaps(loadBestLaps());
     const nextCfg: RaceConfig = {
       ...raceConfigRef.current,
+      trackId:
+        raceConfigRef.current.trackId === 'salt_flats_jump'
+          ? 'monza'
+          : raceConfigRef.current.trackId,
       isTestingGround: false,
       campaignRoundIndex: undefined,
     };
@@ -455,7 +482,6 @@ export default function App() {
     await engineRef.current?.returnToOpening();
     setTrackOutline(engineRef.current?.getTrackOutline() ?? []);
   }, []);
-
   const handleFinishSessionEarly = useCallback(() => {
     engineRef.current?.finishSessionEarly();
   }, []);
@@ -628,7 +654,10 @@ export default function App() {
             onChangeConfig={handleChangeConfig}
             onStartRace={handleStartRace}
             onStartTimeTrial={handleStartTimeTrial}
+            onStartSaltFlatsJump={handleStartSaltFlatsJump}
             onStartTestingGround={handleStartTestingGround}
+
+
             trainingLabUnlocked={trainingLabUnlocked}
             onOpenCampaign={() => setCampaignOpen(true)}
             onOpenSetup={() => setSetupOpen(true)}

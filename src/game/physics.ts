@@ -228,6 +228,8 @@ const TRACK_AI_SETUPS: Record<string, TrackAISetup> = {
   nurburgring: { label: 'High-DF GP', dragMul: 1.04, gripMul: 1.05, paceCornerMul: 1.03, ersStraightBias: 0.12 },
   silverstone: { label: 'Balanced Fast Aero', dragMul: 0.97, gripMul: 1.03, paceCornerMul: 1.03, ersStraightBias: 0.10 },
   nordschleife: { label: 'Endurance Balanced', dragMul: 0.96, gripMul: 1.04, paceCornerMul: 1.02, ersStraightBias: 0.14 },
+salt_flats_jump: { label: 'Salt Flats Low-Drag', dragMul: 0.90, gripMul: 1.02, paceCornerMul: 1.02, ersStraightBias: 0.05 },
+
 };
 
 const DEFAULT_AI_SETUP: TrackAISetup = {
@@ -1658,11 +1660,34 @@ export function stepCarPhysics(
       }
     }
 
-    track.sampleAtS(car.s, _sample);
-    // Exact single-source-of-truth height matching trackBuilder.ts (zero sinking or floating!)
-    const roadY = track.getSurfaceHeightAt(car.s, car.lateral);
+       track.sampleAtS(car.s, _sample);
     const dirDot = nfx * _sample.tx + nfz * _sample.tz;
-    const roadSlopeVy = car.speed * _sample.ty * (dirDot >= 0 ? 1 : -1);
+    const headingSign = dirDot >= 0 ? 1 : -1;
+
+    // Sample road surface height at all 4 wheel contact patches so banked curves & crests never sink tires/wings
+    const invLen = 1 / Math.max(10, track.totalLength);
+    const halfWheelbase = 1.72 * headingSign;
+    const halfTrack = 0.85 * headingSign;
+    const sFront = track.wrapS(car.s + halfWheelbase * invLen);
+    const sRear = track.wrapS(car.s - halfWheelbase * invLen);
+    const latLeft = car.lateral - halfTrack;
+    const latRight = car.lateral + halfTrack;
+
+    const yFL = track.getSurfaceHeightAt(sFront, latLeft);
+    const yFR = track.getSurfaceHeightAt(sFront, latRight);
+    const yRL = track.getSurfaceHeightAt(sRear, latLeft);
+    const yRR = track.getSurfaceHeightAt(sRear, latRight);
+
+    const yCenter = track.getSurfaceHeightAt(car.s, car.lateral);
+    const yQuadAvg = (yFL + yFR + yRL + yRR) * 0.25;
+    // Use the higher of center or 4-wheel average (+8mm clearance) so crests & banked transitions never clip
+    const roadY = Math.max(yCenter, yQuadAvg) + 0.008;
+
+    // True road slope pitch & bank roll across the 4 wheel patches
+    const roadSlopePitch = -Math.atan2((yFL + yFR) * 0.5 - (yRL + yRR) * 0.5, 3.44);
+    const roadBankRoll = Math.atan2((yFR + yRR) * 0.5 - (yFL + yRL) * 0.5, 1.70);
+
+    const roadSlopeVy = car.speed * _sample.ty * headingSign;
     const nextY = car.y + (car.vy ?? 0) * dt;
 
     if (nextY > roadY + 0.045) {
@@ -1684,24 +1709,25 @@ export function stepCarPhysics(
       car.airborne = false;
       car.fallOffset = 0;
     }
+
+    // Keep speedometer strictly coupled to drivetrain longitudinal wheel speed (100% matched with gear & RPM)
+    const ftStep = Math.abs(car.speed) * dt;
+    car.odometerMeters += Number.isFinite(ftStep) ? ftStep : 0;
+    const absSpeedMs = Math.abs(car.speed);
+    car.measuredSpeedMs =
+      absSpeedMs < 0.08 && car.throttleActual < 0.02 ? 0 : absSpeedMs;
+
+    const dynPitch = Math.max(-0.007, Math.min(0.032, -longAccelEst * (longAccelEst > 0 ? 0.0005 : 0.0010)));
+    const targetPitch = roadSlopePitch + dynPitch;
+    const latAccelEst = car.angularVel * vLong;
+    const dynRoll = Math.max(-0.025, Math.min(0.025, latAccelEst * 0.0007));
+    const targetRoll = roadBankRoll - dynRoll;
+    car.pitch += (targetPitch - car.pitch) * Math.min(1, dt * 14);
+    let rollDiff = targetRoll - car.roll;
+    while (rollDiff > Math.PI) rollDiff -= Math.PI * 2;
+    while (rollDiff < -Math.PI) rollDiff += Math.PI * 2;
+    car.roll += rollDiff * Math.min(1, dt * 16);
   }
-
-  // Keep speedometer strictly coupled to drivetrain longitudinal wheel speed (100% matched with gear & RPM)
-  const ftStep = Math.abs(car.speed) * dt;
-  car.odometerMeters += Number.isFinite(ftStep) ? ftStep : 0;
-  const absSpeedMs = Math.abs(car.speed);
-  car.measuredSpeedMs =
-    absSpeedMs < 0.08 && car.throttleActual < 0.02 ? 0 : absSpeedMs;
-
-  const targetPitch = Math.max(-0.045, Math.min(0.045, -longAccelEst * 0.0014));
-  const latAccelEst = car.angularVel * vLong;
-  const targetRoll =
-    nextSurfaceBank - Math.max(-0.055, Math.min(0.055, latAccelEst * 0.0013));
-  car.pitch += (targetPitch - car.pitch) * Math.min(1, dt * 10);
-  let rollDiff = targetRoll - car.roll;
-  while (rollDiff > Math.PI) rollDiff -= Math.PI * 2;
-  while (rollDiff < -Math.PI) rollDiff += Math.PI * 2;
-  car.roll += rollDiff * Math.min(1, dt * 14);
 
   const dotForward = nfx * _sample.tx + nfz * _sample.tz;
   car.wrongWay = dotForward < -0.35 && car.speed > 4;

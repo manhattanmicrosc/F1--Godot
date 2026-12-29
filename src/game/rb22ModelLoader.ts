@@ -71,7 +71,7 @@ export const HINGE_OFFSET = {
   z: 0, // relative to extracted flap trailing edge (flapBox.min.z)
 };
 
-export const DRS_OPEN_ANGLE_RAD = THREE.MathUtils.degToRad(180); // full 180-degree turn when DRS opens
+export const DRS_OPEN_ANGLE_RAD = THREE.MathUtils.degToRad(160); // full 180-degree turn when DRS opens
 
 /**
  * One-time helper that unbolts the upper rear wing DRS flap triangles from the
@@ -290,7 +290,7 @@ function resolveRB22Url(): string {
       ? import.meta.env.BASE_URL
       : './';
   const normalized = base.endsWith('/') ? base : `${base}/`;
-  return `${normalized}models/rb.glb`;
+  return `${normalized}models/rb22.glb`;
 }
 
 let cachedTemplate: BuiltRB22Template | null = null;
@@ -514,11 +514,11 @@ function extractWorldTriangles(
       }
     }
   }
-
   const invV = 1 / (triCount * 3);
   return {
-    name: mesh.name,
+    name: (mesh.parent?.name || '').toLowerCase() === 'rear_flap' ? 'rear_flap' : mesh.name,
     material: mat,
+
     matKind,
     positions,
     normals,
@@ -788,18 +788,19 @@ function buildRiggedTemplateFromGltf(gltf: GLTF): BuiltRB22Template {
   const wheelLocalOuterX: Record<QuadKey, number> = { fl: 0.16, fr: 0.16, rl: 0.20, rr: 0.20 };
   let frontWheelRadius = 0.35;
   let rearWheelRadius = 0.35;
-
   (['fl', 'fr', 'rl', 'rr'] as QuadKey[]).forEach((k) => {
     const b = wheelBoxes[k];
     if (!b.isEmpty()) {
       b.getCenter(wheelCenters[k]);
+      // Pull tire center slightly inboard when derived from thin brake discs so the inner sidewall sits flush against the drum
+      if (!outerTireMesh) {
+        const inwardShift = k === 'fl' || k === 'fr' ? 0.0578 : 0.058;
+        wheelCenters[k].x += wheelCenters[k].x >= 0 ? -inwardShift : inwardShift;
+      }
     }
   });
 
-  // Measure baked-in static negative camber angle around Z for each wheel from the outer tire vertices.
-  // rb22.glb models authentic ~-2.7 deg front camber; if we spin a tilted wheel around world X, it wobbles!
-  // We mount each wheel inside a static camber tilt group (+camberRad) and un-rotate its vertices (-camberRad),
-  // preserving the exact visual stance while guaranteeing 0.000 mm wobble on the true spindle axis.
+
   if (outerTireMesh) {
     const p = outerTireMesh.positions;
     const vertCount = outerTireMesh.triCount * 3;
@@ -1006,12 +1007,39 @@ function buildRiggedTemplateFromGltf(gltf: GLTF): BuiltRB22Template {
   const mirrorL = new THREE.Group();
   mirrorL.name = 'mirror_l';
   root.add(mirrorL);
-
   const mirrorR = new THREE.Group();
   mirrorR.name = 'mirror_r';
   root.add(mirrorR);
+  const rearFlapParts = extracted.filter((r) => (r.name || '').toLowerCase() === 'rear_flap');
+  let flapHinge: THREE.Vector3 | null = null;
+  if (rearFlapParts.length > 0) {
+    let minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (const part of rearFlapParts) {
+      const p = part.positions;
+      const vc = part.triCount * 3;
+      for (let i = 0; i < vc; i++) {
+        const vy = p[i * 3 + 1];
+        const vz = p[i * 3 + 2];
+        if (vz < carMinZ + 0.75 && vy > 0.65) {
+          if (vy < minY) minY = vy;
+          if (vy > maxY) maxY = vy;
+          if (vz < minZ) minZ = vz;
+          if (vz > maxZ) maxZ = vz;
+        }
+      }
+    }
+    // Pivot right at the bottom leading edge so an 80° turn lifts strictly upward (+Y)
+    // Center Y and center Z pivot flips the slanted flap in-place into a flat horizontal wing above the mainplane
+    // Slightly higher (+Y) and forward (+Z toward nose) pivot places the open flat wing higher and closer to the nose
+    const midY = Number.isFinite(minY) && Number.isFinite(maxY) ? (minY + maxY) * 0.5 : 0.94;
+    const midZ = Number.isFinite(minZ) && Number.isFinite(maxZ) ? (minZ + maxZ) * 0.5 : carMinZ + 0.11;
+    const hingeY = midY + 0.035; // Increase for more height after rotation (e.g., 0.04 or 0.05)
+    const hingeZ = Math.min(midZ + 0.03, Number.isFinite(minZ) ? minZ + 0.14 : carMinZ + 0.14); // Toward nose (+Z)
+    flapHinge = new THREE.Vector3(0, hingeY, hingeZ);
+  }
 
   const wheelGroups: Record<QuadKey, THREE.Group> = {
+
     fl: wheelFL,
     fr: wheelFR,
     rl: wheelRL,
@@ -1101,29 +1129,19 @@ function buildRiggedTemplateFromGltf(gltf: GLTF): BuiltRB22Template {
     }
 
     // 4a-2. Auto-detect separated rear wing DRS flap (rear-top elevated wide mesh, e.g. Object_8.003)
-    const isSeparatedRearFlap =
-      raw.matKind !== 'rear_light' &&
-      raw.matKind !== 'mirror' &&
-      szX > 0.65 &&
-      szY < 0.42 &&
-      szZ < 0.65 &&
-      raw.cz < carMinZ + 0.85 &&
-      raw.cy > carMaxY - 0.55;
-    if (isSeparatedRearFlap) {
-      const hingeX = raw.cx;
-      const hingeY = raw.maxY;
-      const hingeZ = raw.minZ;
+        // 4a-2. Detect separated rear_wing DRS flap by name or rear-top bounds, pivoting in-place so 180° flip stays tucked between endplates
+       // 4a-2. Hardcoded exact node name detection for the movable DRS flap ("rear_flap")
+    const isSeparatedRearFlap = rawNameLower === 'rear_flap';
+
+    if (isSeparatedRearFlap && flapHinge) {
       if (!separatedDrsPivot) {
         separatedDrsPivot = new THREE.Group();
         separatedDrsPivot.name = 'DRS_Flap_Pivot';
-        separatedDrsPivot.position.set(hingeX, hingeY, hingeZ);
+        separatedDrsPivot.position.copy(flapHinge);
         root.add(separatedDrsPivot);
       }
-      const px = separatedDrsPivot.position.x;
-      const py = separatedDrsPivot.position.y;
-      const pz = separatedDrsPivot.position.z;
       const idxs = Array.from({ length: raw.triCount }, (_, i) => i);
-      const geo = buildGeometrySubset(raw, idxs, px, py, pz);
+      const geo = buildGeometrySubset(raw, idxs, flapHinge.x, flapHinge.y, flapHinge.z);
       if (geo) {
         const fm = makeMesh(geo, raw.material, `drs_flap_${raw.name}`);
         fm.userData.rb22MatKind = raw.matKind;
@@ -1133,10 +1151,16 @@ function buildRiggedTemplateFromGltf(gltf: GLTF): BuiltRB22Template {
     }
 
     // 4b. Steering wheel assembly (only meshes located in the cockpit steering zone)
+      // 4b. Steering wheel assembly (only meshes centered in the cockpit steering zone)
     const isSteeringAssembly =
       raw.matKind === 'steering' ||
       raw.matKind === 'lcd' ||
-      (raw.cz > 0.56 && raw.cz < 0.88 && raw.cy > 0.50 && raw.cy < 0.78 && Math.abs(raw.maxX - raw.minX) < 0.36);
+      (Math.abs(raw.cx) < 0.12 &&
+        raw.cz > 0.56 &&
+        raw.cz < 0.88 &&
+        raw.cy > 0.50 &&
+        raw.cy < 0.78 &&
+        Math.abs(raw.maxX - raw.minX) < 0.36);
 
     if (isSteeringAssembly) {
       const idxs = Array.from({ length: raw.triCount }, (_, i) => i);
@@ -1303,20 +1327,20 @@ export function preloadRB22Model(): Promise<BuiltRB22Template | null> {
         (loaded) => resolve(loaded),
         undefined,
         (err) => {
-          console.warn('[RB22Loader] Failed to load models/rb.glb:', err);
+          console.warn('[RB22Loader] Failed to load models/rb22.glb:', err);
           resolve(null);
         }
       );
     });
 
     if (!gltf) return null;
-    try {
+        try {
       const template = buildRiggedTemplateFromGltf(gltf);
-      // Run strictly ONCE at startup before compileAsync() and warm-up frames
-      buildMovableDRSFlap(template.scene);
+      // buildMovableDRSFlap(template.scene);
       cachedTemplate = template;
       return template;
-    } catch (err) {
+    }
+catch (err) {
       console.warn('[RB22Loader] Failed to rig rb22.glb:', err);
       return null;
     }
