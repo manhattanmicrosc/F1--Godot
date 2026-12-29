@@ -15,6 +15,7 @@ export interface RB22CarInstance {
   steeringWheel: THREE.Object3D | null;
   steeringScreen: SteeringWheelScreen | null;
   rearWingFlap: THREE.Object3D | null;
+  drsPivot: THREE.Group | null;
   frontWingL: THREE.Object3D | null;
   frontWingR: THREE.Object3D | null;
   rearEndplateL: THREE.Object3D | null;
@@ -22,8 +23,10 @@ export interface RB22CarInstance {
   mirrorL: THREE.Object3D | null;
   mirrorR: THREE.Object3D | null;
   mirrorGlassMeshes: THREE.Mesh[];
-  brakeDiscMats: THREE.MeshPhysicalMaterial[];
-  rearLightMats: THREE.MeshPhysicalMaterial[];
+  brakeDiscMats: THREE.MeshStandardMaterial[];
+  rearLightMats: Array<THREE.MeshStandardMaterial | THREE.MeshLambertMaterial>;
+  clearLedMats: Array<THREE.MeshStandardMaterial | THREE.MeshLambertMaterial>;
+  interiorObjects: THREE.Object3D[];
   tireCompoundMat: THREE.MeshStandardMaterial | null;
   clonedMaterials: THREE.Material[];
   dispose: () => void;
@@ -31,10 +34,231 @@ export interface RB22CarInstance {
 
 interface BuiltRB22Template {
   scene: THREE.Group;
+  aiScene: THREE.Group;
   lcdLocalPos: THREE.Vector3 | null;
   lcdSize: THREE.Vector2;
   lcdQuat: THREE.Quaternion;
   frontDiscIdx: Set<number>;
+}
+
+// ---------------------------------------------------------------------------
+// Easy-to-tweak constants for the one-time player-car movable DRS flap split
+// ---------------------------------------------------------------------------
+export const FLAP_BOUNDS = {
+  rearLengthFrac: 0.14, // rear ~14% of car length
+  topHeightFrac: 0.25,  // top ~25% of car height
+  innerWidthFrac: 0.48, // inner ~48% of car width (keeps side endplates static)
+};
+
+export const HINGE_OFFSET = {
+  x: 0,
+  y: 0, // relative to extracted flap top edge (flapBox.max.y)
+  z: 0, // relative to extracted flap trailing edge (flapBox.min.z)
+};
+
+export const DRS_OPEN_ANGLE_RAD = -THREE.MathUtils.degToRad(28); // ~28 degrees upward
+
+/**
+ * One-time helper that unbolts the upper rear wing DRS flap triangles from the
+ * player car's static meshes and re-bolts them onto a `DRS_Flap_Pivot` group.
+ * Guarded by `carRoot.userData.drsBuilt = true` so chunk switches or restarts
+ * never re-run the triangle split. Runs strictly on the player car at startup.
+ */
+export function buildMovableDRSFlap(carRoot: THREE.Object3D): THREE.Group | null {
+  if (carRoot.userData.drsBuilt) {
+    const existing = carRoot.getObjectByName('DRS_Flap_Pivot');
+    return existing instanceof THREE.Group ? existing : null;
+  }
+
+  carRoot.updateMatrixWorld(true);
+  const carBox = new THREE.Box3().setFromObject(carRoot);
+  if (carBox.isEmpty()) return null;
+
+  const lengthZ = carBox.max.z - carBox.min.z;
+  const heightY = carBox.max.y - carBox.min.y;
+  const widthX = carBox.max.x - carBox.min.x;
+  const centerX = (carBox.min.x + carBox.max.x) * 0.5;
+
+  // Rear ~14% of length, top ~25% of height, inner ~48% of width
+  const zMin = carBox.min.z;
+  const zMax = carBox.min.z + lengthZ * FLAP_BOUNDS.rearLengthFrac;
+  const yMin = carBox.max.y - heightY * FLAP_BOUNDS.topHeightFrac;
+  const yMax = carBox.max.y;
+  const halfInnerW = widthX * (FLAP_BOUNDS.innerWidthFrac * 0.5);
+
+  const carInvMatrix = new THREE.Matrix4().copy(carRoot.matrixWorld).invert();
+  const toCarLocal = new THREE.Matrix4();
+  const vA = new THREE.Vector3();
+  const vB = new THREE.Vector3();
+  const vC = new THREE.Vector3();
+  const centroid = new THREE.Vector3();
+  const flapBox = new THREE.Box3();
+
+  interface ExtractedFlapPart {
+    material: THREE.Material | THREE.Material[];
+    positions: number[];
+    normals: number[];
+    uvs: number[];
+    hasNormal: boolean;
+    hasUv: boolean;
+    name: string;
+    matKind?: unknown;
+  }
+
+  const extractedParts: ExtractedFlapPart[] = [];
+  const meshesToScan: THREE.Mesh[] = [];
+
+  carRoot.traverse((obj) => {
+    if (!(obj as THREE.Mesh).isMesh) return;
+    const mesh = obj as THREE.Mesh;
+    if (mesh.userData.isCompoundRing) return;
+    if (mesh.userData.rb22MatKind === 'rear_light') return;
+    if (mesh.name.toLowerCase().includes('rw_ep_')) return;
+    if (mesh.name.toLowerCase().includes('wheel_')) return;
+    if (mesh.name.toLowerCase().includes('disc_')) return;
+    if (mesh.name.toLowerCase().includes('sw_')) return;
+    meshesToScan.push(mesh);
+  });
+
+  for (const mesh of meshesToScan) {
+    const geo = mesh.geometry;
+    const posAttr = geo.getAttribute('position');
+    if (!posAttr) continue;
+
+    const nrmAttr = geo.getAttribute('normal');
+    const uvAttr = geo.getAttribute('uv');
+    const indexAttr = geo.getIndex();
+    const triCount = Math.floor((indexAttr ? indexAttr.count : posAttr.count) / 3);
+    if (triCount <= 0) continue;
+
+    toCarLocal.multiplyMatrices(carInvMatrix, mesh.matrixWorld);
+
+    const keepIndices: number[] = [];
+    const flapPositions: number[] = [];
+    const flapNormals: number[] = [];
+    const flapUvs: number[] = [];
+    let extractedAny = false;
+
+    const nMat = new THREE.Matrix3().getNormalMatrix(toCarLocal);
+
+    for (let t = 0; t < triCount; t++) {
+      const i0 = indexAttr ? indexAttr.getX(t * 3) : t * 3;
+      const i1 = indexAttr ? indexAttr.getX(t * 3 + 1) : t * 3 + 1;
+      const i2 = indexAttr ? indexAttr.getX(t * 3 + 2) : t * 3 + 2;
+
+      vA.set(posAttr.getX(i0), posAttr.getY(i0), posAttr.getZ(i0)).applyMatrix4(toCarLocal);
+      vB.set(posAttr.getX(i1), posAttr.getY(i1), posAttr.getZ(i1)).applyMatrix4(toCarLocal);
+      vC.set(posAttr.getX(i2), posAttr.getY(i2), posAttr.getZ(i2)).applyMatrix4(toCarLocal);
+
+      centroid.set(
+        (vA.x + vB.x + vC.x) / 3,
+        (vA.y + vB.y + vC.y) / 3,
+        (vA.z + vB.z + vC.z) / 3
+      );
+
+      const inFlapZone =
+        centroid.z >= zMin &&
+        centroid.z <= zMax &&
+        centroid.y >= yMin &&
+        centroid.y <= yMax &&
+        Math.abs(centroid.x - centerX) <= halfInnerW;
+
+      if (inFlapZone) {
+        extractedAny = true;
+        flapBox.expandByPoint(vA);
+        flapBox.expandByPoint(vB);
+        flapBox.expandByPoint(vC);
+
+        flapPositions.push(vA.x, vA.y, vA.z, vB.x, vB.y, vB.z, vC.x, vC.y, vC.z);
+
+        if (nrmAttr) {
+          vA.set(nrmAttr.getX(i0), nrmAttr.getY(i0), nrmAttr.getZ(i0)).applyMatrix3(nMat).normalize();
+          vB.set(nrmAttr.getX(i1), nrmAttr.getY(i1), nrmAttr.getZ(i1)).applyMatrix3(nMat).normalize();
+          vC.set(nrmAttr.getX(i2), nrmAttr.getY(i2), nrmAttr.getZ(i2)).applyMatrix3(nMat).normalize();
+          flapNormals.push(vA.x, vA.y, vA.z, vB.x, vB.y, vB.z, vC.x, vC.y, vC.z);
+        }
+
+        if (uvAttr) {
+          flapUvs.push(
+            uvAttr.getX(i0), uvAttr.getY(i0),
+            uvAttr.getX(i1), uvAttr.getY(i1),
+            uvAttr.getX(i2), uvAttr.getY(i2)
+          );
+        }
+      } else {
+        keepIndices.push(i0, i1, i2);
+      }
+    }
+
+    if (extractedAny) {
+      // Remove extracted flap triangles from static car mesh index buffer (zero overlap / z-fighting)
+      geo.setIndex(keepIndices);
+      geo.computeBoundingSphere();
+
+      extractedParts.push({
+        material: mesh.material,
+        positions: flapPositions,
+        normals: flapNormals,
+        uvs: flapUvs,
+        hasNormal: Boolean(nrmAttr),
+        hasUv: Boolean(uvAttr),
+        name: `drs_flap_${mesh.name || 'part'}`,
+        matKind: mesh.userData.rb22MatKind,
+      });
+    }
+  }
+
+  // Mark guarded even if model had no flap triangles in zone so we never rescan
+  carRoot.userData.drsBuilt = true;
+
+  if (extractedParts.length === 0 || flapBox.isEmpty()) {
+    return null;
+  }
+
+  // Position pivot at upper-rear trailing edge of the extracted flap
+  const drsPivot = new THREE.Group();
+  drsPivot.name = 'DRS_Flap_Pivot';
+  drsPivot.position.set(
+    (flapBox.min.x + flapBox.max.x) * 0.5 + HINGE_OFFSET.x,
+    flapBox.max.y + HINGE_OFFSET.y,
+    flapBox.min.z + HINGE_OFFSET.z
+  );
+  carRoot.add(drsPivot);
+
+  const px = drsPivot.position.x;
+  const py = drsPivot.position.y;
+  const pz = drsPivot.position.z;
+
+  for (const part of extractedParts) {
+    const posArr = new Float32Array(part.positions.length);
+    for (let i = 0; i < part.positions.length; i += 3) {
+      posArr[i] = part.positions[i] - px;
+      posArr[i + 1] = part.positions[i + 1] - py;
+      posArr[i + 2] = part.positions[i + 2] - pz;
+    }
+
+    const flapGeo = new THREE.BufferGeometry();
+    flapGeo.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+    if (part.hasNormal && part.normals.length === posArr.length) {
+      flapGeo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(part.normals), 3));
+    } else {
+      flapGeo.computeVertexNormals();
+    }
+    if (part.hasUv && part.uvs.length === (posArr.length / 3) * 2) {
+      flapGeo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(part.uvs), 2));
+    }
+
+    const flapMesh = new THREE.Mesh(flapGeo, part.material);
+    flapMesh.name = part.name;
+    flapMesh.castShadow = false;
+    flapMesh.receiveShadow = false;
+    if (part.matKind !== undefined) {
+      flapMesh.userData.rb22MatKind = part.matKind;
+    }
+    drsPivot.add(flapMesh);
+  }
+
+  return drsPivot;
 }
 
 const COMPOUND_COLOR: Record<TireCompound, number> = {
@@ -57,10 +281,52 @@ function resolveRB22Url(): string {
 let cachedTemplate: BuiltRB22Template | null = null;
 let loadPromise: Promise<BuiltRB22Template | null> | null = null;
 
-// Cache upgraded physical base materials per template material so Red Bull cars share them
-const physicalBaseCache = new WeakMap<THREE.Material, THREE.MeshPhysicalMaterial>();
+// Cache lightweight stripped materials for hero car (zero clearcoat, zero normalMap, low envMapIntensity)
+const physicalBaseCache = new WeakMap<THREE.Material, THREE.MeshStandardMaterial>();
+// Cache ultra-fast MeshLambertMaterial for AI cars (shared across all opponents)
+const aiSimpleBaseCache = new WeakMap<THREE.Material, THREE.MeshLambertMaterial>();
+const aiTeamColorCache = new Map<string, THREE.MeshLambertMaterial>();
 
-// Shared subtle tire compound stripe ring geometries (built once, reused on all 28 cars)
+/** Returns true for high-poly interior/cockpit/suspension/decal sub-meshes stripped from AI cars (Object_15..Object_29 + steering wheel). */
+function isStrippedAIMeshName(meshName: string, matKind: MaterialKind): boolean {
+  if (/object_(1[5-9]|2[0-9])(\b|_|$)/i.test(meshName)) return true;
+  if (matKind === 'steering' || matKind === 'lcd' || matKind === 'decals' || matKind === 'number' || matKind === 'mirror' || matKind === 'glass') {
+    return true;
+  }
+  const n = meshName.toLowerCase();
+  if (n.includes('cinture') || n.includes('seatbelt') || n.includes('steeringwheel')) return true;
+  return false;
+}
+
+/** Returns true for hero interior/cockpit objects hidden when driving in TPP mode. */
+function isHeroInteriorMesh(meshName: string, matKind: MaterialKind): boolean {
+  if (/object_(1[5-9]|2[0-9])(\b|_|$)/i.test(meshName)) return true;
+  if (matKind === 'steering' || matKind === 'lcd') return true;
+  const n = meshName.toLowerCase();
+  if (n.includes('cinture') || n.includes('seatbelt') || n.includes('sw_') || n.includes('rb22_live_lcd')) return true;
+  return false;
+}
+
+function makeAISimpleMaterial(
+  orig: THREE.MeshStandardMaterial,
+  overrideColor?: THREE.Color,
+  clearMap = false
+): THREE.MeshLambertMaterial {
+  const m = new THREE.MeshLambertMaterial({
+    name: orig.name,
+    color: overrideColor ? overrideColor.clone() : orig.color.clone(),
+    map: clearMap ? null : orig.map,
+    side: orig.side,
+    transparent: orig.transparent,
+    opacity: orig.opacity,
+    alphaTest: orig.alphaTest,
+    depthWrite: orig.depthWrite,
+  });
+  if (m.map) m.map.colorSpace = THREE.SRGBColorSpace;
+  return m;
+}
+
+// Shared subtle tire compound stripe ring geometries (built once, reused on all cars)
 let sharedFrontStripeGeo: THREE.TorusGeometry | null = null;
 let sharedRearStripeGeo: THREE.TorusGeometry | null = null;
 
@@ -122,19 +388,18 @@ function upgradeToPhysicalMaterial(
     side?: THREE.Side;
     depthWrite?: boolean;
   }
-): THREE.MeshPhysicalMaterial {
-  const m = new THREE.MeshPhysicalMaterial({
+): THREE.MeshStandardMaterial {
+  // Integrated-GPU safe material: ALWAYS force clearcoat = 0, normalMap = null, envMapIntensity = 0.3
+  const m = new THREE.MeshStandardMaterial({
     name: orig.name,
     color: opts?.overrideColor ? opts.overrideColor.clone() : orig.color.clone(),
     map: opts?.clearMap ? null : orig.map,
-    normalMap: orig.normalMap,
-    normalScale: orig.normalScale.clone(),
-    roughnessMap: orig.roughnessMap,
-    roughness: opts?.roughness ?? orig.roughness,
-    metalnessMap: orig.metalnessMap,
-    metalness: opts?.metalness ?? orig.metalness,
-    aoMap: orig.aoMap,
-    aoMapIntensity: orig.aoMapIntensity,
+    normalMap: null,
+    roughnessMap: null,
+    roughness: opts?.roughness ?? Math.max(0.28, orig.roughness),
+    metalnessMap: null,
+    metalness: opts?.metalness ?? Math.min(0.45, orig.metalness),
+    aoMap: null,
     emissive: orig.emissive.clone(),
     emissiveMap: orig.emissiveMap,
     emissiveIntensity: orig.emissiveIntensity,
@@ -145,11 +410,7 @@ function upgradeToPhysicalMaterial(
     side: opts?.side ?? orig.side,
     depthWrite: opts?.depthWrite ?? orig.depthWrite,
     vertexColors: orig.vertexColors,
-    clearcoat: opts?.clearcoat ?? 0,
-    clearcoatRoughness: opts?.clearcoatRoughness ?? 0.1,
-    ior: opts?.ior ?? 1.5,
-    reflectivity: 0.9,
-    envMapIntensity: opts?.envMapIntensity ?? 1.35,
+    envMapIntensity: 0.3,
   });
   if (m.map) m.map.colorSpace = THREE.SRGBColorSpace;
   if (m.emissiveMap) m.emissiveMap.colorSpace = THREE.SRGBColorSpace;
@@ -793,7 +1054,6 @@ function buildRiggedTemplateFromGltf(gltf: GLTF): BuiltRB22Template {
       continue;
     }
 
-    const bFlap: number[] = [];
     const bRweL: number[] = [];
     const bRweR: number[] = [];
     const bFwL: number[] = [];
@@ -809,8 +1069,6 @@ function buildRiggedTemplateFromGltf(gltf: GLTF): BuiltRB22Template {
       if (cz < rearWingZ && cy > 0.36 && Math.abs(cx) > rearEndplateX) {
         if (cx >= 0) bRweL.push(t);
         else bRweR.push(t);
-      } else if (cz < rearFlapZ && cy > rearFlapY && Math.abs(cx) <= rearEndplateX) {
-        bFlap.push(t);
       } else if (cz > frontWingZ && cy < frontWingMaxY && Math.abs(cx) > 0.14) {
         if (cx >= 0) bFwL.push(t);
         else bFwR.push(t);
@@ -827,7 +1085,7 @@ function buildRiggedTemplateFromGltf(gltf: GLTF): BuiltRB22Template {
       parent.add(m);
     };
 
-    addPart(bFlap, rearWingFlap, rearFlapPivot.x, rearFlapPivot.y, rearFlapPivot.z, 'rw_flap');
+    // Upper rear wing flap stays in static chassis here; buildMovableDRSFlap() extracts it ONCE at startup
     addPart(bRweL, rearEndplateL, rwePivotL.x, rwePivotL.y, rwePivotL.z, 'rw_ep_l');
     addPart(bRweR, rearEndplateR, rwePivotR.x, rwePivotR.y, rwePivotR.z, 'rw_ep_r');
     addPart(bFwL, frontWingL, fwPivotL.x, fwPivotL.y, fwPivotL.z, 'fw_l');
@@ -856,8 +1114,83 @@ function buildRiggedTemplateFromGltf(gltf: GLTF): BuiltRB22Template {
     ? lcdLocalPos.clone().sub(swPivot).add(new THREE.Vector3(0, 0, -0.0035))
     : null;
 
+  // Build stripped AI RB22 template: removes Object_15..Object_29 + cockpit steering wheel,
+  // skips aero splitting to cut draw calls drastically, keeps wheels rotatable & lightweight.
+  const aiRoot = new THREE.Group();
+  aiRoot.name = 'rb22_ai_root';
+  const aiChassis = new THREE.Group();
+  aiChassis.name = 'ai_chassis';
+  aiRoot.add(aiChassis);
+  const aiWheelFL = new THREE.Group();
+  aiWheelFL.name = 'wheel_fl';
+  aiWheelFL.position.copy(wheelCenters.fl);
+  const aiWheelFR = new THREE.Group();
+  aiWheelFR.name = 'wheel_fr';
+  aiWheelFR.position.copy(wheelCenters.fr);
+  const aiWheelRL = new THREE.Group();
+  aiWheelRL.name = 'wheel_rl';
+  aiWheelRL.position.copy(wheelCenters.rl);
+  const aiWheelRR = new THREE.Group();
+  aiWheelRR.name = 'wheel_rr';
+  aiWheelRR.position.copy(wheelCenters.rr);
+  aiRoot.add(aiWheelFL, aiWheelFR, aiWheelRL, aiWheelRR);
+  const aiWheelGroups: Record<QuadKey, THREE.Group> = {
+    fl: aiWheelFL,
+    fr: aiWheelFR,
+    rl: aiWheelRL,
+    rr: aiWheelRR,
+  };
+
+  for (const raw of extracted) {
+    if (isStrippedAIMeshName(raw.name, raw.matKind)) continue;
+    // Also skip tiny brake discs on AI cars (not visible at racing speed)
+    if (raw.matKind === 'disc') continue;
+    // Skip high-poly wheel hubs on AI cars (>22k tris inside dark rims)
+    if (raw.matKind === 'wheel_hub') continue;
+
+    if (raw.matKind === 'tire') {
+      const p = raw.positions;
+      const buckets: Record<QuadKey, number[]> = { fl: [], fr: [], rl: [], rr: [] };
+      for (let t = 0; t < raw.triCount; t++) {
+        const o = t * 9;
+        const cx = (p[o] + p[o + 3] + p[o + 6]) / 3;
+        const cz = (p[o + 2] + p[o + 5] + p[o + 8]) / 3;
+        const key: QuadKey = cz >= 0 ? (cx >= 0 ? 'fl' : 'fr') : (cx >= 0 ? 'rl' : 'rr');
+        buckets[key].push(t);
+      }
+      (['fl', 'fr', 'rl', 'rr'] as QuadKey[]).forEach((k) => {
+        const idxs = buckets[k];
+        if (!idxs.length) return;
+        const wc = wheelCenters[k];
+        const geo = buildGeometrySubset(raw, idxs, wc.x, wc.y, wc.z, -wheelCamberRad[k]);
+        if (!geo) return;
+        const m = makeMesh(geo, raw.material, `ai_wheel_${k}`);
+        m.castShadow = false;
+        m.receiveShadow = false;
+        m.userData.rb22MatKind = raw.matKind;
+        aiWheelGroups[k].add(m);
+      });
+      continue;
+    }
+
+    const idxs = Array.from({ length: raw.triCount }, (_, i) => i);
+    const geo = buildGeometrySubset(raw, idxs);
+    if (!geo) continue;
+    const m = makeMesh(geo, raw.material, `ai_${raw.name}`);
+    m.castShadow = false;
+    m.receiveShadow = false;
+    m.userData.rb22MatKind = raw.matKind;
+    aiChassis.add(m);
+  }
+
+  addCompoundRing(aiWheelFL, sharedFrontStripeGeo, frontOffsetX, 'compound_ring_fl');
+  addCompoundRing(aiWheelFR, sharedFrontStripeGeo, -frontOffsetX, 'compound_ring_fr');
+  addCompoundRing(aiWheelRL, sharedRearStripeGeo, rearOffsetX, 'compound_ring_rl');
+  addCompoundRing(aiWheelRR, sharedRearStripeGeo, -rearOffsetX, 'compound_ring_rr');
+
   return {
     scene: root,
+    aiScene: aiRoot,
     lcdLocalPos: localLcdOffset,
     lcdSize,
     lcdQuat,
@@ -909,6 +1242,8 @@ export function preloadRB22Model(): Promise<BuiltRB22Template | null> {
     if (!gltf) return null;
     try {
       const template = buildRiggedTemplateFromGltf(gltf);
+      // Run strictly ONCE on the player car template before compileAsync() and warm-up frames
+      buildMovableDRSFlap(template.scene);
       cachedTemplate = template;
       return template;
     } catch (err) {
@@ -941,7 +1276,8 @@ export function createRB22InstanceFromGltf(
   }
 ): RB22CarInstance {
   const root = new THREE.Group();
-  const model = template.scene.clone(true);
+  const isHeroCar = Boolean(options?.isHero);
+  const model = (isHeroCar ? template.scene : template.aiScene).clone(true);
   root.add(model);
 
   const primaryColor = new THREE.Color(team.primaryColor);
@@ -952,78 +1288,63 @@ export function createRB22InstanceFromGltf(
   const isMetallic = team.chassisStyle === 'metallic';
 
   const clonedMaterials: THREE.Material[] = [];
-  const rearLightMats: THREE.MeshPhysicalMaterial[] = [];
-  const brakeDiscMats: THREE.MeshPhysicalMaterial[] = [];
+  const rearLightMats: Array<THREE.MeshStandardMaterial | THREE.MeshLambertMaterial> = [];
+  const clearLedMats: Array<THREE.MeshStandardMaterial | THREE.MeshLambertMaterial> = [];
+  const brakeDiscMats: THREE.MeshStandardMaterial[] = [];
   const mirrorGlassMeshes: THREE.Mesh[] = [];
+  const interiorObjects: THREE.Object3D[] = [];
   const matCache = new Map<THREE.Material, THREE.Material>();
 
-  // Per-car Pirelli tire compound sidewall stripe material
+  // Per-car Pirelli tire compound sidewall stripe material (zero normalMap, low envMapIntensity)
   const tireCompoundMat = new THREE.MeshStandardMaterial({
     color: COMPOUND_COLOR[options?.compound ?? 'soft'],
-    roughness: 0.45,
-    metalness: 0.08,
+    roughness: 0.5,
+    metalness: 0.05,
+    envMapIntensity: 0.3,
   });
   clonedMaterials.push(tireCompoundMat);
 
-  const getSharedPhysical = (orig: THREE.MeshStandardMaterial): THREE.MeshPhysicalMaterial => {
+  const getSharedPhysical = (orig: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial => {
     const cached = physicalBaseCache.get(orig);
     if (cached) return cached;
 
     const kind = classifyMaterial(orig.name || '');
-    let built: THREE.MeshPhysicalMaterial;
+    let built: THREE.MeshStandardMaterial;
 
     if (kind === 'paint' || kind === 'secondary' || kind === 'detail') {
       built = upgradeToPhysicalMaterial(orig, {
-        clearcoat: isMatte ? 0.25 : 1.0,
-        clearcoatRoughness: isMatte ? 0.34 : 0.08,
-        envMapIntensity: 1.55,
-        ior: 1.54,
+        roughness: isMatte ? 0.52 : 0.28,
+        metalness: isMetallic ? 0.45 : 0.14,
       });
     } else if (kind === 'carbon') {
       built = upgradeToPhysicalMaterial(orig, {
-        clearcoat: 0.48,
-        clearcoatRoughness: 0.26,
-        envMapIntensity: 1.18,
-        ior: 1.5,
+        roughness: 0.46,
+        metalness: 0.18,
       });
     } else if (kind === 'mirror') {
       built = upgradeToPhysicalMaterial(orig, {
         overrideColor: new THREE.Color(0xdde8f5),
         clearMap: true,
-        roughness: 0.04,
-        metalness: 1.0,
-        clearcoat: 1.0,
-        clearcoatRoughness: 0.02,
-        envMapIntensity: 2.1,
-        ior: 1.6,
+        roughness: 0.08,
+        metalness: 0.9,
       });
     } else if (kind === 'glass') {
       built = upgradeToPhysicalMaterial(orig, {
-        clearcoat: 1.0,
-        clearcoatRoughness: 0.03,
-        roughness: Math.min(orig.roughness, 0.08),
-        envMapIntensity: 1.9,
-        ior: 1.56,
+        roughness: 0.14,
+        metalness: 0.1,
       });
     } else if (kind === 'tire') {
       built = upgradeToPhysicalMaterial(orig, {
-        clearcoat: 0.0,
-        roughness: Math.max(orig.roughness, 0.82),
+        roughness: Math.max(orig.roughness, 0.84),
         metalness: 0.0,
-        envMapIntensity: 0.55,
       });
     } else if (kind === 'metal' || kind === 'wheel_hub') {
       built = upgradeToPhysicalMaterial(orig, {
-        clearcoat: 0.22,
-        clearcoatRoughness: 0.22,
-        envMapIntensity: 1.48,
+        roughness: 0.34,
+        metalness: 0.55,
       });
     } else {
-      built = upgradeToPhysicalMaterial(orig, {
-        clearcoat: 0.5,
-        clearcoatRoughness: 0.18,
-        envMapIntensity: 1.28,
-      });
+      built = upgradeToPhysicalMaterial(orig);
     }
 
     physicalBaseCache.set(orig, built);
@@ -1034,16 +1355,22 @@ export function createRB22InstanceFromGltf(
     if (!(obj as THREE.Mesh).isMesh) return;
     const mesh = obj as THREE.Mesh;
 
+    // Kill real-time shadows unconditionally on ALL meshes (player & AI)
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+
     // Bind live tire compound ring material
     if (mesh.userData.isCompoundRing) {
       mesh.material = tireCompoundMat;
-      mesh.castShadow = false;
-      mesh.receiveShadow = receiveShadow;
       return;
     }
 
-    const kind = (mesh.userData.rb22MatKind as MaterialKind | undefined) ??
-      classifyMaterial(((Array.isArray(mesh.material) ? mesh.material[0] : mesh.material)?.name) || '');
+    const firstMat = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+    const firstMatName = (firstMat?.name || '').toLowerCase();
+    const rawKind = (mesh.userData.rb22MatKind as MaterialKind | undefined) ??
+      classifyMaterial(firstMat?.name || '');
+    const isRearLightMesh = rawKind === 'rear_light' || mesh.name.toLowerCase().includes('object_10') || firstMatName.includes('rear_light');
+    const kind: MaterialKind = isRearLightMesh ? 'rear_light' : rawKind;
 
     // Hide Red Bull sponsor decals and #3 number on rival teams & custom liveries
     if (!useAuthenticRedBull && (kind === 'decals' || kind === 'number')) {
@@ -1051,10 +1378,11 @@ export function createRB22InstanceFromGltf(
       return;
     }
 
-    mesh.castShadow = castShadow;
-    mesh.receiveShadow = receiveShadow;
+    if (isHeroCar && isHeroInteriorMesh(mesh.name, kind)) {
+      interiorObjects.push(mesh);
+    }
 
-    if (kind === 'mirror') {
+    if (kind === 'mirror' && isHeroCar) {
       mirrorGlassMeshes.push(mesh);
     }
 
@@ -1062,58 +1390,112 @@ export function createRB22InstanceFromGltf(
       if (matCache.has(orig)) return matCache.get(orig)!;
       if (!(orig instanceof THREE.MeshStandardMaterial)) return orig;
 
-      // Per-car HDR rear rain / ERS strobe light
-      if (kind === 'rear_light') {
+      const origNameLower = (orig.name || '').toLowerCase();
+      const matIsRearLight = isRearLightMesh || origNameLower.includes('rear_light');
+
+      // Ultra-fast MeshLambertMaterial path for ALL AI cars
+      if (!isHeroCar) {
+        if (matIsRearLight) {
+          const cloned = makeAISimpleMaterial(orig, new THREE.Color(0x3a0808), true);
+          cloned.emissive = new THREE.Color(0x000000);
+          cloned.emissiveIntensity = 0;
+          clonedMaterials.push(cloned);
+          rearLightMats.push(cloned);
+          matCache.set(orig, cloned);
+          return cloned;
+        }
+        if (useAuthenticRedBull) {
+          let cached = aiSimpleBaseCache.get(orig);
+          if (!cached) {
+            cached = makeAISimpleMaterial(orig);
+            aiSimpleBaseCache.set(orig, cached);
+          }
+          matCache.set(orig, cached);
+          return cached;
+        }
+        if (kind === 'paint' || kind === 'secondary' || kind === 'detail') {
+          const colorHex =
+            kind === 'paint'
+              ? primaryColor.getHexString()
+              : kind === 'secondary'
+                ? accentColor.getHexString()
+                : primaryColor.clone().lerp(secondaryColor, 0.58).getHexString();
+          const key = `${kind}:${colorHex}`;
+          let cached = aiTeamColorCache.get(key);
+          if (!cached) {
+            const col = new THREE.Color(`#${colorHex}`);
+            cached = makeAISimpleMaterial(orig, col, true);
+            aiTeamColorCache.set(key, cached);
+          }
+          matCache.set(orig, cached);
+          return cached;
+        }
+        let cached = aiSimpleBaseCache.get(orig);
+        if (!cached) {
+          cached = makeAISimpleMaterial(orig);
+          aiSimpleBaseCache.set(orig, cached);
+        }
+        matCache.set(orig, cached);
+        return cached;
+      }
+
+      // Per-car rear rain / brake light (Hero)
+      if (matIsRearLight) {
         const cloned = upgradeToPhysicalMaterial(orig, {
-          clearcoat: 1.0,
-          clearcoatRoughness: 0.05,
-          roughness: 0.12,
-          envMapIntensity: 1.4,
+          overrideColor: new THREE.Color(0x3a0808),
+          clearMap: true,
+          roughness: 0.25,
+          metalness: 0.0,
         });
         cloned.emissive = new THREE.Color(0x000000);
         cloned.emissiveIntensity = 0;
-        cloned.toneMapped = false;
         clonedMaterials.push(cloned);
         rearLightMats.push(cloned);
         matCache.set(orig, cloned);
         return cloned;
       }
 
-      // Per-car glowing carbon brake discs under heavy braking
+      // Hero steering wheel shift LED strip (clearled.003) synced to live RPM
+      if (origNameLower.includes('clearled')) {
+        const cloned = new THREE.MeshLambertMaterial({
+          name: orig.name,
+          color: new THREE.Color(0x1f2937),
+          emissive: new THREE.Color(0x000000),
+          emissiveIntensity: 0,
+          side: orig.side,
+        });
+        clonedMaterials.push(cloned);
+        clearLedMats.push(cloned);
+        matCache.set(orig, cloned);
+        return cloned;
+      }
+
+      // Brake discs kept clean without heavy emissive glow spikes (Hero)
       if (kind === 'disc') {
         const cloned = upgradeToPhysicalMaterial(orig, {
-          clearcoat: 0.0,
-          roughness: 0.55,
-          metalness: 0.45,
-          envMapIntensity: 0.9,
+          roughness: 0.6,
+          metalness: 0.4,
         });
-        cloned.emissive = new THREE.Color(0xff3d00);
-        cloned.emissiveIntensity = 0;
-        cloned.toneMapped = false;
         clonedMaterials.push(cloned);
         brakeDiscMats.push(cloned);
         matCache.set(orig, cloned);
         return cloned;
       }
 
-      // Authentic Oracle Red Bull Racing preserves all original WebP livery textures & decals
+      // Authentic Oracle Red Bull Racing preserves original livery textures (stripped shaders)
       if (useAuthenticRedBull) {
         const sharedPhys = getSharedPhysical(orig);
         matCache.set(orig, sharedPhys);
         return sharedPhys;
       }
 
-      // Rival team or Player Custom Livery (supports matte / gloss / metallic clearcoat!)
+      // Rival team or Player Custom Livery (zero clearcoat, zero normalMap, envMapIntensity 0.3)
       if (kind === 'paint') {
         const cloned = upgradeToPhysicalMaterial(orig, {
           overrideColor: primaryColor,
           clearMap: true,
-          roughness: isMatte ? 0.52 : isMetallic ? 0.26 : 0.18,
-          metalness: isMetallic ? 0.74 : 0.16,
-          clearcoat: isMatte ? 0.24 : 1.0,
-          clearcoatRoughness: isMatte ? 0.36 : 0.08,
-          envMapIntensity: isMetallic ? 1.85 : isMatte ? 1.1 : 1.62,
-          ior: 1.54,
+          roughness: isMatte ? 0.56 : isMetallic ? 0.30 : 0.28,
+          metalness: isMetallic ? 0.52 : 0.14,
         });
         clonedMaterials.push(cloned);
         matCache.set(orig, cloned);
@@ -1124,12 +1506,8 @@ export function createRB22InstanceFromGltf(
         const cloned = upgradeToPhysicalMaterial(orig, {
           overrideColor: accentColor,
           clearMap: true,
-          roughness: isMatte ? 0.46 : 0.22,
-          metalness: isMetallic ? 0.55 : 0.18,
-          clearcoat: isMatte ? 0.30 : 1.0,
-          clearcoatRoughness: isMatte ? 0.32 : 0.09,
-          envMapIntensity: 1.55,
-          ior: 1.52,
+          roughness: isMatte ? 0.50 : 0.30,
+          metalness: isMetallic ? 0.44 : 0.14,
         });
         clonedMaterials.push(cloned);
         matCache.set(orig, cloned);
@@ -1140,11 +1518,8 @@ export function createRB22InstanceFromGltf(
         const cloned = upgradeToPhysicalMaterial(orig, {
           overrideColor: primaryColor.clone().lerp(secondaryColor, 0.58),
           clearMap: true,
-          roughness: isMatte ? 0.48 : 0.24,
-          metalness: isMetallic ? 0.45 : 0.18,
-          clearcoat: isMatte ? 0.28 : 0.95,
-          clearcoatRoughness: isMatte ? 0.32 : 0.10,
-          envMapIntensity: 1.52,
+          roughness: isMatte ? 0.52 : 0.32,
+          metalness: isMetallic ? 0.38 : 0.14,
         });
         clonedMaterials.push(cloned);
         matCache.set(orig, cloned);
@@ -1165,6 +1540,9 @@ export function createRB22InstanceFromGltf(
 
   const find = (name: string): THREE.Object3D | null => model.getObjectByName(name) ?? null;
   const steeringWheel = find('steering_wheel');
+  if (isHeroCar && steeringWheel) {
+    interiorObjects.push(steeringWheel);
+  }
 
   // Attach live digital cockpit LCD screen flush over the real RB22 wheel LCD face
   let steeringScreen: SteeringWheelScreen | null = null;
@@ -1183,9 +1561,11 @@ export function createRB22InstanceFromGltf(
     lcdMesh.position.copy(template.lcdLocalPos);
     lcdMesh.quaternion.copy(template.lcdQuat);
     steeringWheel.add(lcdMesh);
+    interiorObjects.push(lcdMesh);
     clonedMaterials.push(lcdMat);
   }
 
+  const drsPivotObj = find('DRS_Flap_Pivot');
   return {
     root,
     steerFL: find('steer_fl'),
@@ -1197,6 +1577,7 @@ export function createRB22InstanceFromGltf(
     steeringWheel,
     steeringScreen,
     rearWingFlap: find('rear_wing_flap'),
+    drsPivot: drsPivotObj instanceof THREE.Group ? drsPivotObj : null,
     frontWingL: find('front_wing_l'),
     frontWingR: find('front_wing_r'),
     rearEndplateL: find('rear_endplate_l'),
@@ -1206,6 +1587,8 @@ export function createRB22InstanceFromGltf(
     mirrorGlassMeshes,
     brakeDiscMats,
     rearLightMats,
+    clearLedMats,
+    interiorObjects,
     tireCompoundMat,
     clonedMaterials,
     dispose: () => {

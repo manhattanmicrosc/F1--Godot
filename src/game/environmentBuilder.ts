@@ -1297,25 +1297,15 @@ export function buildCircuitEnvironment(
 
   if (def.environmentType !== 'harbour') {
     const isPine = def.environmentType === 'forest';
-    const barkTex = trackD(createBarkTexture(maxAnisotropy));
     const leafTex = trackD(createLeafClusterTexture(maxAnisotropy, isPine));
     const billboardTex = trackD(createBillboardTreeTexture(maxAnisotropy, isPine));
     const treelineTex = trackD(createTreelineBackdropTexture(maxAnisotropy, isPine));
 
-    // Shared Near geometries (0–45 m): tapered low-poly trunk + crossed alpha-tested foliage cards
-    const trunkGeo = trackD(new THREE.CylinderGeometry(0.24, 0.56, 7.2, 6));
+    // Shared Near foliage geometry (crossed alpha-tested foliage cards)
     const foliageCardsGeo = trackD(createFoliageCardClusterGeometry(isPine));
-    // Shared Mid geometry (45–150 m): 2 intersecting vertical billboard planes (>90% fewer verts)
+    // Shared Far geometry (2 intersecting vertical billboard planes)
     const billboardGeo = trackD(createCrossedBillboardGeometry());
 
-    const trunkMat = trackD(
-      new THREE.MeshStandardMaterial({
-        map: barkTex,
-        color: 0xffffff,
-        roughness: 0.95,
-        metalness: 0.0,
-      })
-    );
     const foliageMat = trackD(
       new THREE.MeshStandardMaterial({
         map: leafTex,
@@ -1403,66 +1393,72 @@ export function buildCircuitEnvironment(
       placed++;
     }
 
-    // Build spatial THREE.LOD clusters wrapping InstancedMesh Near & Mid tiers
+    // Strictly 2 THREE.InstancedMesh draw calls (near + far) with ZERO THREE.LOD wrappers
+    // and ALL tree shadows killed for rock-solid Intel HD Graphics 5500 performance!
+    const allTrees: TreeEntry[] = [];
     cells.forEach((cell) => {
-      const count = cell.trees.length;
-      if (count === 0) return;
+      for (let i = 0; i < cell.trees.length; i++) {
+        allTrees.push(cell.trees[i]);
+      }
+    });
 
-      const cellY = sampleTerrain(cell.cx, cell.cz).y;
-      const lod = new THREE.LOD();
-      lod.position.set(cell.cx, cellY, cell.cz);
+    const nearTrees: TreeEntry[] = [];
+    const farTrees: TreeEntry[] = [];
+    for (let i = 0; i < allTrees.length; i++) {
+      const t = allTrees[i];
+      // Near tier (~0-130m from track edge) vs Far tier (outer perimeter)
+      if (isPointClearOfRoadAndPit(track, t.x, t.z, halfW + runoffW + 95)) {
+        farTrees.push(t);
+      } else {
+        nearTrees.push(t);
+      }
+    }
 
-      const nearGroup = new THREE.Group();
-      const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, count);
-      const cards = new THREE.InstancedMesh(foliageCardsGeo, foliageMat, count);
-      const midBillboards = new THREE.InstancedMesh(billboardGeo, billboardMat, count);
-
-      for (let i = 0; i < count; i++) {
-        const t = cell.trees[i];
-        const lx = t.x - cell.cx;
-        const ly = t.y - cellY;
-        const lz = t.z - cell.cz;
-
-        dummy.position.set(lx, ly + 3.4 * t.scale, lz);
-        dummy.rotation.set(t.lean, t.rotY, -t.lean);
-        dummy.scale.set(t.scale, t.scale, t.scale);
-        dummy.updateMatrix();
-        trunks.setMatrixAt(i, dummy.matrix);
-
-        dummy.position.set(lx, ly + (isPine ? 8.6 : 8.2) * t.scale, lz);
+    if (nearTrees.length > 0) {
+      const nearInst = new THREE.InstancedMesh(foliageCardsGeo, foliageMat, nearTrees.length);
+      nearInst.castShadow = false;
+      nearInst.receiveShadow = false;
+      nearInst.frustumCulled = false;
+      for (let i = 0; i < nearTrees.length; i++) {
+        const t = nearTrees[i];
+        dummy.position.set(t.x, t.y + (isPine ? 7.6 : 7.2) * t.scale, t.z);
         dummy.rotation.set(t.lean * 0.4, t.rotY, -t.lean * 0.4);
         dummy.scale.set(t.scale, t.scale, t.scale);
         dummy.updateMatrix();
-        cards.setMatrixAt(i, dummy.matrix);
-
-        dummy.position.set(lx, ly - 0.15, lz);
-        dummy.rotation.set(0, t.rotY, 0);
-        dummy.scale.set(t.scale * 1.04, t.scale, t.scale * 1.04);
-        dummy.updateMatrix();
-        midBillboards.setMatrixAt(i, dummy.matrix);
+        nearInst.setMatrixAt(i, dummy.matrix);
 
         colorTmp.setHex(t.colorHex);
         colorTmp.offsetHSL(t.hueJitter * 0.25, 0.02, t.hueJitter);
-        cards.setColorAt(i, colorTmp);
-        midBillboards.setColorAt(i, colorTmp);
+        nearInst.setColorAt(i, colorTmp);
       }
+      nearInst.instanceMatrix.needsUpdate = true;
+      if (nearInst.instanceColor) nearInst.instanceColor.needsUpdate = true;
+      nearInst.computeBoundingSphere();
+      group.add(nearInst);
+    }
 
-      trunks.instanceMatrix.needsUpdate = true;
-      cards.instanceMatrix.needsUpdate = true;
-      midBillboards.instanceMatrix.needsUpdate = true;
-      if (cards.instanceColor) cards.instanceColor.needsUpdate = true;
-      if (midBillboards.instanceColor) midBillboards.instanceColor.needsUpdate = true;
-      trunks.computeBoundingSphere();
-      cards.computeBoundingSphere();
-      midBillboards.computeBoundingSphere();
+    if (farTrees.length > 0) {
+      const farInst = new THREE.InstancedMesh(billboardGeo, billboardMat, farTrees.length);
+      farInst.castShadow = false;
+      farInst.receiveShadow = false;
+      farInst.frustumCulled = false;
+      for (let i = 0; i < farTrees.length; i++) {
+        const t = farTrees[i];
+        dummy.position.set(t.x, t.y - 0.15, t.z);
+        dummy.rotation.set(0, t.rotY, 0);
+        dummy.scale.set(t.scale * 1.04, t.scale, t.scale * 1.04);
+        dummy.updateMatrix();
+        farInst.setMatrixAt(i, dummy.matrix);
 
-      nearGroup.add(trunks, cards);
-      // Near tier (trunk + spherical-normal alpha-tested foliage cards) within ~145m of cell center (~45m edge distance)
-      lod.addLevel(nearGroup, 0);
-      // Mid tier (crossed-plane billboards, >90% fewer verts) beyond ~145m
-      lod.addLevel(midBillboards, quality === 'low' ? 110 : 145);
-      group.add(lod);
-    });
+        colorTmp.setHex(t.colorHex);
+        colorTmp.offsetHSL(t.hueJitter * 0.25, 0.02, t.hueJitter);
+        farInst.setColorAt(i, colorTmp);
+      }
+      farInst.instanceMatrix.needsUpdate = true;
+      if (farInst.instanceColor) farInst.instanceColor.needsUpdate = true;
+      farInst.computeBoundingSphere();
+      group.add(farInst);
+    }
 
     // Tier 3 — Far Horizon (150m+): low-cost perimeter forest backdrop ring
     let maxTrackR = 450;

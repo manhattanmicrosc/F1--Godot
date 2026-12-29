@@ -1079,13 +1079,13 @@ export class SteeringWheelScreen {
     redlineFlash = false,
     deltaMs: number | null = null
   ): void {
-    const spd = Math.round(speedKmh);
+    const spd = Math.round(Math.abs(speedKmh));
     const clampedRpm = Math.min(1, Math.max(0, rpmRatio));
-    const leds = Math.round(clampedRpm * 15);
+    const leds = Math.floor(clampedRpm * 12);
     const ersPct = Math.round(Math.min(1, Math.max(0, ersCharge)) * 100);
-    const flash = clampedRpm >= 0.94 && redlineFlash;
+    const flash = clampedRpm >= 0.95 && redlineFlash;
     const dKey = deltaMs === null ? 'n' : Math.round(deltaMs / 20);
-    const key = `${gear}|${spd}|${leds}|${drs ? 1 : 0}|${pit ? 1 : 0}|${Math.round(ersPct / 2)}|${flash ? 1 : 0}|${dKey}`;
+    const key = `${gear}|${spd}|${leds}|${drs ? 1 : 0}|${pit ? 1 : 0}|${ersPct}|${flash ? 1 : 0}|${dKey}`;
     if (key === this.lastKey) return;
     this.lastKey = key;
 
@@ -1095,32 +1095,33 @@ export class SteeringWheelScreen {
     ctx.fillRect(0, 0, 512, 256);
 
     // Subtle glass screen inset border
-    ctx.strokeStyle = flash ? '#3b82f6' : '#1e2430';
+    ctx.strokeStyle = flash ? '#60a5fa' : '#1e2430';
     ctx.lineWidth = 4;
     ctx.strokeRect(4, 4, 504, 248);
 
-    // Top multi-zone RPM shift LED bar (5 green / 5 red / 5 blue + blue/red flash at redline)
+    // Top 12-LED RPM shift bar synced 1:1 with HUD speedometer (4 green / 4 red / 4 blue)
     ctx.fillStyle = '#0e1118';
     ctx.fillRect(14, 14, 484, 38);
-    for (let i = 0; i < 15; i++) {
-      const on = flash ? true : i < leds;
-      const cx = 36 + i * 31.4;
+    for (let i = 0; i < 12; i++) {
+      const lit = clampedRpm >= (i + 1) / 12;
+      const on = flash ? true : lit;
+      const cx = 36 + i * 40;
       const cy = 33;
       const baseColor = flash
-        ? (i % 2 === 0 ? '#60a5fa' : '#ff2d3a')
-        : i < 5
-          ? '#16c964'
-          : i < 10
-            ? '#ef2b37'
-            : '#3b82f6';
+        ? (i % 2 === 0 ? '#60a5fa' : '#ef4444')
+        : i < 4
+          ? '#22c55e'
+          : i < 8
+            ? '#ef4444'
+            : '#60a5fa';
       ctx.fillStyle = on ? baseColor : '#1d232f';
       ctx.beginPath();
-      ctx.arc(cx, cy, 9.5, 0, Math.PI * 2);
+      ctx.arc(cx, cy, 10.5, 0, Math.PI * 2);
       ctx.fill();
       if (on) {
         ctx.fillStyle = 'rgba(255,255,255,0.62)';
         ctx.beginPath();
-        ctx.arc(cx - 2.2, cy - 2.2, 3.2, 0, Math.PI * 2);
+        ctx.arc(cx - 2.4, cy - 2.4, 3.4, 0, Math.PI * 2);
         ctx.fill();
       }
     }

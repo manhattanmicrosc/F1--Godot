@@ -58,7 +58,6 @@ import {
   WeatherPreset,
 } from './game/types';
 
-const WEATHER_ORDER: WeatherPreset[] = ['golden', 'clear', 'overcast', 'rain'];
 
 export default function App() {
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
@@ -226,6 +225,16 @@ export default function App() {
     engineRef.current?.updateSettings(next);
   }, []);
 
+  const handleChangeCameraMode = useCallback((mode: ControlSettings['defaultCamera']) => {
+    setSettings((prev) => {
+      const next = { ...prev, defaultCamera: mode };
+      saveControlSettings(next);
+      engineRef.current?.updateSettings(next);
+      return next;
+    });
+    engineRef.current?.setCameraMode(mode);
+  }, []);
+
   const handleUnlockTrainingLab = useCallback(() => {
     saveTrainingLabUnlocked(true);
     trainingLabUnlockedRef.current = true;
@@ -281,13 +290,6 @@ export default function App() {
     saveRaceConfig(nextCfg);
     engineRef.current?.setWeather(preset);
   }, []);
-
-  const handleCycleWeather = useCallback(() => {
-    const cur = raceConfigRef.current.weather ?? 'golden';
-    const idx = WEATHER_ORDER.indexOf(cur);
-    const nextPreset = WEATHER_ORDER[(idx + 1) % WEATHER_ORDER.length];
-    handleChangeWeather(nextPreset);
-  }, [handleChangeWeather]);
 
   const handleStartRace = useCallback(async (sessionOverride?: SessionMode) => {
     setSetupOpen(false);
@@ -614,6 +616,8 @@ export default function App() {
             onOpenSetup={() => setSetupOpen(true)}
             onOpenGarage={handleOpenGarage}
             onChangeWeather={handleChangeWeather}
+            cameraMode={settings.defaultCamera}
+            onChangeCameraMode={handleChangeCameraMode}
           />
         )}
 
@@ -634,7 +638,6 @@ export default function App() {
               onTeleportHighSpeedTest={handleTeleportHighSpeedTest}
               onToggleShowroomCam={handleToggleShowroomCam}
               onToggleFreeCam={handleToggleFreeCam}
-              onCycleWeather={handleCycleWeather}
               onCycleCameraP2={handleCycleCameraP2}
               onSelectNextTireP2={handleSelectNextTireP2}
               onTogglePitP2={handleTogglePitP2}
@@ -680,7 +683,6 @@ export default function App() {
             onOpenSetup={() => setSetupOpen(true)}
             onReturnMenu={handleReturnOpening}
             onFinishSession={handleFinishSessionEarly}
-            onChangeWeather={handleChangeWeather}
             onUpdateSettings={handleSaveSettings}
             carCollisions={raceConfig.carCollisions ?? true}
             fiaRules={raceConfig.fiaRules}
@@ -740,8 +742,6 @@ export default function App() {
             onSave={handleSaveSettings}
             onClose={() => setSetupOpen(false)}
             onListeningChange={handleListeningChange}
-            weather={activeWeather}
-            onChangeWeather={handleChangeWeather}
             trainingLabUnlocked={trainingLabUnlocked}
             onUnlockTrainingLab={handleUnlockTrainingLab}
             onLockTrainingLab={handleLockTrainingLab}

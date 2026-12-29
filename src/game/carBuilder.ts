@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {createAlcantaraTexture, createTeamLiveryTexture, SteeringWheelScreen} from './textures';
 import {
   createRB22InstanceFromGltf,
+  DRS_OPEN_ANGLE_RAD,
   getCachedRB22,
   preloadRB22Model,
   type RB22CarInstance,
@@ -46,6 +47,8 @@ export interface F1CarRig {
   damageParts?: CarDamageParts;
   setTireCompound: (compound: TireCompound) => void;
   setGhostTransparency: (enabled: boolean, opacity?: number) => void;
+  setLodProxy: (useProxy: boolean) => void;
+  setInteriorVisible: (visible: boolean) => void;
   updateVisuals: (
     steerAngle: number,
     wheelSpin: number,
@@ -62,8 +65,49 @@ export interface F1CarRig {
     ersCharge?: number,
     redlineFlash?: boolean,
     deltaMs?: number | null,
+    isDecelerating?: boolean,
   ) => void;
   dispose: () => void;
+}
+
+// Shared ultra-lightweight F1 LOD proxy geometries (<450 tris total per car, reused across all AI cars)
+interface ProxyGeos {
+  nose: THREE.BoxGeometry;
+  tub: THREE.BoxGeometry;
+  sidepods: THREE.BoxGeometry;
+  floor: THREE.BoxGeometry;
+  airbox: THREE.BoxGeometry;
+  frontWing: THREE.BoxGeometry;
+  rearWing: THREE.BoxGeometry;
+  rearEndplate: THREE.BoxGeometry;
+  halo: THREE.TorusGeometry;
+  wheelF: THREE.CylinderGeometry;
+  wheelR: THREE.CylinderGeometry;
+  helmet: THREE.SphereGeometry;
+}
+let sharedProxyGeos: ProxyGeos | null = null;
+function getSharedProxyGeos(): ProxyGeos {
+  if (!sharedProxyGeos) {
+    const wheelF = new THREE.CylinderGeometry(0.35, 0.35, 0.33, 8);
+    wheelF.rotateZ(Math.PI / 2);
+    const wheelR = new THREE.CylinderGeometry(0.355, 0.355, 0.42, 8);
+    wheelR.rotateZ(Math.PI / 2);
+    sharedProxyGeos = {
+      nose: new THREE.BoxGeometry(0.42, 0.22, 1.85),
+      tub: new THREE.BoxGeometry(0.66, 0.42, 2.35),
+      sidepods: new THREE.BoxGeometry(1.42, 0.34, 2.05),
+      floor: new THREE.BoxGeometry(1.94, 0.06, 3.65),
+      airbox: new THREE.BoxGeometry(0.28, 0.38, 1.55),
+      frontWing: new THREE.BoxGeometry(1.92, 0.08, 0.46),
+      rearWing: new THREE.BoxGeometry(1.04, 0.28, 0.28),
+      rearEndplate: new THREE.BoxGeometry(0.05, 0.46, 0.44),
+      halo: new THREE.TorusGeometry(0.26, 0.032, 4, 8, Math.PI),
+      wheelF,
+      wheelR,
+      helmet: new THREE.SphereGeometry(0.145, 6, 5),
+    };
+  }
+  return sharedProxyGeos;
 }
 
 export interface SharedCarAssets {
@@ -931,18 +975,87 @@ export function buildF1Car(
   const disposableTextures: THREE.Texture[] = [];
   const disposableGeometries: THREE.BufferGeometry[] = [];
 
-  // Ground contact AO plane (subtle when real directional sun shadows are active)
+  // Ground contact blob-shadow quad under every car (always on — zero real-time shadow maps)
+  const effectiveCast = false;
+  const effectiveReceive = false;
   const shadowMat = new THREE.MeshBasicMaterial({
     map: assets.shadowTex,
     transparent: true,
     depthWrite: false,
-    opacity: castShadow ? 0.36 : 0.68,
+    opacity: 0.62,
   });
   disposableMaterials.push(shadowMat);
   const shadowMesh = new THREE.Mesh(assets.shadowGeo, shadowMat);
   shadowMesh.rotation.x = -Math.PI / 2;
   shadowMesh.position.set(0, 0.022, 0.12);
+  shadowMesh.castShadow = false;
+  shadowMesh.receiveShadow = false;
   root.add(shadowMesh);
+
+  // Build ultra-lightweight low-poly F1 LOD proxy (<450 tris) for distant AI cars (>35m)
+  let proxyGroup: THREE.Group | null = null;
+  let proxyActive = false;
+  let proxyWheelMeshes: THREE.Mesh[] = [];
+  if (!isHero) {
+    const pg = getSharedProxyGeos();
+    proxyGroup = new THREE.Group();
+    proxyGroup.name = 'f1_lod_proxy';
+    proxyGroup.visible = false;
+    const pBodyMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(team.primaryColor),
+      roughness: team.chassisStyle === 'matte' ? 0.55 : 0.34,
+      metalness: team.chassisStyle === 'metallic' ? 0.42 : 0.14,
+      envMapIntensity: 0.4,
+    });
+    const pAccentMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(team.secondaryColor),
+      roughness: 0.44,
+      metalness: 0.16,
+      envMapIntensity: 0.35,
+    });
+    const pDarkMat = new THREE.MeshStandardMaterial({
+      color: 0x16181c,
+      roughness: 0.85,
+      metalness: 0.05,
+      envMapIntensity: 0.25,
+    });
+    const pHelmetMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(driver.helmetColor),
+      roughness: 0.35,
+      metalness: 0.1,
+    });
+    disposableMaterials.push(pBodyMat, pAccentMat, pDarkMat, pHelmetMat);
+
+    const addP = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, rx = 0): THREE.Mesh => {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(x, y, z);
+      if (rx !== 0) m.rotation.x = rx;
+      m.castShadow = false;
+      m.receiveShadow = false;
+      proxyGroup!.add(m);
+      return m;
+    };
+
+    addP(pg.floor, pDarkMat, 0, 0.09, -0.1);
+    addP(pg.nose, pBodyMat, 0, 0.29, 1.52, 0.07);
+    addP(pg.tub, pBodyMat, 0, 0.34, 0.02);
+    addP(pg.sidepods, pBodyMat, 0, 0.28, -0.35);
+    addP(pg.airbox, pAccentMat, 0, 0.62, -0.82);
+    addP(pg.frontWing, pAccentMat, 0, 0.16, 2.38);
+    addP(pg.rearWing, pAccentMat, 0, 0.78, -2.02);
+    addP(pg.rearEndplate, pBodyMat, -0.52, 0.62, -1.96);
+    addP(pg.rearEndplate, pBodyMat, 0.52, 0.62, -1.96);
+    const halo = addP(pg.halo, pDarkMat, 0, 0.56, 0.42, Math.PI / 2);
+    halo.rotation.z = 0;
+    addP(pg.helmet, pHelmetMat, 0, 0.61, 0.16);
+    proxyWheelMeshes = [
+      addP(pg.wheelF, pDarkMat, 0.82, 0.35, 1.68),
+      addP(pg.wheelF, pDarkMat, -0.82, 0.35, 1.68),
+      addP(pg.wheelR, pDarkMat, 0.82, 0.355, -1.66),
+      addP(pg.wheelR, pDarkMat, -0.82, 0.355, -1.66),
+    ];
+    root.add(proxyGroup);
+  }
 
   // Physically calibrated automotive paint (smooth clearcoat highlights without plastic glare)
   const liveryTex = createTeamLiveryTexture(team, driver.number, assets.maxAnisotropy);
@@ -959,109 +1072,73 @@ export function buildF1Car(
   const coatReflect = isMetallic ? 0.96 : isMatte ? 0.56 : 0.92;
   const coatEnv = isMatte ? 1.12 : isMetallic ? 1.78 : 1.62;
 
-  const enableClearcoat = useClearcoat;
-  const paintMat = enableClearcoat
-    ? new THREE.MeshPhysicalMaterial({
+  const enableClearcoat = false;
+  const paintMat = isHero
+    ? new THREE.MeshStandardMaterial({
         color: new THREE.Color(team.primaryColor),
-        roughness: paintRoughness,
-        metalness: paintMetalness,
-        clearcoat: coatStrength,
-        clearcoatRoughness: coatRough,
-        ior: coatIor,
-        reflectivity: coatReflect,
-        envMapIntensity: coatEnv,
+        roughness: Math.max(0.28, paintRoughness + 0.04),
+        metalness: Math.min(0.45, paintMetalness),
+        envMapIntensity: 0.3,
       })
-    : new THREE.MeshStandardMaterial({
+    : new THREE.MeshLambertMaterial({
         color: new THREE.Color(team.primaryColor),
-        roughness: paintRoughness + 0.04,
-        metalness: paintMetalness,
-        envMapIntensity: coatEnv * 0.86,
       });
-  const liveryPlateMat = enableClearcoat
-    ? new THREE.MeshPhysicalMaterial({
+  const liveryPlateMat = isHero
+    ? new THREE.MeshStandardMaterial({
         map: liveryTex,
-        roughness: paintRoughness + 0.02,
-        metalness: paintMetalness * 0.65,
-        clearcoat: coatStrength * 0.92,
-        clearcoatRoughness: coatRough + 0.02,
-        ior: coatIor,
-        reflectivity: coatReflect,
-        envMapIntensity: coatEnv * 0.9,
+        roughness: Math.max(0.28, paintRoughness + 0.05),
+        metalness: Math.min(0.4, paintMetalness * 0.65),
+        envMapIntensity: 0.3,
         polygonOffset: true,
         polygonOffsetFactor: -1,
         polygonOffsetUnits: -1,
       })
-    : new THREE.MeshStandardMaterial({
+    : new THREE.MeshLambertMaterial({
         map: liveryTex,
-        roughness: paintRoughness + 0.05,
-        metalness: paintMetalness * 0.65,
-        envMapIntensity: coatEnv * 0.82,
         polygonOffset: true,
         polygonOffsetFactor: -1,
         polygonOffsetUnits: -1,
       });
-  const accentMat = enableClearcoat
-    ? new THREE.MeshPhysicalMaterial({
+  const accentMat = isHero
+    ? new THREE.MeshStandardMaterial({
         color: new THREE.Color(team.accentColor),
-        roughness: 0.25,
-        metalness: 0.28,
-        clearcoat: 0.85,
-        clearcoatRoughness: 0.09,
-        ior: 1.50,
-        reflectivity: 0.82,
-        envMapIntensity: 1.15,
+        roughness: 0.3,
+        metalness: 0.25,
+        envMapIntensity: 0.3,
       })
-    : new THREE.MeshStandardMaterial({
+    : new THREE.MeshLambertMaterial({
         color: new THREE.Color(team.accentColor),
-        roughness: 0.28,
-        metalness: 0.28,
-        envMapIntensity: 0.98,
       });
-  const secondaryMat = enableClearcoat
-    ? new THREE.MeshPhysicalMaterial({
-        color: new THREE.Color(team.secondaryColor),
-        roughness: 0.34,
-        metalness: 0.22,
-        clearcoat: 0.55,
-        clearcoatRoughness: 0.18,
-        ior: 1.48,
-        reflectivity: 0.72,
-        envMapIntensity: 1.02,
-      })
-    : new THREE.MeshStandardMaterial({
+  const secondaryMat = isHero
+    ? new THREE.MeshStandardMaterial({
         color: new THREE.Color(team.secondaryColor),
         roughness: 0.38,
         metalness: 0.22,
-        envMapIntensity: 0.9,
-      });
-  const helmetMat = enableClearcoat
-    ? new THREE.MeshPhysicalMaterial({
-        color: new THREE.Color(driver.helmetColor),
-        roughness: 0.16,
-        metalness: 0.24,
-        clearcoat: 1.0,
-        clearcoatRoughness: 0.04,
-        ior: 1.52,
-        reflectivity: 0.88,
-        envMapIntensity: 1.28,
+        envMapIntensity: 0.3,
       })
-    : new THREE.MeshStandardMaterial({
-        color: new THREE.Color(driver.helmetColor),
-        roughness: 0.20,
-        metalness: 0.26,
-        envMapIntensity: 1.08,
+    : new THREE.MeshLambertMaterial({
+        color: new THREE.Color(team.secondaryColor),
       });
+  const helmetMat = new THREE.MeshLambertMaterial({
+    color: new THREE.Color(driver.helmetColor),
+  });
   const visorMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color(driver.visorColor),
-    roughness: 0.05,
-    metalness: 0.92,
-    envMapIntensity: 1.55,
+    roughness: 0.12,
+    metalness: 0.85,
+    envMapIntensity: 0.3,
   });
   disposableMaterials.push(paintMat, liveryPlateMat, accentMat, secondaryMat, helmetMat, visorMat);
+  void coatStrength;
+  void coatRough;
+  void coatIor;
+  void coatReflect;
+  void coatEnv;
+  void enableClearcoat;
 
   const markShadow = (m: THREE.Object3D) => {
-    m.castShadow = castShadow;
-    m.receiveShadow = receiveShadow;
+    m.castShadow = false;
+    m.receiveShadow = false;
   };
   // 1. Stepped Venturi Floor, Edge Wings, Vortex Strakes & 5-Strake Rear Diffuser
   // Attached directly to bodyGroup and raised so top (y=0.257) embeds cleanly inside monocoque (0.21-0.22)
@@ -2162,8 +2239,28 @@ export function buildF1Car(
     }
 
     bodyGroup.add(instance.root);
+    if (proxyGroup && proxyActive) {
+      instance.root.visible = false;
+      proxyGroup.visible = true;
+    }
     if (ghostTransparentEnabled) {
       applyGhostTransparency(true, ghostTargetOpacity);
+    }
+  };
+
+  const setLodProxy = (useProxy: boolean) => {
+    if (isHero || !proxyGroup) return;
+    if (proxyActive === useProxy) return;
+    proxyActive = useProxy;
+    proxyGroup.visible = useProxy;
+    if (rb22Rig) {
+      rb22Rig.root.visible = !useProxy;
+    } else {
+      bodyGroup.visible = !useProxy;
+      flPivot.visible = !useProxy;
+      frPivot.visible = !useProxy;
+      rlWheel.visible = !useProxy;
+      rrWheel.visible = !useProxy;
     }
   };
 
@@ -2275,7 +2372,21 @@ export function buildF1Car(
       }
     }
 
-    shadowMat.opacity = enabled ? (castShadow ? 0.08 : 0.14) : (castShadow ? 0.36 : 0.68);
+    shadowMat.opacity = enabled ? 0.18 : 0.62;
+  };
+
+  let interiorVisible = isHero;
+  const setInteriorVisible = (visible: boolean) => {
+    if (!isHero) return;
+    if (interiorVisible === visible) return;
+    interiorVisible = visible;
+    if (rb22Rig) {
+      for (let i = 0; i < rb22Rig.interiorObjects.length; i++) {
+        rb22Rig.interiorObjects[i].visible = visible;
+      }
+    } else if (steeringWheelGroup) {
+      steeringWheelGroup.visible = visible;
+    }
   };
 
   const rb22Options = {
@@ -2287,16 +2398,15 @@ export function buildF1Car(
   // Zero-wait synchronous mount when GLB is already cached in memory
   const cachedGltf = getCachedRB22();
   if (cachedGltf) {
-    attachRB22(createRB22InstanceFromGltf(cachedGltf, team, castShadow, receiveShadow, rb22Options));
+    attachRB22(createRB22InstanceFromGltf(cachedGltf, team, effectiveCast, effectiveReceive, rb22Options));
   } else {
     void preloadRB22Model().then((gltf) => {
       if (gltf && !isDisposed && !rb22Rig) {
-        attachRB22(createRB22InstanceFromGltf(gltf, team, castShadow, receiveShadow, rb22Options));
+        attachRB22(createRB22InstanceFromGltf(gltf, team, effectiveCast, effectiveReceive, rb22Options));
       }
     });
   }
 
-  let lastGlow = 0;
   let strobeTimer = 0;
 
   const updateVisuals = (
@@ -2315,6 +2425,7 @@ export function buildF1Car(
     ersCharge = 0.8,
     redlineFlash = false,
     deltaMs: number | null = null,
+    isDecelerating = false,
   ) => {
     bodyGroup.rotation.x = pitch;
     bodyGroup.rotation.z = roll;
@@ -2322,10 +2433,19 @@ export function buildF1Car(
     strobeTimer += dt;
     const strobeOn = Math.floor(strobeTimer * 10) % 2 === 0;
     const rearLit =
-      brakeIntensity > 0.35 || ((harvestFlash || pitLimiter) && strobeOn);
+      brakeIntensity > 0.08 || isDecelerating || ((harvestFlash || pitLimiter) && strobeOn);
+
+    if (proxyActive && proxyGroup) {
+      proxyGroup.rotation.x = pitch;
+      proxyGroup.rotation.z = roll;
+      for (let i = 0; i < proxyWheelMeshes.length; i++) {
+        proxyWheelMeshes[i].rotation.x = wheelSpin;
+      }
+      return;
+    }
 
     if (rb22Rig) {
-      // Animate rigged 16-node RB22 GLB hierarchy
+      // Animate rigged RB22 GLB hierarchy (full hero or stripped AI)
       if (rb22Rig.steerFL) rb22Rig.steerFL.rotation.y = steerAngle;
       if (rb22Rig.steerFR) rb22Rig.steerFR.rotation.y = steerAngle;
       if (rb22Rig.wheelFL) rb22Rig.wheelFL.rotation.x = wheelSpin;
@@ -2333,7 +2453,7 @@ export function buildF1Car(
       if (rb22Rig.wheelRL) rb22Rig.wheelRL.rotation.x = wheelSpin;
       if (rb22Rig.wheelRR) rb22Rig.wheelRR.rotation.x = wheelSpin;
 
-      if (rb22Rig.steeringWheel) {
+      if (rb22Rig.steeringWheel && rb22Rig.steeringWheel.visible) {
         rb22Rig.steeringWheel.rotation.z = Math.max(-1.45, Math.min(1.45, -steerAngle * 3.85));
       }
 
@@ -2341,10 +2461,14 @@ export function buildF1Car(
       const flexTarget = speedRatio * 0.032;
       const drsK = 1 - Math.exp(-16 * Math.min(0.05, dt));
       currentFlexRot += (flexTarget - currentFlexRot) * drsK;
-      const targetDrs = drsOpen ? 0.58 : currentFlexRot;
-      currentDrsRot += (targetDrs - currentDrsRot) * drsK;
 
-      if (rb22Rig.rearWingFlap && rb22Rig.rearWingFlap.visible) {
+      // Animate cached DRS_Flap_Pivot via THREE.MathUtils.lerp only (zero geometry work at runtime)
+      if (isHero && rb22Rig.drsPivot) {
+        const targetDrs = drsOpen ? DRS_OPEN_ANGLE_RAD : 0;
+        rb22Rig.drsPivot.rotation.x = THREE.MathUtils.lerp(rb22Rig.drsPivot.rotation.x, targetDrs, drsK);
+      } else if (rb22Rig.rearWingFlap && rb22Rig.rearWingFlap.visible) {
+        const targetDrs = drsOpen ? 0.58 : currentFlexRot;
+        currentDrsRot += (targetDrs - currentDrsRot) * drsK;
         rb22Rig.rearWingFlap.rotation.x = currentDrsRot;
       }
       if (rb22Rig.frontWingL && rb22Rig.frontWingL.visible) {
@@ -2353,29 +2477,35 @@ export function buildF1Car(
       if (rb22Rig.frontWingR && rb22Rig.frontWingR.visible) {
         rb22Rig.frontWingR.rotation.x = currentFlexRot * 0.55;
       }
-      for (const rm of rb22Rig.rearLightMats) {
+
+      // Dedicated per-car rear brake / rain light illumination (ALL cars: hero + AI)
+      for (let i = 0; i < rb22Rig.rearLightMats.length; i++) {
+        const rm = rb22Rig.rearLightMats[i];
+        rm.color.setHex(rearLit ? 0xff2a1c : 0x3a0808);
         rm.emissive.setHex(rearLit ? 0xff1e14 : 0x000000);
-        rm.emissiveIntensity = rearLit ? 2.6 : 0;
+        rm.emissiveIntensity = rearLit ? 3.2 : 0;
       }
 
-      // Glowing carbon brake discs under heavy braking on the real rb22.glb discs
-      if (rb22Rig.brakeDiscMats.length > 0) {
-        const targetGlow =
-          brakeIntensity > 0.22 && speedKmh > 52
-            ? Math.min(2.8, (brakeIntensity - 0.14) * 3.1)
-            : 0;
-        const glow = lastGlow + (targetGlow - lastGlow) * (1 - Math.exp(-(targetGlow > lastGlow ? 10 : 3.2) * Math.min(0.05, dt)));
-        if (Math.abs(glow - lastGlow) > 0.025) {
-          lastGlow = glow;
-          for (let i = 0; i < rb22Rig.brakeDiscMats.length; i++) {
-            const bm = rb22Rig.brakeDiscMats[i];
-            bm.emissiveIntensity = glow;
-          }
+      // Hero steering wheel LED shift bar (clearled.003) synced to live RPM & redline flash
+      if (rb22Rig.clearLedMats.length > 0 && interiorVisible) {
+        const ledColorHex = redlineFlash
+          ? 0x60a5fa
+          : rpmRatio >= 0.72
+            ? 0xef4444
+            : rpmRatio >= 0.28
+              ? 0x22c55e
+              : 0x000000;
+        const ledIntensity = ledColorHex === 0x000000 ? 0 : redlineFlash ? 2.6 : 1.8;
+        for (let i = 0; i < rb22Rig.clearLedMats.length; i++) {
+          const lm = rb22Rig.clearLedMats[i];
+          lm.color.setHex(ledColorHex === 0x000000 ? 0x1f2937 : ledColorHex);
+          lm.emissive.setHex(ledColorHex);
+          lm.emissiveIntensity = ledIntensity;
         }
       }
 
-      // Live digital cockpit LCD screen on the real rb22.glb steering wheel
-      if (rb22Rig.steeringScreen) {
+      // Live digital cockpit LCD screen on the real rb22.glb steering wheel (only update when visible in FPP)
+      if (rb22Rig.steeringScreen && interiorVisible) {
         rb22Rig.steeringScreen.update(gear, speedKmh, rpmRatio, drsOpen, pitLimiter, ersCharge, redlineFlash, deltaMs);
       }
       return;
@@ -2394,27 +2524,12 @@ export function buildF1Car(
     const drsK = 1 - Math.exp(-16 * Math.min(0.05, dt));
     drsHinge.rotation.x += (targetDrsRot - drsHinge.rotation.x) * drsK;
 
-    // Subtle emissive orange-red front brake disc glow under heavy braking
-    const targetGlow =
-      brakeIntensity > 0.22 && speedKmh > 52
-        ? Math.min(2.8, (brakeIntensity - 0.14) * 3.1)
-        : 0;
-    const glow = lastGlow + (targetGlow - lastGlow) * (1 - Math.exp(-(targetGlow > lastGlow ? 10 : 3.2) * Math.min(0.05, dt)));
-    if (Math.abs(glow - lastGlow) > 0.025) {
-      lastGlow = glow;
-      for (let i = 0; i < 4; i++) {
-        const bm = brakeDiscs[i].material as THREE.MeshStandardMaterial;
-        bm.emissive.setHex(i < 2 ? 0xff420a : 0xd92b04);
-        bm.emissiveIntensity = i < 2 ? glow : glow * 0.52;
-      }
-    }
-
     rearLightMat.color.setHex(rearLit ? 0xff1a1a : 0x3a0808);
 
-    if (steeringWheelGroup) {
+    if (steeringWheelGroup && steeringWheelGroup.visible) {
       steeringWheelGroup.rotation.z = Math.max(-1.45, Math.min(1.45, -steerAngle * 3.85));
     }
-    if (steeringScreen) {
+    if (steeringScreen && interiorVisible) {
       steeringScreen.update(gear, speedKmh, rpmRatio, drsOpen, pitLimiter, ersCharge, redlineFlash, deltaMs);
     }
   };
@@ -2445,6 +2560,8 @@ export function buildF1Car(
     damageParts: damagePartsObj,
     setTireCompound,
     setGhostTransparency: applyGhostTransparency,
+    setLodProxy,
+    setInteriorVisible,
     updateVisuals,
     dispose,
   };

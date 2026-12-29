@@ -1130,7 +1130,7 @@ export function buildTrackGeometry(
       polygonOffsetFactor: -2,
     })
   );
-  for (let i = 0; i < 28; i++) {
+  for (let i = 0; i < 22; i++) {
     const slot = track.getGridSlotPose(i, sfSample);
 
     const slotGrp = new THREE.Group();

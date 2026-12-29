@@ -33,6 +33,7 @@ export function prepareCampaignLaunch(
     isTestingGround: false,
     twoPlayer: false,
     campaignRoundIndex: campaign.currentRound,
+    activeTeamIds: campaign.activeTeamIds,
     customGridOrder:
       sessionMode === 'race' && campaign.qualifyingGrid.length > 0
         ? campaign.qualifyingGrid

@@ -190,19 +190,18 @@ export class PostProcessingPipeline {
   }
 
   public isEnabled(): boolean {
-    return this.enabled;
+    return false;
   }
 
-  public setEnabled(enabled: boolean): void {
-    this.enabled = enabled;
+  public setEnabled(_enabled: boolean): void {
+    this.enabled = false;
   }
 
-  public setQuality(quality: QualityPreset, enabledOverride?: boolean): void {
-    this.enabled = enabledOverride !== undefined ? enabledOverride : quality !== 'low';
-    this.aoPass.enabled = quality === 'high';
-    this.smaaPass.enabled = quality === 'high';
-    // Keep bloom very lightweight & off on low/medium for Intel HD 5500 clarity
-    this.bloomPass.enabled = quality === 'high';
+  public setQuality(_quality: QualityPreset, _enabledOverride?: boolean): void {
+    this.enabled = false;
+    this.aoPass.enabled = false;
+    this.smaaPass.enabled = false;
+    this.bloomPass.enabled = false;
   }
 
   public applyWeather(preset: WeatherPreset): void {

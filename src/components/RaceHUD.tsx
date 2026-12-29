@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Camera,
-  CloudSun,
   CornerDownRight,
   Move3d,
   Pause,
@@ -10,6 +9,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { formatLapMs, getRearMirrorRects } from '../game/engine';
+import { IDLE_RPM } from '../game/physics';
 import {
   CameraMode,
   ControlSettings,
@@ -21,7 +21,6 @@ import {
   TireCompound,
   WeatherPreset,
 } from '../game/types';
-import { WEATHER_OPTIONS } from '../game/weather';
 
 interface RaceHUDProps {
   telemetry: TelemetrySnapshot;
@@ -34,7 +33,6 @@ interface RaceHUDProps {
   onTogglePit: () => void;
   onTeleportHighSpeedTest?: () => void;
   onToggleShowroomCam?: () => void;
-  onCycleWeather?: () => void;
   onCycleCameraP2?: () => void;
   onSelectNextTireP2?: (c: TireCompound) => void;
   onTogglePitP2?: () => void;
@@ -47,11 +45,11 @@ interface RaceHUDProps {
 }
 
 const CAMERA_LABELS: Record<CameraMode, string> = {
-  fpp: 'Cockpit View',
+  fpp: 'Driver Cockpit',
   halo: 'Halo View',
   tcam: 'TV Pod View',
-  tpp_near: 'Close Chase',
-  tpp_far: 'Wide Chase',
+  tpp_near: 'Near Chase',
+  tpp_far: 'Long Chase',
   showroom: 'Showcase View',
 };
 
@@ -216,7 +214,8 @@ function SplitPlayerPane({
           </button>
         </div>
 
-        {/* Compact Speed / Gear / RPM */}
+        {/* Compact Speed / Gear / RPM (hidden in FPP — live steering wheel shows telemetry) */}
+        {snap.cameraMode !== 'fpp' && snap.cameraMode !== 'halo' && (
         <div className="w-44 overflow-hidden rounded-sm border border-white/15 bg-[#0b0e14]/90 px-2.5 py-2">
           <div className="mb-1.5 flex gap-0.5">
             {Array.from({ length: 10 }).map((_, i) => {
@@ -293,6 +292,7 @@ function SplitPlayerPane({
             </span>
           </div>
         </div>
+        )}
       </div>
     </div>
   );
@@ -309,7 +309,6 @@ export function RaceHUD({
   onTogglePit,
   onTeleportHighSpeedTest,
   onToggleShowroomCam,
-  onCycleWeather,
   onCycleCameraP2,
   onSelectNextTireP2,
   onTogglePitP2,
@@ -337,13 +336,15 @@ export function RaceHUD({
   const ersBarRef = useRef<HTMLDivElement | null>(null);
   const drsBadgeRef = useRef<HTMLSpanElement | null>(null);
 
-  // Smooth fade-in state for controls indicator after loading finishes
-  const [controlsVisible, setControlsVisible] = useState(false);
+  // 0.5-second delayed smooth entrance for 2D speedometer & race telemetry HUD
+  const [hudEntered, setHudEntered] = useState(false);
 
   useEffect(() => {
-    const raf = requestAnimationFrame(() => setControlsVisible(true));
-    return () => cancelAnimationFrame(raf);
+    const timer = window.setTimeout(() => setHudEntered(true), 500);
+    return () => window.clearTimeout(timer);
   }, []);
+
+  const isFppView = telemetry.cameraMode === 'fpp' || telemetry.cameraMode === 'halo';
 
   useEffect(() => {
     if (!registerFastTelemetry) return;
@@ -355,17 +356,22 @@ export function RaceHUD({
         gearTextRef.current.textContent = t.gear === -1 ? 'R' : t.gear === 0 ? 'N' : String(t.gear);
       }
       const leds = shiftLedRefs.current;
+      const isFlash = t.rpmRatio >= 0.95 && Math.floor(performance.now() / 55) % 2 === 0;
       for (let i = 0; i < 12; i++) {
         const el = leds[i];
         if (!el) continue;
-        const lit = t.rpmRatio >= (i + 1) / 12;
-        el.style.backgroundColor = lit
-          ? i < 4
-            ? '#22c55e'
-            : i < 8
-              ? '#ef4444'
-              : '#60a5fa'
-          : 'rgba(255,255,255,0.1)';
+        const lit = isFlash || t.rpmRatio >= (i + 1) / 12;
+        el.style.backgroundColor = isFlash
+          ? i % 2 === 0
+            ? '#60a5fa'
+            : '#ef4444'
+          : lit
+            ? i < 4
+              ? '#22c55e'
+              : i < 8
+                ? '#ef4444'
+                : '#60a5fa'
+            : 'rgba(255,255,255,0.1)';
       }
       const gPct = Math.round(t.throttle * 100);
       const bPct = Math.round(t.brake * 100);
@@ -397,9 +403,10 @@ export function RaceHUD({
     [viewport.w, viewport.h, isSplit]
   );
   const activeWeather: WeatherPreset = telemetry.weather ?? 'golden';
-  const weatherMeta =
-    WEATHER_OPTIONS.find((w) => w.id === activeWeather) ?? WEATHER_OPTIONS[0];
-  const rpmRatio = Math.min(1, telemetry.rpm / Math.max(1, telemetry.maxRpm));
+  const rpmRatio = Math.max(
+    0,
+    Math.min(1, (telemetry.rpm - IDLE_RPM) / Math.max(1, telemetry.maxRpm - IDLE_RPM))
+  );
   const flagColor = FLAG_COLORS[telemetry.flag];
   const tireSpec = TIRE_SPECS[telemetry.tireCompound];
 
@@ -483,16 +490,6 @@ export function RaceHUD({
           {/* Shared Top-Center Controls & Countdown Lights */}
           <div className="absolute left-1/2 top-3 flex -translate-x-1/2 flex-col items-center gap-2">
             <div className="pointer-events-auto flex items-center gap-1 rounded-sm border border-white/15 bg-[#0b0e14]/92 p-1 shadow-xl">
-              {onCycleWeather && (
-                <button
-                  type="button"
-                  onClick={onCycleWeather}
-                  className="rounded-sm border border-white/10 p-1.5 text-zinc-200 hover:border-amber-400/50"
-                  title={`Weather: ${weatherMeta.label}`}
-                >
-                  <CloudSun className="h-3.5 w-3.5" style={{ color: weatherMeta.accentHex }} />
-                </button>
-              )}
               <button
                 type="button"
                 onClick={onOpenSetup}
@@ -995,18 +992,6 @@ export function RaceHUD({
               )}
             </div>
           )}
-          {onCycleWeather && (
-            <button
-              type="button"
-              onClick={onCycleWeather}
-              className="hidden sm:flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-sm border border-white/15 bg-[#0b0e14]/90 px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-zinc-100 transition hover:border-amber-400/50"
-              title="Cycle weather preset"
-            >
-              <CloudSun className="h-3.5 w-3.5" style={{ color: weatherMeta.accentHex }} />
-              <span className="hidden md:inline">{weatherMeta.shortLabel}</span>
-            </button>
-          )}
-
           <button
             type="button"
             onClick={onCycleCamera}
@@ -1067,7 +1052,11 @@ export function RaceHUD({
       {/* Bottom Row: Minimap + Pit Controls + Telemetry Cluster */}
       <div className="flex items-end justify-between gap-4">
         {/* Bottom-Left Minimap + Pit/Tire Strategy */}
-        <div className="flex items-end gap-2.5">
+        <div
+          className={`flex items-end gap-2.5 transition-all duration-500 ease-out ${
+            hudEntered ? 'translate-y-0 opacity-100' : 'translate-y-4 opacity-0'
+          }`}
+        >
           {minimapData && (
             <div className="hidden rounded-sm border border-white/12 bg-[#0b0e14]/88 p-1.5 sm:block">
               <svg width={minimapData.size} height={minimapData.size}>
@@ -1174,65 +1163,15 @@ export function RaceHUD({
           </div>
         </div>
 
-        {/* Bottom-Center Live Race Commentary Box (Desktop) */}
-        {settings.commentaryEnabled !== false && telemetry.commentary && (
-          <div className="mx-3 mb-0.5 hidden max-w-lg flex-1 overflow-hidden rounded-sm border border-white/15 bg-[#0b0e14]/92 shadow-xl md:block">
-            <div className="flex items-stretch">
-              <div
-                className={`flex shrink-0 items-center px-2.5 text-[9px] font-extrabold uppercase tracking-[0.16em] text-white ${
-                  telemetry.commentary.tone === 'alert'
-                    ? 'bg-[#e10600]'
-                    : telemetry.commentary.tone === 'podium'
-                      ? 'bg-amber-500 text-black'
-                      : telemetry.commentary.tone === 'hype'
-                        ? 'bg-emerald-600'
-                        : 'bg-zinc-700'
-                }`}
-              >
-                {telemetry.commentary.tag}
-              </div>
-              <div className="flex-1 px-3 py-1.5 text-[11px] font-semibold leading-snug tracking-[0.01em] text-zinc-100">
-                {telemetry.commentary.text}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Compact Mobile Commentary Strip (stays clear of left/right touch pedals) */}
-        {settings.commentaryEnabled !== false && telemetry.commentary && (
-          <div
-            className="pointer-events-none fixed inset-x-3 top-14 z-20 mx-auto max-w-sm overflow-hidden rounded-sm border border-white/15 bg-[#0b0e14]/90 shadow-lg md:hidden"
-            style={{ top: 'max(4.5rem, calc(env(safe-area-inset-top) + 4rem))' }}
-          >
-            <div className="flex items-stretch">
-              <div
-                className={`flex shrink-0 items-center px-2 text-[8px] font-extrabold uppercase tracking-[0.14em] text-white ${
-                  telemetry.commentary.tone === 'alert'
-                    ? 'bg-[#e10600]'
-                    : telemetry.commentary.tone === 'podium'
-                      ? 'bg-amber-500 text-black'
-                      : telemetry.commentary.tone === 'hype'
-                        ? 'bg-emerald-600'
-                        : 'bg-zinc-700'
-                }`}
-              >
-                {telemetry.commentary.tag}
-              </div>
-              <div className="truncate px-2 py-1 text-[10px] font-semibold text-zinc-100">
-                {telemetry.commentary.text}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Bottom-Right F1 Speed / Gear / DRS / ERS Cluster */}
-        <div className="flex flex-col items-end gap-1.5">
-          {/* Smooth Fade-In Controls Indicator (appears cleanly after loading screen clears) */}
-          <div
-            className={`hidden items-center gap-2 rounded-sm border border-white/12 bg-[#0b0e14]/88 px-2.5 py-1 text-[9px] uppercase tracking-[0.14em] text-zinc-300 transition-opacity duration-700 ease-out md:flex ${
-              controlsVisible ? 'opacity-100' : 'opacity-0'
-            }`}
-          >
+        {/* Bottom-Right F1 Speed / Gear / DRS / ERS Cluster (hidden in FPP; 500ms delayed fade/slide-in in TPP) */}
+        {!isFppView && (
+        <div
+          className={`flex flex-col items-end gap-1.5 transition-all duration-500 ease-out ${
+            hudEntered ? 'translate-y-0 opacity-100' : 'translate-y-4 opacity-0'
+          }`}
+        >
+          {/* Controls Indicator */}
+          <div className="hidden items-center gap-2 rounded-sm border border-white/12 bg-[#0b0e14]/88 px-2.5 py-1 text-[9px] uppercase tracking-[0.14em] text-zinc-300 md:flex">
             <span>
               <strong className="font-mono-num text-white">
                 {formatKeyCode(settings.keyBindings.throttle)}/{formatKeyCode(settings.keyBindings.brake)}
@@ -1419,6 +1358,7 @@ export function RaceHUD({
             </div>
           </div>
         </div>
+        )}
       </div>
     </div>
   );

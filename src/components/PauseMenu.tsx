@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  CloudSun,
   Flag,
   Home,
   Map as MapIcon,
@@ -12,6 +11,7 @@ import {
 } from 'lucide-react';
 import { formatLapMs } from '../game/engine';
 import {
+  CameraMode,
   ControlSettings,
   GraphicsOptionLevel,
   QualityPreset,
@@ -23,11 +23,10 @@ import {
 } from '../game/types';
 import { WEATHER_OPTIONS } from '../game/weather';
 
-type PauseTab = 'map' | 'weather' | 'settings' | 'session';
+type PauseTab = 'map' | 'settings' | 'session';
 
 const PAUSE_TABS: Array<{ id: PauseTab; label: string; icon: typeof MapIcon }> = [
   { id: 'map', label: 'Map', icon: MapIcon },
-  { id: 'weather', label: 'Weather', icon: CloudSun },
   { id: 'settings', label: 'Settings', icon: Sliders },
   { id: 'session', label: 'Race Order', icon: Trophy },
 ];
@@ -46,7 +45,6 @@ interface PauseMenuProps {
   onOpenSetup: () => void;
   onReturnMenu: () => void;
   onFinishSession?: () => void;
-  onChangeWeather: (preset: WeatherPreset) => void;
   onUpdateSettings: (next: ControlSettings) => void;
   carCollisions?: boolean;
   fiaRules?: boolean;
@@ -69,7 +67,6 @@ export function PauseMenu({
   onOpenSetup,
   onReturnMenu,
   onFinishSession,
-  onChangeWeather,
   onUpdateSettings,
   carCollisions = true,
   fiaRules = false,
@@ -369,63 +366,68 @@ export function PauseMenu({
               </div>
             )}
 
-            {tab === 'weather' && (
-              <div className="rounded-sm border border-white/15 bg-[#090c12]/92 p-5">
-                <div className="mb-1 text-xs font-extrabold uppercase tracking-[0.18em] text-white">
-                  Live Track Weather
-                </div>
-                <p className="mb-4 text-xs text-zinc-400">
-                  Switch skies, cloud cover, lighting, and wet tarmac grip instantaneously.
-                </p>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {WEATHER_OPTIONS.map((w) => {
-                    const active = activeWeather === w.id;
-                    return (
-                      <button
-                        key={w.id}
-                        type="button"
-                        onClick={() => onChangeWeather(w.id)}
-                        className={`overflow-hidden rounded-sm border text-left transition ${
-                          active
-                            ? 'border-[#e10600] bg-white/[0.06] ring-1 ring-[#e10600]/60'
-                            : 'border-white/12 bg-white/[0.02] hover:border-white/35'
-                        }`}
-                      >
-                        <div
-                          className="h-14 w-full"
-                          style={{
-                            background: `linear-gradient(180deg, ${w.swatchTop}, ${w.swatchHorizon})`,
-                          }}
-                        />
-                        <div className="flex items-center justify-between px-3.5 py-2.5">
-                          <div>
-                            <div className="font-display text-lg font-bold uppercase tracking-wide text-white leading-tight">
-                              {w.label}
-                            </div>
-                            <div
-                              className="font-mono-num text-[11px] font-semibold"
-                              style={{ color: w.accentHex }}
-                            >
-                              {w.gripLabel}
-                            </div>
-                          </div>
-                          {active && (
-                            <span className="rounded-sm bg-[#e10600] px-2 py-0.5 text-[9px] font-black uppercase tracking-[0.14em] text-white">
-                              Active
-                            </span>
-                          )}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
             {tab === 'settings' && (
               <div className="space-y-3 rounded-sm border border-white/15 bg-[#090c12]/92 p-5">
                 <div className="mb-2 text-xs font-extrabold uppercase tracking-[0.18em] text-white">
                   Quick Preferences
+                </div>
+
+                {/* Camera Perspective Selector (FPP vs TPP) */}
+                <div className="space-y-2 rounded-sm border border-white/10 bg-white/[0.025] p-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[9px] font-bold uppercase tracking-[0.18em] text-zinc-400">
+                      Camera View
+                    </span>
+                    <span className="text-[9px] font-semibold uppercase tracking-[0.1em] text-zinc-500">
+                      {settings.defaultCamera === 'fpp' || settings.defaultCamera === 'halo'
+                        ? 'FPP · Steering Wheel Telemetry'
+                        : 'TPP · 2D Speedometer'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {(
+                      [
+                        {
+                          label: 'FPP · Cockpit',
+                          items: [
+                            { id: 'halo' as CameraMode, label: 'Halo View' },
+                            { id: 'fpp' as CameraMode, label: 'Driver Cockpit' },
+                          ],
+                        },
+                        {
+                          label: 'TPP · Chase',
+                          items: [
+                            { id: 'tpp_near' as CameraMode, label: 'Near Chase' },
+                            { id: 'tpp_far' as CameraMode, label: 'Long Chase' },
+                          ],
+                        },
+                      ]
+                    ).map((grp) => (
+                      <div key={grp.label}>
+                        <div className="mb-1 text-[9px] font-semibold uppercase tracking-[0.12em] text-zinc-500">
+                          {grp.label}
+                        </div>
+                        <div className="grid grid-cols-2 gap-1">
+                          {grp.items.map((cam) => (
+                            <button
+                              key={cam.id}
+                              type="button"
+                              onClick={() =>
+                                onUpdateSettings({ ...settings, defaultCamera: cam.id })
+                              }
+                              className={`rounded-sm border px-2 py-1.5 text-[10px] font-bold uppercase transition ${
+                                settings.defaultCamera === cam.id
+                                  ? 'border-[#e10600] bg-[#e10600]/25 text-white'
+                                  : 'border-white/12 text-zinc-400 hover:border-white/35 hover:text-zinc-200'
+                              }`}
+                            >
+                              {cam.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 </div>
 
                 {/* Race Rules Group */}
@@ -662,33 +664,6 @@ export function PauseMenu({
                     }`}
                   >
                     {settings.showFps ? 'On' : 'Off'}
-                  </button>
-                </div>
-
-                <div className="flex items-center justify-between border-b border-white/10 pb-3">
-                  <div>
-                    <div className="text-xs font-bold uppercase tracking-wide text-zinc-100">
-                      Broadcast Commentary
-                    </div>
-                    <div className="text-[11px] text-zinc-400">
-                      Live callouts for weather, DRS trains, penalties & DSQ
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onUpdateSettings({
-                        ...settings,
-                        commentaryEnabled: settings.commentaryEnabled === false ? true : false,
-                      })
-                    }
-                    className={`rounded-sm border px-3.5 py-1 text-[10px] font-bold uppercase tracking-[0.12em] transition ${
-                      settings.commentaryEnabled !== false
-                        ? 'border-[#e10600] bg-[#e10600]/25 text-white'
-                        : 'border-white/15 text-zinc-400 hover:border-white/35'
-                    }`}
-                  >
-                    {settings.commentaryEnabled !== false ? 'On' : 'Off'}
                   </button>
                 </div>
 

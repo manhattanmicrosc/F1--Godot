@@ -182,8 +182,6 @@ export interface ControlSettings {
   rainEffects?: boolean; // puddle ripples, mist wake & screen droplets
   masterVolume: number; // 0 - 1
   muted: boolean;
-  commentaryEnabled?: boolean;
-  voiceCommentaryEnabled?: boolean;
   touchControls?: TouchControlsMode;
   showFps?: boolean;
   keyBindings: KeyBindings;
@@ -219,6 +217,7 @@ export interface RaceConfig {
   p2CustomLivery?: CustomLiveryConfig;
   sessionMode?: SessionMode;
   customGridOrder?: string[];
+  activeTeamIds?: string[];
   campaignRoundIndex?: number;
   qualifyingDurationSec?: number;
 }
@@ -266,6 +265,16 @@ export interface CampaignConstructorStanding {
   color: string;
   points: number;
   wins: number;
+  status?: 'active' | 'dropped' | 'reserve';
+  joinedRound?: number;
+  droppedAfterRound?: number;
+}
+
+export interface CampaignRelegationEvent {
+  afterRound: number;
+  droppedTeamIds: string[];
+  promotedTeamIds: string[];
+  playerReassignedToTeamId?: string;
 }
 
 export interface CampaignState {
@@ -277,12 +286,15 @@ export interface CampaignState {
   currentRound: number;
   practiceDone: boolean;
   qualifyingDone: boolean;
-  qualifyingGrid: string[]; // driver ids ordered P1..P28
+  qualifyingGrid: string[]; // driver ids ordered P1..P22
   qualifyingBestLaps: Record<string, number>; // driver id -> best lap ms
   playerGridPos: number | null;
   roundResults: CampaignRoundResult[];
   driverStandings: CampaignDriverStanding[];
   constructorStandings: CampaignConstructorStanding[];
+  activeTeamIds: string[];
+  usedTeamIds: string[];
+  relegationHistory?: CampaignRelegationEvent[];
   seasonComplete: boolean;
 }
 
@@ -503,12 +515,6 @@ export interface TelemetrySnapshot {
     reason: string;
     isPlayer: boolean;
   } | null;
-  commentary?: {
-    id: number;
-    text: string;
-    tag: string;
-    tone: 'hype' | 'info' | 'alert' | 'podium';
-  } | null;
   wetness?: number;
   ghostDeltaMs?: number | null;
   ghostAvailable?: boolean;
@@ -649,8 +655,6 @@ export const DEFAULT_CONTROL_SETTINGS: ControlSettings = {
   rainEffects: VISUAL_PRESET_DEFAULTS.medium.rainEffects,
   masterVolume: 0.55,
   muted: false,
-  commentaryEnabled: true,
-  voiceCommentaryEnabled: true,
   touchControls: 'auto',
   showFps: false,
   keyBindings: { ...DEFAULT_KEYBINDINGS },

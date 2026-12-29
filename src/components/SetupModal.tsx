@@ -25,17 +25,13 @@ import {
   TouchControlsMode,
   TractionControlMode,
   VISUAL_PRESET_DEFAULTS,
-  WeatherPreset,
 } from '../game/types';
-import { WEATHER_OPTIONS } from '../game/weather';
 
 interface SetupModalProps {
   settings: ControlSettings;
   onSave: (next: ControlSettings) => void;
   onClose: () => void;
   onListeningChange: (listening: boolean) => void;
-  weather?: WeatherPreset;
-  onChangeWeather?: (preset: WeatherPreset) => void;
   trainingLabUnlocked: boolean;
   onUnlockTrainingLab: () => void;
   onLockTrainingLab: () => void;
@@ -59,13 +55,24 @@ const KEYBIND_LABELS: Array<{ action: KeybindAction; label: string; hint: string
   { action: 'pause', label: 'Pause Menu', hint: 'Pause or resume the session' },
 ];
 
-const CAMERA_OPTIONS: Array<{ id: CameraMode; label: string }> = [
-  { id: 'fpp', label: 'Cockpit View' },
-  { id: 'halo', label: 'Halo View' },
-  { id: 'tcam', label: 'TV Pod View' },
-  { id: 'tpp_near', label: 'Close Chase' },
-  { id: 'tpp_far', label: 'Wide Chase' },
-  { id: 'showroom', label: 'Showcase' },
+const CAMERA_GROUPS: Array<{
+  label: string;
+  items: Array<{ id: CameraMode; label: string }>;
+}> = [
+  {
+    label: 'FPP · Cockpit',
+    items: [
+      { id: 'halo', label: 'Halo View' },
+      { id: 'fpp', label: 'Driver Cockpit' },
+    ],
+  },
+  {
+    label: 'TPP · Chase',
+    items: [
+      { id: 'tpp_near', label: 'Near Chase' },
+      { id: 'tpp_far', label: 'Long Chase' },
+    ],
+  },
 ];
 
 function ProgressionCurve({ exponent, color }: { exponent: number; color: string }) {
@@ -380,8 +387,6 @@ export function SetupModal({
   onSave,
   onClose,
   onListeningChange,
-  weather = 'golden',
-  onChangeWeather,
   trainingLabUnlocked,
   onUnlockTrainingLab,
   onLockTrainingLab,
@@ -1083,69 +1088,43 @@ export function SetupModal({
 
           {tab === 'visuals' && (
             <div className="space-y-4">
-              {onChangeWeather && (
-                <div>
-                  <div className="mb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
-                    Live Track Weather
-                  </div>
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                    {WEATHER_OPTIONS.map((w) => {
-                      const active = weather === w.id;
-                      return (
-                        <button
-                          key={w.id}
-                          type="button"
-                          onClick={() => onChangeWeather(w.id)}
-                          className={`overflow-hidden rounded-sm border text-left transition ${
-                            active
-                              ? 'border-amber-400 bg-amber-500/12'
-                              : 'border-white/10 bg-white/[0.02] hover:border-white/30'
-                          }`}
-                        >
-                          <div
-                            className="h-7 w-full"
-                            style={{
-                              background: `linear-gradient(180deg, ${w.swatchTop}, ${w.swatchHorizon})`,
-                            }}
-                          />
-                          <div className="px-2.5 py-1.5">
-                            <div className="text-[11px] font-bold uppercase text-white">
-                              {w.shortLabel}
-                            </div>
-                            <div
-                              className="font-mono-num text-[10px]"
-                              style={{ color: w.accentHex }}
-                            >
-                              {w.gripLabel}
-                            </div>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
               <div>
-                <div className="mb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
-                  Default Camera
+                <div className="mb-2 flex items-center justify-between text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
+                  <span>Default Camera</span>
+                  <span className="text-[9px] text-zinc-500">
+                    {draft.defaultCamera === 'fpp' || draft.defaultCamera === 'halo'
+                      ? 'FPP · Steering Wheel Telemetry'
+                      : 'TPP · 2D Speedometer'}
+                  </span>
                 </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {CAMERA_OPTIONS.map((c) => (
-                    <button
-                      key={c.id}
-                      type="button"
-                      onClick={() =>
-                        setDraft((p) => ({ ...p, defaultCamera: c.id }))
-                      }
-                      className={`whitespace-nowrap shrink-0 rounded-sm border px-3 py-1.5 text-[11px] font-semibold transition ${
-                        draft.defaultCamera === c.id
-                          ? 'border-[#e10600] bg-[#e10600]/20 text-white'
-                          : 'border-white/10 text-zinc-300 hover:border-white/25'
-                      }`}
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {CAMERA_GROUPS.map((g) => (
+                    <div
+                      key={g.label}
+                      className="rounded-sm border border-white/10 bg-white/[0.02] p-2.5"
                     >
-                      {c.label}
-                    </button>
+                      <div className="mb-1.5 text-[9px] font-bold uppercase tracking-[0.14em] text-zinc-500">
+                        {g.label}
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {g.items.map((c) => (
+                          <button
+                            key={c.id}
+                            type="button"
+                            onClick={() =>
+                              setDraft((p) => ({ ...p, defaultCamera: c.id }))
+                            }
+                            className={`whitespace-nowrap shrink-0 rounded-sm border px-2.5 py-1.5 text-[11px] font-semibold transition ${
+                              draft.defaultCamera === c.id
+                                ? 'border-[#e10600] bg-[#e10600]/20 text-white'
+                                : 'border-white/10 text-zinc-300 hover:border-white/25'
+                            }`}
+                          >
+                            {c.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                   ))}
                 </div>
               </div>
@@ -1597,50 +1576,6 @@ export function SetupModal({
                     }`}
                   >
                     {draft.muted ? 'Muted' : 'Audio On'}
-                  </button>
-                </div>
-                <div className="mt-4 flex items-center justify-between border-t border-white/10 pt-4">
-                  <span className="text-xs text-zinc-400">Live Commentary Box</span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setDraft((p) => ({
-                        ...p,
-                        commentaryEnabled: p.commentaryEnabled === false ? true : false,
-                      }))
-                    }
-                    className={`rounded-sm border px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] transition ${
-                      draft.commentaryEnabled !== false
-                        ? 'border-[#e10600] bg-[#e10600]/20 text-white'
-                        : 'border-white/15 text-zinc-400 hover:border-white/35'
-                    }`}
-                  >
-                    {draft.commentaryEnabled !== false ? 'On' : 'Off'}
-                  </button>
-                </div>
-                <div className="mt-3 flex items-center justify-between">
-                  <div>
-                    <div className="text-xs text-zinc-200">Voice Commentary</div>
-                    <div className="text-[10px] text-zinc-500">
-                      Smooth spoken broadcast queue (no mid-word chopping)
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={draft.commentaryEnabled === false}
-                    onClick={() =>
-                      setDraft((p) => ({
-                        ...p,
-                        voiceCommentaryEnabled: p.voiceCommentaryEnabled === false ? true : false,
-                      }))
-                    }
-                    className={`rounded-sm border px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] transition disabled:opacity-40 ${
-                      draft.voiceCommentaryEnabled !== false && draft.commentaryEnabled !== false
-                        ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-100'
-                        : 'border-white/15 text-zinc-400 hover:border-white/35'
-                    }`}
-                  >
-                    {draft.voiceCommentaryEnabled !== false ? 'On' : 'Off'}
                   </button>
                 </div>
               </div>

@@ -1,9 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
   ArrowLeft,
-  ChevronDown,
   ChevronRight,
-  CloudSun,
   Flag,
   FlaskConical,
   Lock,
@@ -16,10 +14,11 @@ import {
 } from 'lucide-react';
 import { formatLapMs } from '../game/engine';
 import { CAMPAIGN_CALENDAR } from '../game/storage';
-import { F1_TEAMS } from '../game/teams';
+import { F1_TEAMS, RACE_GRID_SIZE } from '../game/teams';
 import { getTrackById, TRACKS } from '../game/tracks';
 import {
   AIDifficulty,
+  CameraMode,
   CampaignState,
   GridStartOption,
   RaceConfig,
@@ -31,10 +30,35 @@ import {
 } from '../game/types';
 import { WEATHER_OPTIONS } from '../game/weather';
 
+const CAMERA_GROUPS: Array<{
+  group: 'FPP' | 'TPP';
+  label: string;
+  items: Array<{ id: CameraMode; label: string }>;
+}> = [
+  {
+    group: 'FPP',
+    label: 'FPP · Cockpit',
+    items: [
+      { id: 'halo', label: 'Halo View' },
+      { id: 'fpp', label: 'Driver Cockpit' },
+    ],
+  },
+  {
+    group: 'TPP',
+    label: 'TPP · Chase',
+    items: [
+      { id: 'tpp_near', label: 'Near Chase' },
+      { id: 'tpp_far', label: 'Long Chase' },
+    ],
+  },
+];
+
 interface OpeningOverlayProps {
   raceConfig: RaceConfig;
   bestLaps: Record<string, number>;
   campaign: CampaignState | null;
+  cameraMode: CameraMode;
+  onChangeCameraMode: (mode: CameraMode) => void;
   onChangeConfig: (next: RaceConfig) => void;
   onStartRace: (sessionOverride?: SessionMode) => void;
   onStartTimeTrial: () => void;
@@ -54,6 +78,8 @@ export function OpeningOverlay({
   raceConfig,
   bestLaps,
   campaign,
+  cameraMode,
+  onChangeCameraMode,
   onChangeConfig,
   onStartRace,
   onStartTimeTrial,
@@ -65,7 +91,6 @@ export function OpeningOverlay({
   onChangeWeather,
 }: OpeningOverlayProps) {
   const [activePanel, setActivePanel] = useState<ActivePanel>(null);
-  const [weatherMenuOpen, setWeatherMenuOpen] = useState(false);
 
   const selectedTrack = useMemo(
     () =>
@@ -116,88 +141,47 @@ export function OpeningOverlay({
         paddingRight: 'max(1rem, env(safe-area-inset-right))',
       }}
     >
-      {/* Subtle perimeter vignette so text reads sharply while leaving the live 3D grid open */}
+      {/* Layered perimeter vignette (zero backdrop-blur for silky GPU performance) */}
       <div
         className="pointer-events-none fixed inset-0 -z-10"
         style={{
           background:
-            'linear-gradient(180deg, rgba(8,10,14,0.58) 0%, rgba(8,10,14,0.0) 28%, rgba(8,10,14,0.0) 58%, rgba(8,10,14,0.78) 100%)',
+            'radial-gradient(ellipse 75% 70% at 62% 52%, rgba(8,10,14,0) 0%, rgba(8,10,14,0.42) 68%, rgba(8,10,14,0.82) 100%), linear-gradient(180deg, rgba(8,10,14,0.68) 0%, rgba(8,10,14,0) 26%, rgba(8,10,14,0) 64%, rgba(8,10,14,0.84) 100%)',
         }}
       />
 
-      {/* TOP BAR: Brand left, Weather + Settings strictly TOP RIGHT */}
+      {/* TOP BAR: Motorsport Brand Left, Settings strictly Top-Right */}
       <div className="flex items-start justify-between gap-4">
-        <div>
-          <div className="text-[10px] font-semibold uppercase tracking-[0.26em] text-[#ff3b30]">
-            Formula 1 · {F1_TEAMS.length * 2} Cars
+        <div className="relative pl-3.5">
+          <div className="absolute bottom-1 left-0 top-1 w-1 rounded-full bg-[#e10600]" />
+          <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.26em] text-[#ff3b30]">
+            <span>Formula 1 · {RACE_GRID_SIZE} Cars</span>
+            <span className="hidden text-zinc-600 sm:inline">•</span>
+            <span className="hidden text-zinc-400 sm:inline">{F1_TEAMS.length}-Team Championship</span>
           </div>
-          <h1 className="font-display text-5xl font-extrabold uppercase leading-[0.9] tracking-tight text-white sm:text-6xl">
+          <h1 className="font-display text-5xl font-extrabold uppercase leading-[0.88] tracking-tight text-white sm:text-6xl">
             Redline <span className="text-[#e10600]">GP</span>
           </h1>
-          <div className="mt-1.5 text-xs text-zinc-300">
-            {selectedTrack.name} · {p1Team.shortName} #{p1Driver.number}{' '}
-            {p1Driver.code}
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-2 text-xs text-zinc-300">
+            <span className="font-semibold text-white">{selectedTrack.name}</span>
+            <span className="text-zinc-600">·</span>
+            <span>
+              {p1Team.shortName} #{p1Driver.number} {p1Driver.code}
+            </span>
             {bestLapMs > 0 ? (
-              <span className="font-mono-num ml-2 text-emerald-300">
-                Best {formatLapMs(bestLapMs)}
+              <span className="font-mono-num text-emerald-300">
+                PB {formatLapMs(bestLapMs)}
               </span>
             ) : null}
           </div>
         </div>
 
-        {/* Top-Right Controls: Weather + Settings */}
+        {/* Top-Right Controls: Settings only (weather is chosen strictly during race setup) */}
         <div className="pointer-events-auto relative flex items-center gap-2">
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setWeatherMenuOpen((v) => !v)}
-              className="flex items-center gap-2 whitespace-nowrap rounded-sm border border-white/18 bg-[#0b0e14]/92 px-3.5 py-2 text-[11px] font-bold uppercase tracking-[0.14em] text-zinc-100 transition hover:border-amber-400/60"
-            >
-              <CloudSun
-                className="h-4 w-4"
-                style={{ color: weatherMeta.accentHex }}
-              />
-              <span>{weatherMeta.shortLabel}</span>
-              <ChevronDown className="h-3.5 w-3.5 text-zinc-400" />
-            </button>
-
-            {weatherMenuOpen && (
-              <div className="absolute right-0 top-full mt-1.5 w-44 overflow-hidden rounded-sm border border-white/15 bg-[#0b0e14] shadow-2xl">
-                {WEATHER_OPTIONS.map((w) => {
-                  const active = w.id === activeWeather;
-                  return (
-                    <button
-                      key={w.id}
-                      type="button"
-                      onClick={() => {
-                        onChangeWeather(w.id);
-                        setWeatherMenuOpen(false);
-                      }}
-                      className={`flex w-full items-center justify-between px-3.5 py-2.5 text-left text-[11px] font-semibold uppercase tracking-[0.12em] transition ${
-                        active
-                          ? 'bg-amber-500/20 text-white'
-                          : 'text-zinc-300 hover:bg-white/8 hover:text-white'
-                      }`}
-                    >
-                      <span>{w.label}</span>
-                      <span
-                        className="h-2 w-2 rounded-full"
-                        style={{ backgroundColor: w.accentHex }}
-                      />
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
           <button
             type="button"
-            onClick={() => {
-              setWeatherMenuOpen(false);
-              onOpenSetup();
-            }}
-            className="flex items-center gap-2 whitespace-nowrap rounded-sm border border-white/18 bg-[#0b0e14]/92 px-3.5 py-2 text-[11px] font-bold uppercase tracking-[0.14em] text-zinc-100 transition hover:border-white/45"
+            onClick={onOpenSetup}
+            className="flex items-center gap-2 whitespace-nowrap rounded-sm border border-white/18 bg-[#0b0e14]/92 px-3.5 py-2 text-[11px] font-bold uppercase tracking-[0.14em] text-zinc-100 transition duration-200 hover:border-white/45 hover:bg-[#141923]"
           >
             <Settings2 className="h-4 w-4 text-zinc-200" />
             <span>Settings</span>
@@ -205,130 +189,206 @@ export function OpeningOverlay({
         </div>
       </div>
 
-      {/* WINDOW 1: Clean Main Menu Mode Rail over Live 3D Grid */}
+      {/* WINDOW 1: Refined Main Menu Mode Rail + Selected Entry Telemetry Card */}
       {activePanel === null && (
-        <div className="flex flex-col items-start gap-3 lg:flex-row lg:items-end lg:justify-between">
+        <div className="flex flex-col items-start gap-4 lg:flex-row lg:items-end lg:justify-between">
           {/* Primary Mode Navigation */}
           <div className="pointer-events-auto flex w-full max-w-xs flex-col gap-1.5">
-          {/* Quick Race */}
-          <button
-            type="button"
-            onClick={() => togglePanel('quick')}
-            className={`group flex items-center justify-between rounded-sm border px-4 py-3 text-left transition ${
-              activePanel === 'quick'
-                ? 'border-[#e10600] bg-[#e10600] text-white'
-                : 'border-white/15 bg-[#0b0e14]/92 text-white hover:border-[#e10600]/80 hover:bg-[#141821]'
-            }`}
-          >
-            <span className="flex items-center gap-3">
-              <Flag className="h-4 w-4 shrink-0" />
-              <span className="font-display text-xl font-bold uppercase tracking-[0.08em]">
-                Quick Race
-              </span>
-            </span>
-            <ChevronRight className="h-4 w-4 opacity-70 transition group-hover:translate-x-0.5" />
-          </button>
-
-          {/* Campaign */}
-          <button
-            type="button"
-            onClick={() => {
-              setActivePanel(null);
-              onOpenCampaign();
-            }}
-            className="group flex items-center justify-between rounded-sm border border-white/15 bg-[#0b0e14]/92 px-4 py-3 text-left text-white transition hover:border-amber-400/75 hover:bg-[#141821]"
-          >
-            <span className="flex items-center gap-3">
-              <Trophy className="h-4 w-4 shrink-0 text-amber-400" />
-              <span>
-                <span className="block font-display text-xl font-bold uppercase leading-none tracking-[0.08em]">
-                  Campaign
-                </span>
-                <span className="mt-0.5 block text-[10px] font-medium uppercase tracking-[0.12em] text-zinc-400">
-                  {campaign && campaignRoundMeta
-                    ? campaign.seasonComplete
-                      ? 'Finished'
-                      : `R${campaign.currentRound + 1}/${CAMPAIGN_CALENDAR.length} · ${campaignRoundMeta.country}`
-                    : `${CAMPAIGN_CALENDAR.length}-Race Season`}
-                </span>
-              </span>
-            </span>
-            <ChevronRight className="h-4 w-4 opacity-70 transition group-hover:translate-x-0.5" />
-          </button>
-
-          {/* Multiplayer */}
-          <button
-            type="button"
-            onClick={() => togglePanel('multiplayer')}
-            className={`group flex items-center justify-between rounded-sm border px-4 py-3 text-left transition ${
-              activePanel === 'multiplayer'
-                ? 'border-cyan-400 bg-cyan-600 text-white'
-                : 'border-white/15 bg-[#0b0e14]/92 text-white hover:border-cyan-400/75 hover:bg-[#141821]'
-            }`}
-          >
-            <span className="flex items-center gap-3">
-              <Users className="h-4 w-4 shrink-0 text-cyan-300" />
-              <span className="font-display text-xl font-bold uppercase tracking-[0.08em]">
-                Multiplayer
-              </span>
-            </span>
-            <ChevronRight className="h-4 w-4 opacity-70 transition group-hover:translate-x-0.5" />
-          </button>
-
-          {/* Time Trial (Ghost Car) */}
-          <button
-            type="button"
-            onClick={() => {
-              setActivePanel(null);
-              onStartTimeTrial();
-            }}
-            className="group flex items-center justify-between rounded-sm border border-white/15 bg-[#0b0e14]/92 px-4 py-2.5 text-left text-white transition hover:border-sky-400/75 hover:bg-[#141821]"
-          >
-            <span className="flex items-center gap-3">
-              <Timer className="h-4 w-4 shrink-0 text-sky-400" />
-              <span>
-                <span className="block font-display text-lg font-bold uppercase leading-none tracking-[0.08em]">
-                  Time Trial
-                </span>
-                <span className="mt-0.5 block text-[10px] font-medium uppercase tracking-[0.12em] text-zinc-400">
-                  Solo · Race Your Best Ghost
-                </span>
-              </span>
-            </span>
-            <ChevronRight className="h-4 w-4 opacity-70 transition group-hover:translate-x-0.5" />
-          </button>
-
-          {/* Testing Ground & Garage compact row */}
-          <div className="grid grid-cols-2 gap-1.5">
-            {trainingLabUnlocked ? (
-              <button
-                type="button"
-                onClick={onStartTestingGround}
-                className="flex items-center justify-center gap-2 rounded-sm border border-white/15 bg-[#0b0e14]/92 px-3 py-2.5 text-[11px] font-bold uppercase tracking-[0.12em] text-zinc-100 transition hover:border-emerald-400/70 hover:bg-[#141821]"
-              >
-                <FlaskConical className="h-3.5 w-3.5 text-emerald-400" />
-                <span>Test Track</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                disabled
-                title="Enter the unlock code in Settings to open the Test Track"
-                className="flex cursor-not-allowed items-center justify-center gap-2 rounded-sm border border-white/10 bg-[#0b0e14]/65 px-3 py-2.5 text-[11px] font-bold uppercase tracking-[0.12em] text-zinc-500"
-              >
-                <Lock className="h-3.5 w-3.5 text-zinc-500" />
-                <span>Test Track</span>
-              </button>
-            )}
+            {/* Quick Race */}
             <button
               type="button"
-              onClick={onOpenGarage}
-              className="flex items-center justify-center gap-2 rounded-sm border border-white/15 bg-[#0b0e14]/92 px-3 py-2.5 text-[11px] font-bold uppercase tracking-[0.12em] text-zinc-100 transition hover:border-white/45 hover:bg-[#141821]"
+              onClick={() => togglePanel('quick')}
+              className="group flex items-center justify-between rounded-sm border border-[#e10600]/65 bg-[#0b0e14]/94 px-4 py-3 text-left text-white shadow-lg transition duration-200 hover:border-[#ff2b24] hover:bg-[#1a0d10]"
             >
-              <Wrench className="h-3.5 w-3.5 text-zinc-300" />
-              <span>Garage</span>
+              <span className="flex items-center gap-3">
+                <Flag className="h-4 w-4 shrink-0 text-[#ff3b30]" />
+                <span>
+                  <span className="block font-display text-xl font-bold uppercase leading-none tracking-[0.08em]">
+                    Quick Race
+                  </span>
+                  <span className="mt-1 block text-[9px] font-bold uppercase tracking-[0.16em] text-zinc-400">
+                    {RACE_GRID_SIZE} Cars · Practice · Quali · GP
+                  </span>
+                </span>
+              </span>
+              <ChevronRight className="h-4 w-4 opacity-70 transition duration-200 group-hover:translate-x-1" />
             </button>
+
+            {/* Campaign */}
+            <button
+              type="button"
+              onClick={() => {
+                setActivePanel(null);
+                onOpenCampaign();
+              }}
+              className="group flex items-center justify-between rounded-sm border border-white/15 bg-[#0b0e14]/92 px-4 py-3 text-left text-white transition duration-200 hover:border-amber-400/75 hover:bg-[#141821]"
+            >
+              <span className="flex items-center gap-3">
+                <Trophy className="h-4 w-4 shrink-0 text-amber-400" />
+                <span>
+                  <span className="block font-display text-xl font-bold uppercase leading-none tracking-[0.08em]">
+                    Campaign
+                  </span>
+                  <span className="mt-1 block text-[9px] font-bold uppercase tracking-[0.16em] text-zinc-400">
+                    {campaign && campaignRoundMeta
+                      ? campaign.seasonComplete
+                        ? 'Season Finished'
+                        : `R${campaign.currentRound + 1}/${CAMPAIGN_CALENDAR.length} · ${campaignRoundMeta.country} · Cut R5`
+                      : `${F1_TEAMS.length} Teams · Bottom 3 Cut R5`}
+                  </span>
+                </span>
+              </span>
+              <ChevronRight className="h-4 w-4 opacity-70 transition duration-200 group-hover:translate-x-1" />
+            </button>
+
+            {/* Multiplayer */}
+            <button
+              type="button"
+              onClick={() => togglePanel('multiplayer')}
+              className="group flex items-center justify-between rounded-sm border border-white/15 bg-[#0b0e14]/92 px-4 py-3 text-left text-white transition duration-200 hover:border-cyan-400/75 hover:bg-[#141821]"
+            >
+              <span className="flex items-center gap-3">
+                <Users className="h-4 w-4 shrink-0 text-cyan-300" />
+                <span>
+                  <span className="block font-display text-xl font-bold uppercase leading-none tracking-[0.08em]">
+                    Multiplayer
+                  </span>
+                  <span className="mt-1 block text-[9px] font-bold uppercase tracking-[0.16em] text-zinc-400">
+                    2-Player Split Screen
+                  </span>
+                </span>
+              </span>
+              <ChevronRight className="h-4 w-4 opacity-70 transition duration-200 group-hover:translate-x-1" />
+            </button>
+
+            {/* Time Trial (Ghost Car) */}
+            <button
+              type="button"
+              onClick={() => {
+                setActivePanel(null);
+                onStartTimeTrial();
+              }}
+              className="group flex items-center justify-between rounded-sm border border-white/15 bg-[#0b0e14]/92 px-4 py-2.5 text-left text-white transition duration-200 hover:border-sky-400/75 hover:bg-[#141821]"
+            >
+              <span className="flex items-center gap-3">
+                <Timer className="h-4 w-4 shrink-0 text-sky-400" />
+                <span>
+                  <span className="block font-display text-lg font-bold uppercase leading-none tracking-[0.08em]">
+                    Time Trial
+                  </span>
+                  <span className="mt-0.5 block text-[9px] font-bold uppercase tracking-[0.16em] text-zinc-400">
+                    Solo · Chase PB Ghost
+                  </span>
+                </span>
+              </span>
+              <ChevronRight className="h-4 w-4 opacity-70 transition duration-200 group-hover:translate-x-1" />
+            </button>
+
+            {/* Testing Ground & Garage compact row */}
+            <div className="grid grid-cols-2 gap-1.5">
+              {trainingLabUnlocked ? (
+                <button
+                  type="button"
+                  onClick={onStartTestingGround}
+                  className="flex items-center justify-center gap-2 rounded-sm border border-white/15 bg-[#0b0e14]/92 px-3 py-2.5 text-[11px] font-bold uppercase tracking-[0.12em] text-zinc-100 transition duration-200 hover:border-emerald-400/70 hover:bg-[#141821]"
+                >
+                  <FlaskConical className="h-3.5 w-3.5 text-emerald-400" />
+                  <span>Test Track</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled
+                  title="Enter the unlock code in Settings to open the Test Track"
+                  className="flex cursor-not-allowed items-center justify-center gap-2 rounded-sm border border-white/10 bg-[#0b0e14]/65 px-3 py-2.5 text-[11px] font-bold uppercase tracking-[0.12em] text-zinc-500"
+                >
+                  <Lock className="h-3.5 w-3.5 text-zinc-500" />
+                  <span>Test Track</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onOpenGarage}
+                className="flex items-center justify-center gap-2 rounded-sm border border-white/15 bg-[#0b0e14]/92 px-3 py-2.5 text-[11px] font-bold uppercase tracking-[0.12em] text-zinc-100 transition duration-200 hover:border-white/45 hover:bg-[#141821]"
+              >
+                <Wrench className="h-3.5 w-3.5 text-zinc-300" />
+                <span>Garage</span>
+              </button>
+            </div>
           </div>
+
+          {/* Right-side Compact Selected Entry Telemetry Card */}
+          <div className="pointer-events-none hidden w-72 overflow-hidden rounded-sm border border-white/15 bg-[#0b0e14]/90 shadow-2xl lg:block">
+            <div
+              className="h-1 w-full"
+              style={{
+                background: `linear-gradient(90deg, ${p1Team.primaryColor} 0%, ${p1Team.secondaryColor} 70%, ${p1Team.accentColor} 100%)`,
+              }}
+            />
+            <div className="space-y-3 p-4">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-[9px] font-bold uppercase tracking-[0.2em] text-zinc-500">
+                    Next Entry · {selectedTrack.country}
+                  </div>
+                  <div className="truncate font-display text-2xl font-bold uppercase leading-tight text-white">
+                    {selectedTrack.name}
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5 rounded-sm border border-white/12 bg-white/[0.04] px-2 py-1">
+                  <span
+                    className="h-2 w-2 rounded-full"
+                    style={{ backgroundColor: weatherMeta.accentHex }}
+                  />
+                  <span className="text-[9px] font-bold uppercase tracking-[0.12em] text-zinc-200">
+                    {weatherMeta.shortLabel}
+                  </span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 border-y border-white/10 py-2.5">
+                <div>
+                  <div className="text-[8px] font-bold uppercase tracking-[0.16em] text-zinc-500">
+                    Length
+                  </div>
+                  <div className="font-mono-num text-xs font-bold text-white">
+                    {(selectedTrack.lengthMeters / 1000).toFixed(2)} km
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[8px] font-bold uppercase tracking-[0.16em] text-zinc-500">
+                    Downforce
+                  </div>
+                  <div className="text-xs font-bold uppercase text-zinc-200">
+                    {selectedTrack.downforceLevel}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[8px] font-bold uppercase tracking-[0.16em] text-zinc-500">
+                    Best Lap
+                  </div>
+                  <div className="font-mono-num text-xs font-bold text-emerald-300">
+                    {bestLapMs > 0 ? formatLapMs(bestLapMs) : '--:--'}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between text-[11px]">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span
+                    className="h-3.5 w-1 shrink-0 rounded-sm"
+                    style={{
+                      backgroundColor:
+                        p1Team.primaryColor === '#161b18' ? p1Team.secondaryColor : p1Team.primaryColor,
+                    }}
+                  />
+                  <span className="truncate font-semibold text-white">{p1Team.shortName}</span>
+                </div>
+                <span className="font-mono-num font-bold text-zinc-300">
+                  #{p1Driver.number} {p1Driver.code}
+                </span>
+              </div>
+            </div>
           </div>
         </div>
       )}
@@ -609,6 +669,91 @@ export function OpeningOverlay({
                 </div>
               </div>
 
+              {/* Track Weather (selectable strictly during Race Setup) */}
+              <div>
+                <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
+                  Track Weather
+                </div>
+                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                  {WEATHER_OPTIONS.map((w) => {
+                    const active = activeWeather === w.id;
+                    return (
+                      <button
+                        key={w.id}
+                        type="button"
+                        onClick={() => onChangeWeather(w.id)}
+                        className={`overflow-hidden rounded-sm border text-left transition ${
+                          active
+                            ? 'border-[#e10600] bg-[#e10600]/16 ring-1 ring-[#e10600]/50'
+                            : 'border-white/10 bg-white/[0.02] hover:border-white/30'
+                        }`}
+                      >
+                        <div
+                          className="h-4 w-full"
+                          style={{
+                            background: `linear-gradient(180deg, ${w.swatchTop}, ${w.swatchHorizon})`,
+                          }}
+                        />
+                        <div className="px-2 py-1">
+                          <div className="text-[10px] font-bold uppercase text-white">
+                            {w.shortLabel}
+                          </div>
+                          <div
+                            className="font-mono-num text-[9px]"
+                            style={{ color: w.accentHex }}
+                          >
+                            {w.gripLabel}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Camera Perspective (FPP vs TPP) */}
+              <div>
+                <div className="mb-1.5 flex items-center justify-between text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
+                  <span>Camera View</span>
+                  <span className="text-[9px] text-zinc-500">
+                    {cameraMode === 'fpp' || cameraMode === 'halo'
+                      ? 'FPP · Wheel Telemetry'
+                      : 'TPP · 2D Speedometer'}
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {CAMERA_GROUPS.map((g) => (
+                    <div
+                      key={g.group}
+                      className="rounded-sm border border-white/10 bg-white/[0.02] p-2"
+                    >
+                      <div className="mb-1.5 text-[9px] font-bold uppercase tracking-[0.14em] text-zinc-500">
+                        {g.label}
+                      </div>
+                      <div className="grid grid-cols-2 gap-1">
+                        {g.items.map((item) => {
+                          const active = cameraMode === item.id;
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              onClick={() => onChangeCameraMode(item.id)}
+                              className={`rounded-sm border px-2 py-1.5 text-[10px] font-bold uppercase tracking-[0.06em] transition ${
+                                active
+                                  ? 'border-[#e10600] bg-[#e10600]/20 text-white'
+                                  : 'border-white/10 text-zinc-400 hover:border-white/30 hover:text-zinc-200'
+                              }`}
+                            >
+                              {item.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
               <div className="space-y-1.5 rounded-sm border border-white/10 bg-white/[0.02] p-2.5">
                 <div className="text-[9px] font-bold uppercase tracking-[0.18em] text-zinc-500">
                   Race Rules
@@ -844,6 +989,91 @@ export function OpeningOverlay({
                       )
                     )}
                   </div>
+                </div>
+              </div>
+
+              {/* Track Weather (selectable strictly during Race Setup) */}
+              <div>
+                <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
+                  Track Weather
+                </div>
+                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                  {WEATHER_OPTIONS.map((w) => {
+                    const active = activeWeather === w.id;
+                    return (
+                      <button
+                        key={w.id}
+                        type="button"
+                        onClick={() => onChangeWeather(w.id)}
+                        className={`overflow-hidden rounded-sm border text-left transition ${
+                          active
+                            ? 'border-cyan-400 bg-cyan-500/20 ring-1 ring-cyan-400/50'
+                            : 'border-white/10 bg-white/[0.02] hover:border-white/30'
+                        }`}
+                      >
+                        <div
+                          className="h-4 w-full"
+                          style={{
+                            background: `linear-gradient(180deg, ${w.swatchTop}, ${w.swatchHorizon})`,
+                          }}
+                        />
+                        <div className="px-2 py-1">
+                          <div className="text-[10px] font-bold uppercase text-white">
+                            {w.shortLabel}
+                          </div>
+                          <div
+                            className="font-mono-num text-[9px]"
+                            style={{ color: w.accentHex }}
+                          >
+                            {w.gripLabel}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Camera Perspective (FPP vs TPP) */}
+              <div>
+                <div className="mb-1.5 flex items-center justify-between text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
+                  <span>Camera View</span>
+                  <span className="text-[9px] text-zinc-500">
+                    {cameraMode === 'fpp' || cameraMode === 'halo'
+                      ? 'FPP · Wheel Telemetry'
+                      : 'TPP · 2D Speedometer'}
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {CAMERA_GROUPS.map((g) => (
+                    <div
+                      key={g.group}
+                      className="rounded-sm border border-white/10 bg-white/[0.02] p-2"
+                    >
+                      <div className="mb-1.5 text-[9px] font-bold uppercase tracking-[0.14em] text-zinc-500">
+                        {g.label}
+                      </div>
+                      <div className="grid grid-cols-2 gap-1">
+                        {g.items.map((item) => {
+                          const active = cameraMode === item.id;
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              onClick={() => onChangeCameraMode(item.id)}
+                              className={`rounded-sm border px-2 py-1.5 text-[10px] font-bold uppercase tracking-[0.06em] transition ${
+                                active
+                                  ? 'border-cyan-400 bg-cyan-500/20 text-white'
+                                  : 'border-white/10 text-zinc-400 hover:border-white/30 hover:text-zinc-200'
+                              }`}
+                            >
+                              {item.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
 

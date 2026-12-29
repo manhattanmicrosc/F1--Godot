@@ -71,7 +71,7 @@ export function TeamGarageModal({
               Garage
             </h2>
             <p className="text-[11px] text-zinc-400">
-              {F1_TEAMS.length} teams · {F1_TEAMS.length * 2} cars · {activeTeam.shortName} #{activeTeam.drivers[currentDriverIdx].number}
+              {F1_TEAMS.length} teams · 11 active (22 cars) · {activeTeam.shortName} #{activeTeam.drivers[currentDriverIdx].number}
             </p>
           </div>
           <button

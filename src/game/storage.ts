@@ -245,14 +245,6 @@ export function normalizeControlSettings(raw: unknown): ControlSettings {
     showFps: typeof p.showFps === 'boolean' ? p.showFps : false,
     masterVolume: clampNum(p.masterVolume, DEFAULT_CONTROL_SETTINGS.masterVolume, 0, 1),
     muted: typeof p.muted === 'boolean' ? p.muted : DEFAULT_CONTROL_SETTINGS.muted,
-    commentaryEnabled:
-      typeof p.commentaryEnabled === 'boolean'
-        ? p.commentaryEnabled
-        : DEFAULT_CONTROL_SETTINGS.commentaryEnabled ?? true,
-    voiceCommentaryEnabled:
-      typeof p.voiceCommentaryEnabled === 'boolean'
-        ? p.voiceCommentaryEnabled
-        : DEFAULT_CONTROL_SETTINGS.voiceCommentaryEnabled ?? true,
     touchControls: VALID_TOUCH_MODES.includes(p.touchControls as TouchControlsMode)
       ? (p.touchControls as TouchControlsMode)
       : DEFAULT_CONTROL_SETTINGS.touchControls ?? 'auto',
@@ -407,18 +399,35 @@ export const CAMPAIGN_CALENDAR: Array<{
   { round: 8, trackId: 'nordschleife', gpName: 'Nordschleife Finale', country: 'GER', defaultWeather: 'golden' },
 ];
 
+export function buildInitialActiveTeamIds(playerTeamId: string): string[] {
+  const active: string[] = [];
+  if (F1_TEAMS.some((t) => t.id === playerTeamId)) {
+    active.push(playerTeamId);
+  }
+  for (const team of F1_TEAMS) {
+    if (active.length >= 11) break;
+    if (!active.includes(team.id)) {
+      active.push(team.id);
+    }
+  }
+  return active;
+}
+
 export function buildEmptyStandings(
   playerTeamId: string,
-  playerDriverIndex: 0 | 1
+  playerDriverIndex: 0 | 1,
+  activeTeamIds: string[] = buildInitialActiveTeamIds(playerTeamId)
 ): {
   drivers: CampaignDriverStanding[];
   constructors: CampaignConstructorStanding[];
 } {
+  const activeSet = new Set(activeTeamIds);
   const drivers: CampaignDriverStanding[] = [];
   const constructors: CampaignConstructorStanding[] = [];
   for (const team of F1_TEAMS) {
     const teamColor =
       team.primaryColor === '#161b18' ? team.secondaryColor : team.primaryColor;
+    const isActive = activeSet.has(team.id);
     constructors.push({
       teamId: team.id,
       name: team.name,
@@ -426,6 +435,8 @@ export function buildEmptyStandings(
       color: teamColor,
       points: 0,
       wins: 0,
+      status: isActive ? 'active' : 'reserve',
+      joinedRound: isActive ? 1 : undefined,
     });
     team.drivers.forEach((d, idx) => {
       drivers.push({
@@ -454,7 +465,8 @@ export function createDefaultCampaignState(
   aiDifficulty: AIDifficulty = 'pro',
   raceLaps: RaceLengthOption = 5
 ): CampaignState {
-  const { drivers, constructors } = buildEmptyStandings(teamId, driverIndex);
+  const activeTeamIds = buildInitialActiveTeamIds(teamId);
+  const { drivers, constructors } = buildEmptyStandings(teamId, driverIndex, activeTeamIds);
   return {
     seasonYear: 2026,
     teamId,
@@ -470,6 +482,9 @@ export function createDefaultCampaignState(
     roundResults: [],
     driverStandings: drivers,
     constructorStandings: constructors,
+    activeTeamIds,
+    usedTeamIds: [...activeTeamIds],
+    relegationHistory: [],
     seasonComplete: false,
   };
 }
@@ -482,15 +497,43 @@ export function loadCampaignState(): CampaignState | null {
     if (!parsed || !Array.isArray(parsed.driverStandings) || !Array.isArray(parsed.constructorStandings)) {
       return null;
     }
-    const defaults = buildEmptyStandings(parsed.teamId, parsed.driverIndex);
+    const activeTeamIds =
+      Array.isArray(parsed.activeTeamIds) && parsed.activeTeamIds.length > 0
+        ? parsed.activeTeamIds.filter((id) => F1_TEAMS.some((t) => t.id === id)).slice(0, 11)
+        : buildInitialActiveTeamIds(parsed.teamId);
+    while (activeTeamIds.length < 11) {
+      const next = F1_TEAMS.find((t) => !activeTeamIds.includes(t.id));
+      if (!next) break;
+      activeTeamIds.push(next.id);
+    }
+    const usedTeamIds =
+      Array.isArray(parsed.usedTeamIds) && parsed.usedTeamIds.length > 0
+        ? Array.from(new Set([...parsed.usedTeamIds, ...activeTeamIds]))
+        : [...activeTeamIds];
+    const defaults = buildEmptyStandings(parsed.teamId, parsed.driverIndex, activeTeamIds);
     const existingDrivers = new Set(parsed.driverStandings.map((d) => d.id));
     const existingConstructors = new Set(parsed.constructorStandings.map((c) => c.teamId));
     for (const d of defaults.drivers) {
       if (!existingDrivers.has(d.id)) parsed.driverStandings.push(d);
     }
+    const activeSet = new Set(activeTeamIds);
     for (const c of defaults.constructors) {
       if (!existingConstructors.has(c.teamId)) parsed.constructorStandings.push(c);
     }
+    for (const c of parsed.constructorStandings) {
+      if (!c.status) {
+        c.status = activeSet.has(c.teamId)
+          ? 'active'
+          : usedTeamIds.includes(c.teamId)
+            ? 'dropped'
+            : 'reserve';
+      }
+    }
+    parsed.activeTeamIds = activeTeamIds;
+    parsed.usedTeamIds = usedTeamIds;
+    parsed.relegationHistory = Array.isArray(parsed.relegationHistory)
+      ? parsed.relegationHistory
+      : [];
     return parsed;
   } catch {
     return null;
@@ -583,11 +626,70 @@ export function applyRaceResultToCampaign(
   const nextResults = [...state.roundResults, result];
   const isFinal = roundIdx >= CAMPAIGN_CALENDAR.length - 1;
 
+  // Every 5 races (after R5), the bottom 3 active teams drop out and are replaced by
+  // 3 teams from the 20-team pool that have never raced in this campaign yet.
+  let activeTeamIds = [...(state.activeTeamIds ?? buildInitialActiveTeamIds(state.teamId))];
+  let usedTeamIds = [...(state.usedTeamIds ?? activeTeamIds)];
+  let relegationHistory = [...(state.relegationHistory ?? [])];
+  let nextTeamId = state.teamId;
+  let nextDriverIndex = state.driverIndex;
+
+  if (!isFinal && nextResults.length % 5 === 0) {
+    const activeRanked = constructors.filter((c) => activeTeamIds.includes(c.teamId));
+    const dropped = activeRanked.slice(-3);
+    const droppedIds = dropped.map((d) => d.teamId);
+    const unusedCandidates = F1_TEAMS.filter((t) => !usedTeamIds.includes(t.id));
+    const promoted = unusedCandidates.slice(0, droppedIds.length);
+    const promotedIds = promoted.map((t) => t.id);
+
+    if (promotedIds.length > 0) {
+      activeTeamIds = [
+        ...activeTeamIds.filter((id) => !droppedIds.includes(id)),
+        ...promotedIds,
+      ];
+      usedTeamIds = Array.from(new Set([...usedTeamIds, ...promotedIds]));
+
+      for (const c of constructors) {
+        if (droppedIds.includes(c.teamId)) {
+          c.status = 'dropped';
+          c.droppedAfterRound = nextResults.length;
+        } else if (promotedIds.includes(c.teamId)) {
+          c.status = 'active';
+          c.joinedRound = nextResults.length + 1;
+        }
+      }
+
+      let playerReassignedToTeamId: string | undefined;
+      if (droppedIds.includes(nextTeamId)) {
+        nextTeamId = promotedIds[0];
+        nextDriverIndex = 0;
+        playerReassignedToTeamId = nextTeamId;
+        const promotedTeam = F1_TEAMS.find((t) => t.id === nextTeamId);
+        const newPlayerDriverId = promotedTeam ? `${promotedTeam.id}-${promotedTeam.drivers[0].code}` : '';
+        for (const d of drivers) {
+          d.isPlayer = d.id === newPlayerDriverId;
+        }
+      }
+
+      relegationHistory.push({
+        afterRound: nextResults.length,
+        droppedTeamIds: droppedIds,
+        promotedTeamIds: promotedIds,
+        playerReassignedToTeamId,
+      });
+    }
+  }
+
   const updated: CampaignState = {
     ...state,
+    teamId: nextTeamId,
+    driverIndex: nextDriverIndex,
     roundResults: nextResults,
     driverStandings: drivers,
     constructorStandings: constructors,
+    activeTeamIds,
+    usedTeamIds,
+    relegationHistory,
     seasonComplete: isFinal,
   };
   saveCampaignState(updated);

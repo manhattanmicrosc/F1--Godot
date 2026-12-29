@@ -82,8 +82,13 @@ export function CampaignModal({
 
           <div className="f1-scroll flex-1 space-y-5 overflow-y-auto p-6">
             <div>
-              <div className="mb-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-400">
-                Select Constructor
+              <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+                <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-400">
+                  Select Constructor ({F1_TEAMS.length} Teams · 11 Active Grid)
+                </div>
+                <div className="text-[10px] font-semibold uppercase tracking-[0.12em] text-amber-300/90">
+                  Bottom 3 drop after Race 5 · Replaced by reserve teams
+                </div>
               </div>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                 {F1_TEAMS.map((t) => {
@@ -318,6 +323,40 @@ export function CampaignModal({
                   </div>
                 )}
               </div>
+
+              {/* Post-R5 Relegation & Promotion Event Summary */}
+              {campaign.relegationHistory && campaign.relegationHistory.length > 0 && (() => {
+                const lastCut = campaign.relegationHistory[campaign.relegationHistory.length - 1];
+                const droppedNames = lastCut.droppedTeamIds.map(
+                  (id) => F1_TEAMS.find((t) => t.id === id)?.shortName ?? id
+                );
+                const promotedNames = lastCut.promotedTeamIds.map(
+                  (id) => F1_TEAMS.find((t) => t.id === id)?.shortName ?? id
+                );
+                const reassignedName = lastCut.playerReassignedToTeamId
+                  ? F1_TEAMS.find((t) => t.id === lastCut.playerReassignedToTeamId)?.shortName
+                  : null;
+                return (
+                  <div className="rounded-sm border border-amber-400/45 bg-amber-500/[0.08] px-4 py-3 text-xs">
+                    <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-amber-300">
+                      Grid Shakeup After Round {lastCut.afterRound}
+                    </div>
+                    <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-zinc-200">
+                      <span>
+                        <strong className="text-red-300">Dropped:</strong> {droppedNames.join(', ')}
+                      </span>
+                      <span>
+                        <strong className="text-emerald-300">Promoted:</strong> {promotedNames.join(', ')}
+                      </span>
+                    </div>
+                    {reassignedName && (
+                      <div className="mt-1 text-[11px] font-semibold text-white">
+                        Your former team was relegated — you signed with {reassignedName} to continue the season.
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
 
               {/* 3-Stage F1 Weekend Progression */}
               <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
@@ -618,18 +657,46 @@ export function CampaignModal({
 
           {tab === 'constructors' && (
             <div className="space-y-3">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-sm border border-white/10 bg-black/30 px-3 py-2 text-[10px] text-zinc-400">
-                <span className="font-bold uppercase tracking-[0.14em]">
-                  Constructors Championship
-                </span>
-                <span>Sum of both team drivers&apos; points across all rounds</span>
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-sm border border-white/10 bg-black/30 px-3 py-2 text-[10px] text-zinc-400">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <span className="font-bold uppercase tracking-[0.14em] text-zinc-200">
+                    20-Team Championship
+                  </span>
+                  <span>
+                    {campaign.activeTeamIds?.length ?? 11} Active (22 cars) · Bottom 3 drop after Race 5
+                  </span>
+                </div>
+                {campaign.roundResults.length < 5 && (
+                  <span className="font-bold uppercase tracking-[0.14em] text-red-300">
+                    Cut in {5 - campaign.roundResults.length} {5 - campaign.roundResults.length === 1 ? 'race' : 'races'}
+                  </span>
+                )}
               </div>
+
+              {campaign.relegationHistory && campaign.relegationHistory.length > 0 && (() => {
+                const lastCut = campaign.relegationHistory[campaign.relegationHistory.length - 1];
+                const droppedNames = lastCut.droppedTeamIds.map(
+                  (id) => F1_TEAMS.find((t) => t.id === id)?.shortName ?? id
+                );
+                const promotedNames = lastCut.promotedTeamIds.map(
+                  (id) => F1_TEAMS.find((t) => t.id === id)?.shortName ?? id
+                );
+                return (
+                  <div className="rounded-sm border border-amber-400/40 bg-amber-500/[0.08] px-3 py-2 text-[11px] text-zinc-200">
+                    <strong className="uppercase tracking-wider text-amber-300">R{lastCut.afterRound} Swap:</strong>{' '}
+                    Dropped <span className="text-red-300">{droppedNames.join(', ')}</span> · Promoted{' '}
+                    <span className="text-emerald-300">{promotedNames.join(', ')}</span>
+                  </div>
+                );
+              })()}
+
               <div className="overflow-x-auto rounded-sm border border-white/10 bg-black/20">
-                <table className="w-full min-w-[620px] text-left text-xs">
+                <table className="w-full min-w-[680px] text-left text-xs">
                   <thead className="border-b border-white/10 bg-black/35 text-[9px] uppercase tracking-[0.13em] text-zinc-400">
                     <tr>
                       <th className="py-2 pl-2.5">Pos</th>
                       <th className="py-2">Constructor</th>
+                      <th className="px-2 py-2 text-center">Status</th>
                       {CAMPAIGN_CALENDAR.map((rnd) => (
                         <th key={rnd.round} className="px-1 py-2 text-center">
                           R{rnd.round}
@@ -641,51 +708,109 @@ export function CampaignModal({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-white/5 font-mono-num">
-                    {campaign.constructorStandings.map((c, idx) => {
-                      const leaderPts = campaign.constructorStandings[0]?.points ?? 0;
-                      const gap = idx === 0 ? '—' : `-${leaderPts - c.points}`;
-                      return (
-                        <tr key={c.teamId} className="text-zinc-200 hover:bg-white/[0.02]">
-                          <td className="py-2.5 pl-2.5 font-bold">{idx + 1}</td>
-                          <td className="whitespace-nowrap py-2.5 font-sans font-semibold text-white">
-                            <span
-                              className="mr-2 inline-block h-2.5 w-1"
-                              style={{ backgroundColor: c.color }}
-                            />
-                            {c.name}
-                          </td>
-                          {CAMPAIGN_CALENDAR.map((rnd, rIdx) => {
-                            const rRes = campaign.roundResults.find(
-                              (rr) => rr.roundIndex === rIdx
-                            );
-                            const rPts = rRes
-                              ? rRes.classification
-                                  .filter((e) => e.teamId === c.teamId)
-                                  .reduce((sum, e) => sum + e.points, 0)
-                              : null;
-                            return (
-                              <td
-                                key={rnd.round}
-                                className={`px-1 py-2.5 text-center text-[10px] ${
-                                  rPts === null
-                                    ? 'text-zinc-700'
-                                    : rPts > 0
-                                      ? 'text-emerald-300'
-                                      : 'text-zinc-500'
-                                }`}
-                              >
-                                {rPts === null ? '·' : rPts}
-                              </td>
-                            );
-                          })}
-                          <td className="px-2 py-2.5 text-center">{c.wins}</td>
-                          <td className="px-2 py-2.5 text-right text-zinc-400">{gap}</td>
-                          <td className="py-2.5 pr-2.5 text-right font-bold text-white">
-                            {c.points}
-                          </td>
-                        </tr>
-                      );
-                    })}
+                    {(() => {
+                      const activeIds = campaign.activeTeamIds ?? [];
+                      const activeRankedIds = campaign.constructorStandings
+                        .filter((x) => activeIds.includes(x.teamId))
+                        .map((x) => x.teamId);
+                      const dropZoneSet =
+                        campaign.roundResults.length < 5
+                          ? new Set(activeRankedIds.slice(-3))
+                          : new Set<string>();
+                      const sorted = [...campaign.constructorStandings].sort((a, b) => {
+                        const rank = (s?: string) => (s === 'active' ? 0 : s === 'reserve' ? 1 : 2);
+                        const rd = rank(a.status) - rank(b.status);
+                        if (rd !== 0) return rd;
+                        return b.points - a.points || b.wins - a.wins;
+                      });
+                      const leaderPts = sorted[0]?.points ?? 0;
+                      return sorted.map((c, idx) => {
+                        const gap = idx === 0 ? '—' : `-${leaderPts - c.points}`;
+                        const isDropZone = dropZoneSet.has(c.teamId);
+                        const isDropped = c.status === 'dropped';
+                        const isReserve = c.status === 'reserve';
+                        const isNew = c.status === 'active' && (c.joinedRound ?? 1) > 1;
+                        return (
+                          <tr
+                            key={c.teamId}
+                            className={
+                              isDropped
+                                ? 'bg-red-950/20 text-zinc-500'
+                                : isReserve
+                                  ? 'text-zinc-500 opacity-80'
+                                  : isDropZone
+                                    ? 'bg-red-500/[0.08] text-zinc-200 hover:bg-red-500/[0.12]'
+                                    : 'text-zinc-200 hover:bg-white/[0.02]'
+                            }
+                          >
+                            <td className="py-2.5 pl-2.5 font-bold">{idx + 1}</td>
+                            <td className="whitespace-nowrap py-2.5 font-sans font-semibold text-white">
+                              <span
+                                className="mr-2 inline-block h-2.5 w-1"
+                                style={{ backgroundColor: c.color }}
+                              />
+                              <span className={isDropped ? 'line-through text-zinc-400' : ''}>
+                                {c.name}
+                              </span>
+                            </td>
+                            <td className="px-2 py-2.5 text-center font-sans">
+                              {isDropped ? (
+                                <span className="rounded-sm bg-red-500/20 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-red-300">
+                                  Out R{c.droppedAfterRound ?? 5}
+                                </span>
+                              ) : isReserve ? (
+                                <span className="rounded-sm bg-zinc-700/40 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-zinc-400">
+                                  Reserve
+                                </span>
+                              ) : isDropZone ? (
+                                <span className="rounded-sm bg-red-500/25 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-red-200">
+                                  Drop
+                                </span>
+                              ) : isNew ? (
+                                <span className="rounded-sm bg-emerald-500/20 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-emerald-300">
+                                  In R{c.joinedRound}
+                                </span>
+                              ) : (
+                                <span className="rounded-sm bg-white/8 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-zinc-300">
+                                  Active
+                                </span>
+                              )}
+                            </td>
+                            {CAMPAIGN_CALENDAR.map((rnd, rIdx) => {
+                              const rRes = campaign.roundResults.find(
+                                (rr) => rr.roundIndex === rIdx
+                              );
+                              const teamEntries = rRes
+                                ? rRes.classification.filter((e) => e.teamId === c.teamId)
+                                : [];
+                              const rPts =
+                                teamEntries.length > 0
+                                  ? teamEntries.reduce((sum, e) => sum + e.points, 0)
+                                  : null;
+                              return (
+                                <td
+                                  key={rnd.round}
+                                  className={`px-1 py-2.5 text-center text-[10px] ${
+                                    rPts === null
+                                      ? 'text-zinc-700'
+                                      : rPts > 0
+                                        ? 'text-emerald-300'
+                                        : 'text-zinc-500'
+                                  }`}
+                                >
+                                  {rPts === null ? '·' : rPts}
+                                </td>
+                              );
+                            })}
+                            <td className="px-2 py-2.5 text-center">{c.wins}</td>
+                            <td className="px-2 py-2.5 text-right text-zinc-400">{gap}</td>
+                            <td className="py-2.5 pr-2.5 text-right font-bold text-white">
+                              {c.points}
+                            </td>
+                          </tr>
+                        );
+                      });
+                    })()}
                   </tbody>
                 </table>
               </div>
