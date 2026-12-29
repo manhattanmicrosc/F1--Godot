@@ -6,6 +6,23 @@ export type GamePhase =
   | 'paused'
   | 'finished';
 
+export type AppChunk =
+  | 'HOME'
+  | 'RACE_MODE'
+  | 'GARAGE'
+  | 'TEST_TRACK'
+  | 'RESULTS';
+
+export interface FastTelemetry {
+  speedKmh: number;
+  gear: number;
+  rpmRatio: number;
+  throttle: number;
+  brake: number;
+  ersCharge: number;
+  drsActive: boolean;
+}
+
 export type CameraMode = 'fpp' | 'halo' | 'tcam' | 'tpp_near' | 'tpp_far' | 'showroom';
 
 export type TireCompound = 'soft' | 'medium' | 'hard' | 'inter' | 'wet';
@@ -291,6 +308,7 @@ export interface TeamInfo {
   dragEfficiency: number; // 0.95 - 1.02
   mechanicalGrip: number; // 0.95 - 1.02
   chassisStyle: 'matte' | 'gloss' | 'metallic';
+  isCustomLivery?: boolean;
   drivers: [DriverInfo, DriverInfo];
 }
 

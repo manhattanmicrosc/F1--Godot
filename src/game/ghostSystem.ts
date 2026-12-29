@@ -122,7 +122,7 @@ export class GhostCarSystem {
         uBaseColor: { value: new THREE.Color(0x0ea5e9) },
         uRimColor: { value: new THREE.Color(0x7dd3fc) },
         uTime: { value: 0 },
-        uOpacity: { value: 0.42 },
+        uOpacity: { value: 0.28 },
       },
       vertexShader: /* glsl */ `
         varying vec3 vNormalView;

@@ -1,7 +1,10 @@
+import type { AppChunk } from '../game/types';
+
 interface LoadingScreenProps {
   progress: number;
   label: string;
   trackName?: string;
+  chunk?: AppChunk;
 }
 
 const TIPS = [
@@ -12,9 +15,19 @@ const TIPS = [
   'Rain makes the track slippery — switch to Wet or Intermediate tires.',
 ];
 
-export function LoadingScreen({ progress, label, trackName }: LoadingScreenProps) {
+export function LoadingScreen({ progress, label, trackName, chunk }: LoadingScreenProps) {
   const clamped = Math.max(4, Math.min(100, Math.round(progress)));
   const tipIndex = Math.floor(clamped / 25) % TIPS.length;
+  const heading =
+    chunk === 'GARAGE'
+      ? 'Garage Showroom'
+      : chunk === 'HOME'
+        ? 'Showroom Ready'
+        : chunk === 'TEST_TRACK'
+          ? 'Test Track'
+          : trackName
+            ? trackName
+            : 'Preparing Circuit';
 
   return (
     <div
@@ -29,7 +42,7 @@ export function LoadingScreen({ progress, label, trackName }: LoadingScreenProps
             Redline GP
           </div>
           <h1 className="text-2xl sm:text-3xl font-black uppercase tracking-tight text-white">
-            {trackName ? trackName : 'Preparing Circuit'}
+            {heading}
           </h1>
         </div>
 

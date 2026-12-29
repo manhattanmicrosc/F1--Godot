@@ -156,37 +156,329 @@ function createVillaFacadeTexture(maxAnisotropy: number): THREE.CanvasTexture {
 /*  Organic geometry helpers                                                  */
 /* -------------------------------------------------------------------------- */
 
-function createOrganicCanopyGeometry(isPine: boolean): THREE.BufferGeometry {
-  const geo = isPine
-    ? new THREE.CylinderGeometry(0.35, 3.9, 11.8, 14, 6)
-    : new THREE.SphereGeometry(4.2, 16, 12);
+/** Procedural vertical striated tree bark texture (SRGBColorSpace) */
+function createBarkTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 256;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#4a3728';
+  ctx.fillRect(0, 0, 128, 256);
 
-  const pos = geo.attributes.position as THREE.BufferAttribute;
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const y = pos.getY(i);
-    const z = pos.getZ(i);
-
-    if (isPine) {
-      const t = (y + 5.9) / 11.8;
-      const tier = 1.0 + 0.30 * Math.sin(t * Math.PI * 6.5);
-      const lump =
-        1.0 +
-        0.16 * Math.sin(x * 1.9 + y * 2.3) +
-        0.12 * Math.cos(z * 2.1 - y * 1.7);
-      pos.setX(i, x * tier * lump);
-      pos.setZ(i, z * tier * lump);
-    } else {
-      const lump =
-        1.0 +
-        0.24 * Math.sin(x * 0.95 + y * 1.1) * Math.cos(z * 0.9) +
-        0.12 * Math.sin(x * 2.3 - z * 2.1);
-      pos.setX(i, x * lump * 1.16);
-      pos.setY(i, y * lump * 0.80);
-      pos.setZ(i, z * lump * 1.16);
+  for (let i = 0; i < 64; i++) {
+    const x = seededRand(i * 1.91) * 128;
+    const w = 1.5 + seededRand(i * 3.17) * 4.5;
+    const shade = seededRand(i * 5.23);
+    ctx.fillStyle =
+      shade > 0.62 ? 'rgba(96,74,56,0.55)' : shade < 0.32 ? 'rgba(36,24,16,0.65)' : 'rgba(62,46,34,0.45)';
+    ctx.fillRect(x, 0, w, 256);
+    for (let j = 0; j < 6; j++) {
+      const y = seededRand(i * 7.1 + j * 11.3) * 256;
+      const h = 14 + seededRand(i * 2.3 + j * 4.9) * 34;
+      ctx.fillStyle = j % 2 === 0 ? 'rgba(24,16,10,0.55)' : 'rgba(110,88,68,0.28)';
+      ctx.fillRect(x + (seededRand(j * 9.7) - 0.5) * 2, y, 1.5, h);
     }
   }
-  geo.computeVertexNormals();
+  return finalizeTexture(c, maxAnisotropy, true, 1, 2);
+}
+
+/** Procedural alpha-cutout leaf cluster / pine bough texture for Near foliage cards */
+function createLeafClusterTexture(maxAnisotropy: number, isPine: boolean): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d')!;
+  ctx.clearRect(0, 0, 256, 256);
+
+  if (isPine) {
+    // Layered evergreen needle sprays radiating from center
+    for (let s = 0; s < 14; s++) {
+      const ang = (s / 14) * Math.PI * 2 + (seededRand(s * 3.1) - 0.5) * 0.25;
+      const len = 56 + seededRand(s * 7.3) * 58;
+      ctx.save();
+      ctx.translate(128, 132);
+      ctx.rotate(ang);
+      const count = 26;
+      for (let i = 0; i < count; i++) {
+        const t = i / count;
+        const spread = (1 - t * 0.72) * 34;
+        const r = Math.floor(110 + t * 55 + seededRand(s * 11 + i) * 30);
+        const g = Math.floor(148 + t * 62 + seededRand(s * 17 + i) * 34);
+        const b = Math.floor(96 + t * 40 + seededRand(s * 19 + i) * 22);
+        ctx.strokeStyle = `rgb(${r},${g},${b})`;
+        ctx.lineWidth = 4.2;
+        ctx.beginPath();
+        ctx.moveTo(t * len * 0.85, 0);
+        ctx.lineTo(t * len + 16, spread);
+        ctx.moveTo(t * len * 0.85, 0);
+        ctx.lineTo(t * len + 16, -spread);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    // Dense opaque core so alphaTest: 0.5 keeps lush interior silhouette
+    for (let k = 0; k < 48; k++) {
+      const a = seededRand(k * 4.7) * Math.PI * 2;
+      const rad = seededRand(k * 8.1) * 54;
+      const lx = 128 + Math.cos(a) * rad;
+      const ly = 128 + Math.sin(a) * rad;
+      const v = Math.floor(125 + seededRand(k * 2.9) * 85);
+      ctx.fillStyle = `rgb(${Math.floor(v * 0.78)},${v},${Math.floor(v * 0.68)})`;
+      ctx.beginPath();
+      ctx.ellipse(lx, ly, 16, 9, a, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else {
+    // Broadleaf sunlit foliage cluster built from overlapping opaque leaves
+    const leafCount = 145;
+    for (let i = 0; i < leafCount; i++) {
+      const a = seededRand(i * 3.71) * Math.PI * 2;
+      const r = Math.pow(seededRand(i * 5.13), 0.62) * 98;
+      const lx = 128 + Math.cos(a) * r;
+      const ly = 128 + Math.sin(a) * r;
+      const rot = seededRand(i * 9.37) * Math.PI * 2;
+      const rx = 11 + seededRand(i * 2.41) * 14;
+      const ry = 7 + seededRand(i * 6.89) * 10;
+      const lum = 0.66 + (1 - r / 110) * 0.28 + (seededRand(i * 11.7) - 0.5) * 0.22;
+      const cr = Math.min(255, Math.max(85, Math.floor(178 * lum)));
+      const cg = Math.min(255, Math.max(110, Math.floor(216 * lum)));
+      const cb = Math.min(255, Math.max(70, Math.floor(148 * lum)));
+      ctx.save();
+      ctx.translate(lx, ly);
+      ctx.rotate(rot);
+      ctx.fillStyle = `rgb(${cr},${cg},${cb})`;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.anisotropy = Math.min(maxAnisotropy || 4, 8);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** Full alpha-cutout tree silhouette texture for Mid-Distance crossed-plane billboards */
+function createBillboardTreeTexture(maxAnisotropy: number, isPine: boolean): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d')!;
+  ctx.clearRect(0, 0, 256, 256);
+
+  // Trunk
+  ctx.fillStyle = '#4e3929';
+  ctx.beginPath();
+  ctx.moveTo(118, 256);
+  ctx.lineTo(138, 256);
+  ctx.lineTo(132, isPine ? 52 : 120);
+  ctx.lineTo(124, isPine ? 52 : 120);
+  ctx.closePath();
+  ctx.fill();
+
+  if (isPine) {
+    // Tiered conifer boughs
+    for (let t = 0; t < 7; t++) {
+      const y = 30 + t * 26;
+      const halfW = 16 + t * 14.5;
+      const lum = 0.68 + (1 - t / 7) * 0.34;
+      ctx.fillStyle = `rgb(${Math.floor(148 * lum)},${Math.floor(194 * lum)},${Math.floor(132 * lum)})`;
+      ctx.beginPath();
+      ctx.moveTo(128, y - 24);
+      ctx.lineTo(128 + halfW, y + 18);
+      ctx.lineTo(128 + halfW * 0.45, y + 12);
+      ctx.lineTo(128, y + 26);
+      ctx.lineTo(128 - halfW * 0.45, y + 12);
+      ctx.lineTo(128 - halfW, y + 18);
+      ctx.closePath();
+      ctx.fill();
+    }
+  } else {
+    // Broadleaf multi-lobe canopy
+    const puffs = [
+      [128, 86, 56],
+      [88, 114, 46],
+      [168, 112, 46],
+      [108, 66, 40],
+      [152, 68, 42],
+      [128, 128, 52],
+    ];
+    for (let p = 0; p < puffs.length; p++) {
+      const [px, py, rad] = puffs[p];
+      for (let i = 0; i < 24; i++) {
+        const a = seededRand(p * 31 + i * 3.7) * Math.PI * 2;
+        const r = seededRand(p * 17 + i * 5.9) * rad * 0.78;
+        const lx = px + Math.cos(a) * r;
+        const ly = py + Math.sin(a) * r;
+        const lum = 0.72 + (1 - ly / 200) * 0.28 + (seededRand(i * 13.1) - 0.5) * 0.16;
+        ctx.fillStyle = `rgb(${Math.min(255, Math.floor(172 * lum))},${Math.min(255, Math.floor(212 * lum))},${Math.min(255, Math.floor(142 * lum))})`;
+        ctx.beginPath();
+        ctx.ellipse(lx, ly, 15 + seededRand(i) * 10, 11 + seededRand(i * 2) * 8, a, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.anisotropy = Math.min(maxAnisotropy || 4, 8);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** Seamless horizon forest treeline silhouette texture for the Far (150m+) perimeter ring */
+function createTreelineBackdropTexture(maxAnisotropy: number, isPine: boolean): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 128;
+  const ctx = c.getContext('2d')!;
+  ctx.clearRect(0, 0, 1024, 128);
+
+  const count = isPine ? 86 : 64;
+  for (let i = 0; i < count; i++) {
+    const cx = (i / count) * 1024 + (seededRand(i * 4.3) - 0.5) * 12;
+    const h = 44 + seededRand(i * 7.9) * 68;
+    const w = isPine ? 14 + seededRand(i * 2.1) * 14 : 24 + seededRand(i * 5.7) * 26;
+    const shade = 0.65 + seededRand(i * 9.3) * 0.35;
+    const color = `rgb(${Math.floor(42 * shade)},${Math.floor(66 * shade)},${Math.floor(38 * shade)})`;
+    ctx.fillStyle = color;
+
+    const drawTree = (ox: number) => {
+      if (isPine) {
+        ctx.beginPath();
+        ctx.moveTo(ox, 128 - h);
+        ctx.lineTo(ox + w, 128);
+        ctx.lineTo(ox - w, 128);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        ctx.beginPath();
+        ctx.ellipse(ox, 128 - h * 0.56, w, h * 0.56, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillRect(ox - w * 0.9, 128 - h * 0.35, w * 1.8, h * 0.4);
+      }
+    };
+    drawTree(cx);
+    if (cx < 40) drawTree(cx + 1024);
+    if (cx > 984) drawTree(cx - 1024);
+  }
+  // Solid base strip so terrain horizon never leaves a gap
+  ctx.fillStyle = '#243a21';
+  ctx.fillRect(0, 114, 1024, 14);
+  return finalizeTexture(c, maxAnisotropy, true, 16, 1);
+}
+
+/**
+ * Merges a cluster of crossed alpha-tested foliage cards with OUTWARD-POINTING
+ * SPHERICAL VERTEX NORMALS so near trees look soft, rounded, and naturally lit.
+ */
+function createFoliageCardClusterGeometry(isPine: boolean): THREE.BufferGeometry {
+  const cardDefs: Array<{ rx: number; ry: number; rz: number; y: number; w: number; h: number }> = isPine
+    ? [
+        { rx: 0.12, ry: 0.0, rz: 0.0, y: -1.6, w: 7.4, h: 6.2 },
+        { rx: -0.10, ry: Math.PI / 3, rz: 0.06, y: -1.4, w: 7.4, h: 6.2 },
+        { rx: 0.08, ry: (Math.PI * 2) / 3, rz: -0.05, y: -1.2, w: 7.2, h: 6.0 },
+        { rx: 0.20, ry: 0.5, rz: 0.0, y: 1.5, w: 5.4, h: 5.4 },
+        { rx: -0.18, ry: 2.1, rz: 0.08, y: 1.7, w: 5.2, h: 5.2 },
+        { rx: 0.08, ry: 3.7, rz: -0.06, y: 3.6, w: 3.6, h: 4.0 },
+      ]
+    : [
+        { rx: 0.18, ry: 0.0, rz: 0.0, y: 0.0, w: 8.6, h: 7.2 },
+        { rx: -0.14, ry: Math.PI / 3, rz: 0.12, y: 0.3, w: 8.4, h: 7.0 },
+        { rx: 0.12, ry: (Math.PI * 2) / 3, rz: -0.14, y: 0.1, w: 8.4, h: 7.0 },
+        { rx: Math.PI * 0.44, ry: 0.35, rz: 0.0, y: 1.4, w: 7.4, h: 7.4 },
+        { rx: -Math.PI * 0.36, ry: 1.85, rz: 0.1, y: 0.9, w: 7.2, h: 7.0 },
+        { rx: 0.06, ry: 1.05, rz: -0.18, y: -0.6, w: 7.6, h: 6.0 },
+      ];
+
+  const vertsPerCard = 4;
+  const positions = new Float32Array(cardDefs.length * vertsPerCard * 3);
+  const normals = new Float32Array(cardDefs.length * vertsPerCard * 3);
+  const uvs = new Float32Array(cardDefs.length * vertsPerCard * 2);
+  const indices: number[] = [];
+
+  const q = new THREE.Quaternion();
+  const e = new THREE.Euler();
+  const v = new THREE.Vector3();
+  const n = new THREE.Vector3();
+
+  for (let c = 0; c < cardDefs.length; c++) {
+    const def = cardDefs[c];
+    e.set(def.rx, def.ry, def.rz);
+    q.setFromEuler(e);
+
+    const hw = def.w * 0.5;
+    const hh = def.h * 0.5;
+    const corners: Array<[number, number, number, number]> = [
+      [-hw, -hh, 0, 0],
+      [hw, -hh, 1, 0],
+      [hw, hh, 1, 1],
+      [-hw, hh, 0, 1],
+    ];
+    const baseV = c * vertsPerCard;
+    for (let i = 0; i < 4; i++) {
+      const [cx, cy, u, vv] = corners[i];
+      v.set(cx, cy, 0).applyQuaternion(q);
+      v.y += def.y;
+      const vi = (baseV + i) * 3;
+      positions[vi] = v.x;
+      positions[vi + 1] = v.y;
+      positions[vi + 2] = v.z;
+
+      // Outward-pointing spherical normal biased slightly upward for soft sky/sun wrapping
+      n.set(v.x, v.y + 1.8, v.z).normalize();
+      normals[vi] = n.x;
+      normals[vi + 1] = n.y;
+      normals[vi + 2] = n.z;
+
+      const ti = (baseV + i) * 2;
+      uvs[ti] = u;
+      uvs[ti + 1] = vv;
+    }
+    indices.push(baseV, baseV + 1, baseV + 2, baseV, baseV + 2, baseV + 3);
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeBoundingSphere();
+  return geo;
+}
+
+/** Lightweight crossed-plane billboard (2 intersecting vertical planes, base at y=0) */
+function createCrossedBillboardGeometry(): THREE.BufferGeometry {
+  const hw = 5.4;
+  const h = 13.8;
+  const positions = new Float32Array([
+    // Plane A (XY)
+    -hw, 0, 0,   hw, 0, 0,   hw, h, 0,   -hw, h, 0,
+    // Plane B (YZ)
+    0, 0, -hw,   0, 0, hw,   0, h, hw,   0, h, -hw,
+  ]);
+  const normals = new Float32Array([
+    0, 0.85, 0.52,  0, 0.85, 0.52,  0, 0.96, 0.28,  0, 0.96, 0.28,
+    0.52, 0.85, 0,  0.52, 0.85, 0,  0.28, 0.96, 0,  0.28, 0.96, 0,
+  ]);
+  const uvs = new Float32Array([
+    0, 0, 1, 0, 1, 1, 0, 1,
+    0, 0, 1, 0, 1, 1, 0, 1,
+  ]);
+  const indices = [0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7];
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeBoundingSphere();
   return geo;
 }
 
@@ -999,110 +1291,207 @@ export function buildCircuitEnvironment(
   placeGrandstand(0.86, 1, 54, 24);
 
   /* ------------------------------------------------------------------------ */
-  /* 5. Organic Multi-Tone Foliage + Trackside Scrub OR Textured Villas       */
+  /* 5. Hybrid 3-Tier Trackside Trees (InstancedMesh + LOD) OR Villas         */
   /* ------------------------------------------------------------------------ */
-  const treeTargetCount = quality === 'low' ? 88 : quality === 'medium' ? 196 : 360;
+  const treeTargetCount = quality === 'low' ? 110 : quality === 'medium' ? 230 : 380;
 
   if (def.environmentType !== 'harbour') {
     const isPine = def.environmentType === 'forest';
-    const trunkGeo = trackD(new THREE.CylinderGeometry(0.30, 0.68, 7.2, 8));
-    const lowerCrownGeo = trackD(createOrganicCanopyGeometry(isPine));
-    const upperCrownGeo = trackD(createOrganicCanopyGeometry(isPine));
-    const trunkMat = trackD(new THREE.MeshStandardMaterial({ color: 0x3b2a1e, roughness: 0.94 }));
-    const crownMat = trackD(
-      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0.02 })
-    );
+    const barkTex = trackD(createBarkTexture(maxAnisotropy));
+    const leafTex = trackD(createLeafClusterTexture(maxAnisotropy, isPine));
+    const billboardTex = trackD(createBillboardTreeTexture(maxAnisotropy, isPine));
+    const treelineTex = trackD(createTreelineBackdropTexture(maxAnisotropy, isPine));
 
-    const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, treeTargetCount);
-    const lowerCrowns = new THREE.InstancedMesh(lowerCrownGeo, crownMat, treeTargetCount);
-    const upperCrowns = new THREE.InstancedMesh(upperCrownGeo, crownMat, treeTargetCount);
+    // Shared Near geometries (0–45 m): tapered low-poly trunk + crossed alpha-tested foliage cards
+    const trunkGeo = trackD(new THREE.CylinderGeometry(0.24, 0.56, 7.2, 6));
+    const foliageCardsGeo = trackD(createFoliageCardClusterGeometry(isPine));
+    // Shared Mid geometry (45–150 m): 2 intersecting vertical billboard planes (>90% fewer verts)
+    const billboardGeo = trackD(createCrossedBillboardGeometry());
+
+    const trunkMat = trackD(
+      new THREE.MeshStandardMaterial({
+        map: barkTex,
+        color: 0xffffff,
+        roughness: 0.95,
+        metalness: 0.0,
+      })
+    );
+    const foliageMat = trackD(
+      new THREE.MeshStandardMaterial({
+        map: leafTex,
+        alphaTest: 0.5,
+        side: THREE.DoubleSide,
+        roughness: 0.82,
+        metalness: 0.0,
+      })
+    );
+    const billboardMat = trackD(
+      new THREE.MeshStandardMaterial({
+        map: billboardTex,
+        alphaTest: 0.5,
+        side: THREE.DoubleSide,
+        roughness: 0.86,
+        metalness: 0.0,
+      })
+    );
 
     const basePalette =
       def.environmentType === 'sunset'
-        ? [0x3d4d2c, 0x4e592e, 0x5c532c, 0x314024]
-        : [0x294024, 0x344f2c, 0x22361f, 0x3f5932];
+        ? [0x5d7244, 0x728046, 0x827646, 0x4c603a]
+        : [0x476b3e, 0x577c48, 0x3b5c34, 0x678a50];
 
     // Precompute pit complex center so trees never grow inside garages/grandstands
     track.sampleAtS(def.pitBoxS, sfSample);
     const pitCx = sfSample.x + sfSample.nx * pitSide * (halfW + 24.5);
     const pitCz = sfSample.z + sfSample.nz * pitSide * (halfW + 24.5);
 
+    interface TreeEntry {
+      x: number;
+      y: number;
+      z: number;
+      scale: number;
+      rotY: number;
+      lean: number;
+      colorHex: number;
+      hueJitter: number;
+    }
+
+    const cellSize = 190;
+    const cells = new Map<string, { cx: number; cz: number; trees: TreeEntry[] }>();
     let placed = 0;
     let attempt = 0;
-    while (placed < treeTargetCount && attempt < treeTargetCount * 14) {
+    while (placed < treeTargetCount && attempt < treeTargetCount * 16) {
       attempt++;
       const s = seededRand(attempt * 1.37);
       const side = seededRand(attempt * 2.13) > 0.5 ? 1 : -1;
-      const dist = halfW + runoffW + 20 + seededRand(attempt * 3.71) * 245;
+      const dist = halfW + runoffW + 20 + seededRand(attempt * 3.71) * 240;
       const idx = Math.floor(s * n) % n;
       if (Math.abs(track.bank[idx]) > 0.22) continue;
       const tx = track.posX[idx] + track.flatNormX[idx] * side * dist;
       const tz = track.posZ[idx] + track.flatNormZ[idx] * side * dist;
 
       // Skip pit building / grandstands zone
-      if ((tx - pitCx) * (tx - pitCx) + (tz - pitCz) * (tz - pitCz) < 76 * 76) continue;
+      if ((tx - pitCx) * (tx - pitCx) + (tz - pitCz) * (tz - pitCz) < 78 * 78) continue;
 
-      let clear = true;
-      for (let k = 0; k < n; k += 2) {
-        const dx = tx - track.posX[k];
-        const dz = tz - track.posZ[k];
-        if (dx * dx + dz * dz < 1050) {
-          clear = false;
-          break;
-        }
-      }
-
-      if (!clear) continue;
+      // Strict track, barrier, and pit lane clearance check
+      if (!isPointClearOfRoadAndPit(track, tx, tz, halfW + runoffW + 10.5)) continue;
 
       const groundY = sampleTerrain(tx, tz).y;
-      const scale = 0.78 + seededRand(attempt * 5.19) * 0.86;
+      const scale = 0.80 + seededRand(attempt * 5.19) * 0.82;
       const rotY = seededRand(attempt * 7.1) * Math.PI * 2;
-      const lean = (seededRand(attempt * 4.3) - 0.5) * 0.06;
+      const lean = (seededRand(attempt * 4.3) - 0.5) * 0.05;
+      const entry: TreeEntry = {
+        x: tx,
+        y: groundY,
+        z: tz,
+        scale,
+        rotY,
+        lean,
+        colorHex: basePalette[attempt % basePalette.length],
+        hueJitter: (seededRand(attempt * 9.3) - 0.5) * 0.08,
+      };
 
-      dummy.position.set(tx, groundY + 3.2 * scale, tz);
-      dummy.rotation.set(lean, rotY, -lean);
-      dummy.scale.set(scale, scale, scale);
-      dummy.updateMatrix();
-      trunks.setMatrixAt(placed, dummy.matrix);
-
-      dummy.position.set(tx, groundY + (isPine ? 8.2 : 7.5) * scale, tz);
-      dummy.scale.set(scale * (0.94 + seededRand(attempt) * 0.24), scale, scale);
-      dummy.updateMatrix();
-      lowerCrowns.setMatrixAt(placed, dummy.matrix);
-
-      dummy.position.set(
-        tx + 0.55 * scale,
-        groundY + (isPine ? 11.8 : 10.6) * scale,
-        tz - 0.45 * scale
-      );
-      dummy.rotation.set(0, rotY + 1.3, 0);
-      dummy.scale.set(scale * 0.85, scale * 0.92, scale * 0.85);
-      dummy.updateMatrix();
-      upperCrowns.setMatrixAt(placed, dummy.matrix);
-
-      const baseHex = basePalette[attempt % basePalette.length];
-      colorTmp.setHex(baseHex);
-      colorTmp.offsetHSL(0, 0, (seededRand(attempt * 9.3) - 0.5) * 0.06 - 0.04);
-      lowerCrowns.setColorAt(placed, colorTmp);
-
-      colorTmp.setHex(baseHex);
-      colorTmp.offsetHSL(0.012, 0.02, (seededRand(attempt * 9.3) - 0.5) * 0.06 + 0.05);
-      upperCrowns.setColorAt(placed, colorTmp);
-
+      const ix = Math.floor(tx / cellSize);
+      const iz = Math.floor(tz / cellSize);
+      const key = `${ix},${iz}`;
+      let cell = cells.get(key);
+      if (!cell) {
+        cell = { cx: (ix + 0.5) * cellSize, cz: (iz + 0.5) * cellSize, trees: [] };
+        cells.set(key, cell);
+      }
+      cell.trees.push(entry);
       placed++;
     }
-    trunks.count = placed;
-    lowerCrowns.count = placed;
-    upperCrowns.count = placed;
-    trunks.instanceMatrix.needsUpdate = true;
-    lowerCrowns.instanceMatrix.needsUpdate = true;
-    upperCrowns.instanceMatrix.needsUpdate = true;
-    if (lowerCrowns.instanceColor) lowerCrowns.instanceColor.needsUpdate = true;
-    if (upperCrowns.instanceColor) upperCrowns.instanceColor.needsUpdate = true;
-    trunks.computeBoundingSphere();
-    lowerCrowns.computeBoundingSphere();
-    upperCrowns.computeBoundingSphere();
-    group.add(trunks, lowerCrowns, upperCrowns);
+
+    // Build spatial THREE.LOD clusters wrapping InstancedMesh Near & Mid tiers
+    cells.forEach((cell) => {
+      const count = cell.trees.length;
+      if (count === 0) return;
+
+      const cellY = sampleTerrain(cell.cx, cell.cz).y;
+      const lod = new THREE.LOD();
+      lod.position.set(cell.cx, cellY, cell.cz);
+
+      const nearGroup = new THREE.Group();
+      const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, count);
+      const cards = new THREE.InstancedMesh(foliageCardsGeo, foliageMat, count);
+      const midBillboards = new THREE.InstancedMesh(billboardGeo, billboardMat, count);
+
+      for (let i = 0; i < count; i++) {
+        const t = cell.trees[i];
+        const lx = t.x - cell.cx;
+        const ly = t.y - cellY;
+        const lz = t.z - cell.cz;
+
+        dummy.position.set(lx, ly + 3.4 * t.scale, lz);
+        dummy.rotation.set(t.lean, t.rotY, -t.lean);
+        dummy.scale.set(t.scale, t.scale, t.scale);
+        dummy.updateMatrix();
+        trunks.setMatrixAt(i, dummy.matrix);
+
+        dummy.position.set(lx, ly + (isPine ? 8.6 : 8.2) * t.scale, lz);
+        dummy.rotation.set(t.lean * 0.4, t.rotY, -t.lean * 0.4);
+        dummy.scale.set(t.scale, t.scale, t.scale);
+        dummy.updateMatrix();
+        cards.setMatrixAt(i, dummy.matrix);
+
+        dummy.position.set(lx, ly - 0.15, lz);
+        dummy.rotation.set(0, t.rotY, 0);
+        dummy.scale.set(t.scale * 1.04, t.scale, t.scale * 1.04);
+        dummy.updateMatrix();
+        midBillboards.setMatrixAt(i, dummy.matrix);
+
+        colorTmp.setHex(t.colorHex);
+        colorTmp.offsetHSL(t.hueJitter * 0.25, 0.02, t.hueJitter);
+        cards.setColorAt(i, colorTmp);
+        midBillboards.setColorAt(i, colorTmp);
+      }
+
+      trunks.instanceMatrix.needsUpdate = true;
+      cards.instanceMatrix.needsUpdate = true;
+      midBillboards.instanceMatrix.needsUpdate = true;
+      if (cards.instanceColor) cards.instanceColor.needsUpdate = true;
+      if (midBillboards.instanceColor) midBillboards.instanceColor.needsUpdate = true;
+      trunks.computeBoundingSphere();
+      cards.computeBoundingSphere();
+      midBillboards.computeBoundingSphere();
+
+      nearGroup.add(trunks, cards);
+      // Near tier (trunk + spherical-normal alpha-tested foliage cards) within ~145m of cell center (~45m edge distance)
+      lod.addLevel(nearGroup, 0);
+      // Mid tier (crossed-plane billboards, >90% fewer verts) beyond ~145m
+      lod.addLevel(midBillboards, quality === 'low' ? 110 : 145);
+      group.add(lod);
+    });
+
+    // Tier 3 — Far Horizon (150m+): low-cost perimeter forest backdrop ring
+    let maxTrackR = 450;
+    let avgX = 0;
+    let avgZ = 0;
+    for (let i = 0; i < n; i += 8) {
+      avgX += track.posX[i];
+      avgZ += track.posZ[i];
+    }
+    const avgCount = Math.max(1, Math.ceil(n / 8));
+    avgX /= avgCount;
+    avgZ /= avgCount;
+    for (let i = 0; i < n; i += 8) {
+      const r = Math.hypot(track.posX[i] - avgX, track.posZ[i] - avgZ);
+      if (r > maxTrackR) maxTrackR = r;
+    }
+    const ringRadius = maxTrackR + 240;
+    const ringGeo = trackD(new THREE.CylinderGeometry(ringRadius, ringRadius, 36, 48, 1, true));
+    const ringMat = trackD(
+      new THREE.MeshBasicMaterial({
+        map: treelineTex,
+        alphaTest: 0.35,
+        side: THREE.DoubleSide,
+        fog: true,
+      })
+    );
+    const forestRing = new THREE.Mesh(ringGeo, ringMat);
+    forestRing.position.set(avgX, sampleTerrain(avgX, avgZ).y + 12, avgZ);
+    group.add(forestRing);
 
     if (def.id === 'silverstone') {
       const hangarGeo = trackD(new THREE.CylinderGeometry(14, 14, 42, 18, 1, false, 0, Math.PI));
@@ -1281,35 +1670,39 @@ export function buildCircuitEnvironment(
     group.add(legL, legR, wheelBase);
   }
 
+  const sunTmp = new THREE.Vector3();
+  const horTmp = new THREE.Color();
   const applyWeather = (atmo: WeatherAtmosphere) => {
     const eRad = THREE.MathUtils.degToRad(atmo.sunElevation);
     const aRad = THREE.MathUtils.degToRad(atmo.sunAzimuth);
-    const nextSun = new THREE.Vector3(
-      Math.cos(eRad) * Math.sin(aRad),
-      Math.sin(eRad),
-      Math.cos(eRad) * Math.cos(aRad)
-    ).normalize();
+    sunTmp
+      .set(
+        Math.cos(eRad) * Math.sin(aRad),
+        Math.sin(eRad),
+        Math.cos(eRad) * Math.cos(aRad)
+      )
+      .normalize();
 
     skyMat.uniforms.zenithColor.value.set(atmo.skyTop);
     skyMat.uniforms.midSkyColor.value.set(atmo.skyMid);
     skyMat.uniforms.horizonColor.value.set(atmo.skyHorizon);
-    skyMat.uniforms.sunDir.value.copy(nextSun);
+    skyMat.uniforms.sunDir.value.copy(sunTmp);
     skyMat.uniforms.sunColor.value.set(atmo.sunColor);
     skyMat.uniforms.cloudCoverage.value = atmo.cloudCoverage;
     skyMat.uniforms.goldenGlow.value = atmo.goldenGlow;
 
     if (seaMatRef) {
-      seaMatRef.uniforms.sunDir.value.copy(nextSun);
+      seaMatRef.uniforms.sunDir.value.copy(sunTmp);
       seaMatRef.uniforms.sunColor.value.set(atmo.sunColor);
       seaMatRef.uniforms.skyHorizon.value.set(atmo.skyHorizon);
     }
 
     trackResult.applyWeather(atmo);
 
-    const hor = new THREE.Color(atmo.skyHorizon);
+    horTmp.set(atmo.skyHorizon);
     for (let i = 0; i < hillCount; i++) {
       const ring = i < 12 ? 0 : 1;
-      colorTmp.copy(baseHillColor).lerp(hor, ring === 0 ? 0.30 : 0.60);
+      colorTmp.copy(baseHillColor).lerp(horTmp, ring === 0 ? 0.30 : 0.60);
       hills.setColorAt(i, colorTmp);
     }
     if (hills.instanceColor) hills.instanceColor.needsUpdate = true;

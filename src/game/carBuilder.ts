@@ -2039,6 +2039,14 @@ export function buildF1Car(
     rrWheel,
   ];
 
+  const RB22_COMPOUND_HEX: Record<TireCompound, number> = {
+    soft: 0xef4444,
+    medium: 0xfacc15,
+    hard: 0xf8fafc,
+    inter: 0x22c55e,
+    wet: 0x3b82f6,
+  };
+
   let currentCompound: TireCompound = compound;
   const setTireCompound = (newCompound: TireCompound) => {
     if (newCompound === currentCompound) return;
@@ -2046,6 +2054,13 @@ export function buildF1Car(
     const swMat = assets.tireSidewallByCompound[newCompound];
     for (let i = 0; i < sidewallMeshes.length; i++) {
       sidewallMeshes[i].material = swMat;
+    }
+    if (rb22Rig?.tireCompoundMat) {
+      rb22Rig.tireCompoundMat.color.setHex(RB22_COMPOUND_HEX[newCompound]);
+      const ghostClone = ghostMatCache.get(rb22Rig.tireCompoundMat);
+      if (ghostClone instanceof THREE.MeshStandardMaterial) {
+        ghostClone.color.setHex(RB22_COMPOUND_HEX[newCompound]);
+      }
     }
   };
 
@@ -2077,7 +2092,7 @@ export function buildF1Car(
 
   const attachRB22 = (instance: RB22CarInstance) => {
     if (isDisposed) {
-      for (const m of instance.clonedMaterials) m.dispose();
+      instance.dispose();
       return;
     }
     rb22Rig = instance;
@@ -2093,14 +2108,29 @@ export function buildF1Car(
 
     const ghostMat = root.userData.rb22GhostMaterial as THREE.Material | undefined;
     if (ghostMat) {
+      const ghostTargets: THREE.Mesh[] = [];
       instance.root.traverse((obj) => {
-        if (obj instanceof THREE.Mesh) {
-          obj.castShadow = false;
-          obj.receiveShadow = false;
-          obj.renderOrder = 3;
-          obj.material = ghostMat;
+        if (obj instanceof THREE.Mesh && !obj.userData.isGhostDepthProxy) {
+          ghostTargets.push(obj);
         }
       });
+      for (const obj of ghostTargets) {
+        obj.castShadow = false;
+        obj.receiveShadow = false;
+        obj.renderOrder = 3;
+        obj.material = ghostMat;
+        if (!obj.userData.hasGhostDepthProxy) {
+          const proxy = new THREE.Mesh(obj.geometry, ghostDepthOnlyMat);
+          proxy.userData.isGhostDepthProxy = true;
+          proxy.castShadow = false;
+          proxy.receiveShadow = false;
+          proxy.renderOrder = 1;
+          proxy.frustumCulled = obj.frustumCulled;
+          obj.add(proxy);
+          obj.userData.hasGhostDepthProxy = true;
+          ghostDepthProxies.push(proxy);
+        }
+      }
     }
 
     // Rewire Lab / Proving Ground damage references to visible RB22 wing nodes
@@ -2118,21 +2148,41 @@ export function buildF1Car(
       damagePartsObj.list = [fwl, fwr, rwl, rwr].filter((x): x is DamagePartRef => Boolean(x));
     }
 
+    // Expose GLB side mirror glass meshes to live rear-mirror toggle/tint logic
+    if (instance.mirrorGlassMeshes.length > 0) {
+      sideMirrorGlassMeshes.length = 0;
+      for (const gm of instance.mirrorGlassMeshes) {
+        sideMirrorGlassMeshes.push(gm);
+      }
+    }
+
+    // Sync active tire compound stripe color immediately on mount
+    if (instance.tireCompoundMat) {
+      instance.tireCompoundMat.color.setHex(RB22_COMPOUND_HEX[currentCompound]);
+    }
+
     bodyGroup.add(instance.root);
-    // Dispose cloned per-car materials on cleanup
-    for (const m of instance.clonedMaterials) disposableMaterials.push(m);
     if (ghostTransparentEnabled) {
       applyGhostTransparency(true, ghostTargetOpacity);
     }
   };
 
   let ghostTransparentEnabled = false;
-  let ghostTargetOpacity = 0.38;
+  let ghostTargetOpacity = 0.24;
   const ghostMatCache = new Map<THREE.Material, THREE.Material>();
   const ghostOrigMatByMesh = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
   const ghostOrigShadowByMesh = new Map<THREE.Mesh, boolean>();
+  const ghostOrigOrderByMesh = new Map<THREE.Mesh, number>();
+  const ghostDepthProxies: THREE.Mesh[] = [];
+  const ghostDepthOnlyMat = new THREE.MeshBasicMaterial({
+    colorWrite: false,
+    depthWrite: true,
+    depthTest: true,
+    side: THREE.FrontSide,
+  });
+  disposableMaterials.push(ghostDepthOnlyMat);
 
-  const applyGhostTransparency = (enabled: boolean, opacity = 0.38) => {
+  const applyGhostTransparency = (enabled: boolean, opacity = 0.24) => {
     ghostTransparentEnabled = enabled;
     ghostTargetOpacity = opacity;
     if (root.userData.rb22GhostMaterial) return; // Dedicated time-trial hologram ghost
@@ -2147,38 +2197,101 @@ export function buildF1Car(
       cloned.transparent = true;
       cloned.opacity = opacity;
       cloned.depthWrite = false;
+      cloned.depthTest = true;
+      cloned.alphaTest = 0;
+      cloned.side = THREE.FrontSide;
+      if (cloned instanceof THREE.MeshPhysicalMaterial) {
+        cloned.clearcoat = 0;
+        cloned.clearcoatRoughness = 1;
+        cloned.envMapIntensity = 0.22;
+        cloned.metalness = 0;
+        cloned.roughness = Math.max(cloned.roughness, 0.58);
+      } else if (cloned instanceof THREE.MeshStandardMaterial) {
+        cloned.envMapIntensity = 0.22;
+        cloned.metalness = 0;
+        cloned.roughness = Math.max(cloned.roughness, 0.58);
+      }
       cloned.needsUpdate = true;
       ghostMatCache.set(mat, cloned);
       disposableMaterials.push(cloned);
       return cloned;
     };
 
+    // Toggle depth-only pre-pass proxies so only the outermost front surface of the car
+    // (including tires/rims/discs/bodywork) draws once with ZERO double-alpha stacking.
+    const existingProxySet = new Set(ghostDepthProxies);
+
+    const targets: THREE.Mesh[] = [];
     root.traverse((obj) => {
-      if (!(obj instanceof THREE.Mesh) || obj === shadowMesh) return;
-      if (enabled) {
+      if (!(obj instanceof THREE.Mesh)) return;
+      if (obj === shadowMesh) return;
+      if (obj.userData.isGhostDepthProxy || existingProxySet.has(obj)) return;
+      // Only ghost currently visible parts (skip hidden procedural meshes when RB22 is mounted)
+      let p: THREE.Object3D | null = obj;
+      let vis = true;
+      while (p && p !== root) {
+        if (!p.visible) { vis = false; break; }
+        p = p.parent;
+      }
+      if (vis) targets.push(obj);
+    });
+
+    if (enabled) {
+      for (const obj of targets) {
         if (!ghostOrigMatByMesh.has(obj)) {
           ghostOrigMatByMesh.set(obj, obj.material);
           ghostOrigShadowByMesh.set(obj, obj.castShadow);
+          ghostOrigOrderByMesh.set(obj, obj.renderOrder);
         }
         const orig = ghostOrigMatByMesh.get(obj)!;
         obj.material = Array.isArray(orig) ? orig.map(getGhostMat) : getGhostMat(orig);
         obj.castShadow = false;
-      } else if (ghostOrigMatByMesh.has(obj)) {
-        obj.material = ghostOrigMatByMesh.get(obj)!;
-        obj.castShadow = ghostOrigShadowByMesh.get(obj) ?? false;
+        obj.renderOrder = 2;
+
+        // Attach a depth-only silhouette proxy inside each mesh if not already attached
+        if (!obj.userData.hasGhostDepthProxy) {
+          const proxy = new THREE.Mesh(obj.geometry, ghostDepthOnlyMat);
+          proxy.userData.isGhostDepthProxy = true;
+          proxy.castShadow = false;
+          proxy.receiveShadow = false;
+          proxy.renderOrder = 1;
+          proxy.frustumCulled = obj.frustumCulled;
+          obj.add(proxy);
+          obj.userData.hasGhostDepthProxy = true;
+          ghostDepthProxies.push(proxy);
+        }
       }
-    });
-    shadowMat.opacity = enabled ? (castShadow ? 0.16 : 0.28) : (castShadow ? 0.36 : 0.68);
+      for (const proxy of ghostDepthProxies) {
+        proxy.visible = true;
+      }
+    } else {
+      for (const [obj, orig] of ghostOrigMatByMesh.entries()) {
+        obj.material = orig;
+        obj.castShadow = ghostOrigShadowByMesh.get(obj) ?? false;
+        obj.renderOrder = ghostOrigOrderByMesh.get(obj) ?? 0;
+      }
+      for (const proxy of ghostDepthProxies) {
+        proxy.visible = false;
+      }
+    }
+
+    shadowMat.opacity = enabled ? (castShadow ? 0.08 : 0.14) : (castShadow ? 0.36 : 0.68);
+  };
+
+  const rb22Options = {
+    isHero,
+    compound,
+    maxAnisotropy: assets.maxAnisotropy,
   };
 
   // Zero-wait synchronous mount when GLB is already cached in memory
   const cachedGltf = getCachedRB22();
   if (cachedGltf) {
-    attachRB22(createRB22InstanceFromGltf(cachedGltf, team, castShadow, receiveShadow));
+    attachRB22(createRB22InstanceFromGltf(cachedGltf, team, castShadow, receiveShadow, rb22Options));
   } else {
     void preloadRB22Model().then((gltf) => {
       if (gltf && !isDisposed && !rb22Rig) {
-        attachRB22(createRB22InstanceFromGltf(gltf, team, castShadow, receiveShadow));
+        attachRB22(createRB22InstanceFromGltf(gltf, team, castShadow, receiveShadow, rb22Options));
       }
     });
   }
@@ -2228,7 +2341,7 @@ export function buildF1Car(
       const flexTarget = speedRatio * 0.032;
       const drsK = 1 - Math.exp(-16 * Math.min(0.05, dt));
       currentFlexRot += (flexTarget - currentFlexRot) * drsK;
-      const targetDrs = drsOpen ? -0.62 : currentFlexRot;
+      const targetDrs = drsOpen ? 0.58 : currentFlexRot;
       currentDrsRot += (targetDrs - currentDrsRot) * drsK;
 
       if (rb22Rig.rearWingFlap && rb22Rig.rearWingFlap.visible) {
@@ -2243,6 +2356,27 @@ export function buildF1Car(
       for (const rm of rb22Rig.rearLightMats) {
         rm.emissive.setHex(rearLit ? 0xff1e14 : 0x000000);
         rm.emissiveIntensity = rearLit ? 2.6 : 0;
+      }
+
+      // Glowing carbon brake discs under heavy braking on the real rb22.glb discs
+      if (rb22Rig.brakeDiscMats.length > 0) {
+        const targetGlow =
+          brakeIntensity > 0.22 && speedKmh > 52
+            ? Math.min(2.8, (brakeIntensity - 0.14) * 3.1)
+            : 0;
+        const glow = lastGlow + (targetGlow - lastGlow) * (1 - Math.exp(-(targetGlow > lastGlow ? 10 : 3.2) * Math.min(0.05, dt)));
+        if (Math.abs(glow - lastGlow) > 0.025) {
+          lastGlow = glow;
+          for (let i = 0; i < rb22Rig.brakeDiscMats.length; i++) {
+            const bm = rb22Rig.brakeDiscMats[i];
+            bm.emissiveIntensity = glow;
+          }
+        }
+      }
+
+      // Live digital cockpit LCD screen on the real rb22.glb steering wheel
+      if (rb22Rig.steeringScreen) {
+        rb22Rig.steeringScreen.update(gear, speedKmh, rpmRatio, drsOpen, pitLimiter, ersCharge, redlineFlash, deltaMs);
       }
       return;
     }
@@ -2287,6 +2421,7 @@ export function buildF1Car(
 
   const dispose = () => {
     isDisposed = true;
+    rb22Rig?.dispose();
     steeringScreen?.dispose();
     for (const g of disposableGeometries) g.dispose();
     for (const m of disposableMaterials) m.dispose();

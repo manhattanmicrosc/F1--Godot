@@ -59,7 +59,10 @@ export function TeamGarageModal({
   };
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-50 flex justify-end bg-black/45 p-4">
+    <div className="pointer-events-none fixed inset-0 z-50 flex justify-end p-4">
+      <div className="pointer-events-none fixed bottom-5 left-5 hidden rounded-sm border border-white/15 bg-[#0b0e14]/88 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-300 md:block">
+        Drag car to rotate · Scroll to zoom
+      </div>
       <aside className="pointer-events-auto flex h-full w-full max-w-md flex-col overflow-hidden rounded-sm border border-white/15 bg-[#0b0e14] text-zinc-100 shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-white/10 px-5 py-3.5">

@@ -46,8 +46,10 @@ import {
 import { getTrackById } from './game/tracks';
 import {
   AIDifficulty,
+  AppChunk,
   CampaignState,
   ControlSettings,
+  FastTelemetry,
   RaceConfig,
   RaceLengthOption,
   SessionMode,
@@ -84,6 +86,11 @@ export default function App() {
     progress: 6,
     label: 'Starting Redline GP...',
   });
+  const [activeChunk, setActiveChunk] = useState<AppChunk>('HOME');
+  const fastTelemetryHandlerRef = useRef<((t: FastTelemetry) => void) | null>(null);
+  const registerFastTelemetry = useCallback((fn: ((t: FastTelemetry) => void) | null) => {
+    fastTelemetryHandlerRef.current = fn;
+  }, []);
   const setupListeningRef = useRef(false);
   const [isTouchDevice, setIsTouchDevice] = useState(false);
 
@@ -129,6 +136,8 @@ export default function App() {
       } else if (garageOpen) {
         e.preventDefault();
         setGarageOpen(false);
+        setActiveChunk('HOME');
+        void engineRef.current?.returnToOpening();
       } else if (campaignOpen) {
         e.preventDefault();
         setCampaignOpen(false);
@@ -148,9 +157,15 @@ export default function App() {
       raceConfig,
       (snap) => {
         setTelemetry(snap);
+        if (snap.phase === 'finished') {
+          setActiveChunk('RESULTS');
+        }
       },
       (loadState) => {
         setLoadingState(loadState);
+      },
+      (fast) => {
+        fastTelemetryHandlerRef.current?.(fast);
       }
     );
     engineRef.current = engine;
@@ -286,6 +301,7 @@ export default function App() {
     setRaceConfig(nextCfg);
     saveRaceConfig(nextCfg);
     engineRef.current?.updateRaceConfig(nextCfg);
+    setActiveChunk('RACE_MODE');
     await engineRef.current?.startRace();
     setTrackOutline(engineRef.current?.getTrackOutline() ?? []);
   }, []);
@@ -306,6 +322,7 @@ export default function App() {
     raceConfigRef.current = nextCfg;
     setRaceConfig(nextCfg);
     saveRaceConfig(nextCfg);
+    setActiveChunk('RACE_MODE');
     await engineRef.current?.startTimeTrial();
     setTrackOutline(engineRef.current?.getTrackOutline() ?? []);
   }, []);
@@ -332,6 +349,7 @@ export default function App() {
       setRaceConfig(nextCfg);
       saveRaceConfig(nextCfg);
       engineRef.current?.updateRaceConfig(nextCfg);
+      setActiveChunk('RACE_MODE');
       await engineRef.current?.startRace();
       setTrackOutline(engineRef.current?.getTrackOutline() ?? []);
     },
@@ -395,12 +413,27 @@ export default function App() {
     raceConfigRef.current = nextCfg;
     setRaceConfig(nextCfg);
     saveRaceConfig(nextCfg);
+    setActiveChunk('TEST_TRACK');
     await engineRef.current?.startTestingGround();
     setTrackOutline(engineRef.current?.getTrackOutline() ?? []);
   }, []);
 
   const handleRepairLabCar = useCallback(() => {
     engineRef.current?.repairLabCar();
+  }, []);
+
+  const handleOpenGarage = useCallback(async () => {
+    setSetupOpen(false);
+    setCampaignOpen(false);
+    setActiveChunk('GARAGE');
+    setGarageOpen(true);
+    await engineRef.current?.enterGarage();
+  }, []);
+
+  const handleCloseGarage = useCallback(async () => {
+    setGarageOpen(false);
+    setActiveChunk('HOME');
+    await engineRef.current?.returnToOpening();
   }, []);
 
   const handleReturnOpening = useCallback(async () => {
@@ -415,6 +448,7 @@ export default function App() {
     raceConfigRef.current = nextCfg;
     setRaceConfig(nextCfg);
     saveRaceConfig(nextCfg);
+    setActiveChunk('HOME');
     await engineRef.current?.returnToOpening();
     setTrackOutline(engineRef.current?.getTrackOutline() ?? []);
   }, []);
@@ -565,8 +599,8 @@ export default function App() {
       <div ref={canvasMountRef} className="fixed inset-0 h-full w-full" />
 
       <Suspense fallback={null}>
-        {/* Opening Screen — layered live over the 3D starting grid */}
-        {!loadingState.active && phase === 'opening' && (
+        {/* Opening Screen — lightweight HOME showroom chunk */}
+        {!loadingState.active && activeChunk === 'HOME' && phase === 'opening' && !garageOpen && (
           <OpeningOverlay
             raceConfig={raceConfig}
             bestLaps={bestLaps}
@@ -578,7 +612,7 @@ export default function App() {
             trainingLabUnlocked={trainingLabUnlocked}
             onOpenCampaign={() => setCampaignOpen(true)}
             onOpenSetup={() => setSetupOpen(true)}
-            onOpenGarage={() => setGarageOpen(true)}
+            onOpenGarage={handleOpenGarage}
             onChangeWeather={handleChangeWeather}
           />
         )}
@@ -586,6 +620,7 @@ export default function App() {
         {/* Active Race / Countdown / Practice / Qualifying / Testing Ground HUD */}
         {!loadingState.active &&
           telemetry &&
+          (activeChunk === 'RACE_MODE' || activeChunk === 'TEST_TRACK') &&
           (phase === 'countdown' || phase === 'racing' || phase === 'testing') && (
             <RaceHUD
               telemetry={telemetry}
@@ -607,6 +642,7 @@ export default function App() {
               onFinishSession={handleFinishSessionEarly}
               onRepairLabCar={handleRepairLabCar}
               onResetTimeTrialLap={handleResetTimeTrialLap}
+              registerFastTelemetry={registerFastTelemetry}
             />
           )}
 
@@ -712,12 +748,12 @@ export default function App() {
           />
         )}
 
-        {/* Team Garage Spotlight Drawer */}
-        {garageOpen && (
+        {/* Team Garage Spotlight Drawer (isolated GARAGE showroom chunk) */}
+        {!loadingState.active && garageOpen && (
           <TeamGarageModal
             raceConfig={raceConfig}
             onSelect={handleChangeConfig}
-            onClose={() => setGarageOpen(false)}
+            onClose={handleCloseGarage}
           />
         )}
       </Suspense>
@@ -727,6 +763,7 @@ export default function App() {
           progress={loadingState.progress}
           label={loadingState.label}
           trackName={currentTrack.name}
+          chunk={activeChunk}
         />
       )}
     </div>

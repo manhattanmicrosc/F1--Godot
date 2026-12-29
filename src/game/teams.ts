@@ -10,6 +10,7 @@ export function resolveTeamInfo(id: string, customLivery?: CustomLiveryConfig): 
     accentColor: customLivery.accentColor,
     numberColor: customLivery.accentColor,
     chassisStyle: customLivery.chassisStyle,
+    isCustomLivery: true,
   };
 }
 

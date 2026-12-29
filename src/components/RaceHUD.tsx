@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Camera,
   CloudSun,
@@ -14,6 +14,7 @@ import {
   CameraMode,
   ControlSettings,
   DEFAULT_KEYBINDINGS_P2,
+  FastTelemetry,
   formatKeyCode,
   TelemetrySnapshot,
   TIRE_SPECS,
@@ -42,6 +43,7 @@ interface RaceHUDProps {
   onRepairLabCar?: () => void;
   onToggleFreeCam?: () => void;
   onResetTimeTrialLap?: () => void;
+  registerFastTelemetry?: (fn: ((t: FastTelemetry) => void) | null) => void;
 }
 
 const CAMERA_LABELS: Record<CameraMode, string> = {
@@ -316,11 +318,71 @@ export function RaceHUD({
   onRepairLabCar,
   onToggleFreeCam,
   onResetTimeTrialLap,
+  registerFastTelemetry,
 }: RaceHUDProps) {
   const [viewport, setViewport] = useState<{ w: number; h: number }>(() => ({
     w: typeof window !== 'undefined' ? window.innerWidth : 1280,
     h: typeof window !== 'undefined' ? window.innerHeight : 720,
   }));
+
+  // Direct DOM refs for 60 Hz telemetry (speed, gear, RPM shift LEDs, pedals, DRS) without React re-renders
+  const speedTextRef = useRef<HTMLSpanElement | null>(null);
+  const gearTextRef = useRef<HTMLSpanElement | null>(null);
+  const shiftLedRefs = useRef<Array<HTMLSpanElement | null>>([]);
+  const gasTextRef = useRef<HTMLSpanElement | null>(null);
+  const gasBarRef = useRef<HTMLDivElement | null>(null);
+  const brakeTextRef = useRef<HTMLSpanElement | null>(null);
+  const brakeBarRef = useRef<HTMLDivElement | null>(null);
+  const ersTextRef = useRef<HTMLSpanElement | null>(null);
+  const ersBarRef = useRef<HTMLDivElement | null>(null);
+  const drsBadgeRef = useRef<HTMLSpanElement | null>(null);
+
+  // Smooth fade-in state for controls indicator after loading finishes
+  const [controlsVisible, setControlsVisible] = useState(false);
+
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => setControlsVisible(true));
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
+  useEffect(() => {
+    if (!registerFastTelemetry) return;
+    registerFastTelemetry((t) => {
+      if (speedTextRef.current) {
+        speedTextRef.current.textContent = String(t.speedKmh);
+      }
+      if (gearTextRef.current) {
+        gearTextRef.current.textContent = t.gear === -1 ? 'R' : t.gear === 0 ? 'N' : String(t.gear);
+      }
+      const leds = shiftLedRefs.current;
+      for (let i = 0; i < 12; i++) {
+        const el = leds[i];
+        if (!el) continue;
+        const lit = t.rpmRatio >= (i + 1) / 12;
+        el.style.backgroundColor = lit
+          ? i < 4
+            ? '#22c55e'
+            : i < 8
+              ? '#ef4444'
+              : '#60a5fa'
+          : 'rgba(255,255,255,0.1)';
+      }
+      const gPct = Math.round(t.throttle * 100);
+      const bPct = Math.round(t.brake * 100);
+      const ePct = Math.round(t.ersCharge * 100);
+      if (gasTextRef.current) gasTextRef.current.textContent = String(gPct);
+      if (gasBarRef.current) gasBarRef.current.style.width = `${gPct}%`;
+      if (brakeTextRef.current) brakeTextRef.current.textContent = String(bPct);
+      if (brakeBarRef.current) brakeBarRef.current.style.width = `${bPct}%`;
+      if (ersTextRef.current) ersTextRef.current.textContent = String(ePct);
+      if (ersBarRef.current) ersBarRef.current.style.width = `${ePct}%`;
+      if (drsBadgeRef.current) {
+        drsBadgeRef.current.textContent = t.drsActive ? 'DRS On' : 'DRS Off';
+        drsBadgeRef.current.className = t.drsActive ? 'text-emerald-300' : 'text-zinc-500';
+      }
+    });
+    return () => registerFastTelemetry(null);
+  }, [registerFastTelemetry]);
 
   useEffect(() => {
     const onResize = () => setViewport({ w: window.innerWidth, h: window.innerHeight });
@@ -1165,8 +1227,24 @@ export function RaceHUD({
 
         {/* Bottom-Right F1 Speed / Gear / DRS / ERS Cluster */}
         <div className="flex flex-col items-end gap-1.5">
-          {/* Compact Bound Key Hint Row */}
-          <div className="hidden items-center gap-2 text-[9px] uppercase tracking-[0.14em] text-zinc-300/75 md:flex">
+          {/* Smooth Fade-In Controls Indicator (appears cleanly after loading screen clears) */}
+          <div
+            className={`hidden items-center gap-2 rounded-sm border border-white/12 bg-[#0b0e14]/88 px-2.5 py-1 text-[9px] uppercase tracking-[0.14em] text-zinc-300 transition-opacity duration-700 ease-out md:flex ${
+              controlsVisible ? 'opacity-100' : 'opacity-0'
+            }`}
+          >
+            <span>
+              <strong className="font-mono-num text-white">
+                {formatKeyCode(settings.keyBindings.throttle)}/{formatKeyCode(settings.keyBindings.brake)}
+              </strong>{' '}
+              Drive
+            </span>
+            <span>
+              <strong className="font-mono-num text-white">
+                {formatKeyCode(settings.keyBindings.steerLeft)}/{formatKeyCode(settings.keyBindings.steerRight)}
+              </strong>{' '}
+              Steer
+            </span>
             <span>
               <strong className="font-mono-num text-white">
                 {formatKeyCode(settings.keyBindings.drs)}
@@ -1194,7 +1272,7 @@ export function RaceHUD({
           </div>
 
           <div className="w-64 overflow-hidden rounded-sm border border-white/15 bg-[#0b0e14]/92 px-3.5 py-2.5 shadow-xl">
-            {/* Shift LED RPM Bar */}
+            {/* Shift LED RPM Bar (direct DOM refs for 60 Hz updates with zero React re-render) */}
             <div className="mb-2 flex gap-1">
               {Array.from({ length: 12 }).map((_, i) => {
                 const lit = rpmRatio >= (i + 1) / 12;
@@ -1202,6 +1280,9 @@ export function RaceHUD({
                 return (
                   <span
                     key={i}
+                    ref={(el) => {
+                      shiftLedRefs.current[i] = el;
+                    }}
                     className="h-1.5 flex-1 rounded-sm"
                     style={{
                       backgroundColor: lit ? color : 'rgba(255,255,255,0.1)',
@@ -1213,7 +1294,10 @@ export function RaceHUD({
 
             <div className="flex items-end justify-between">
               <div className="flex items-baseline gap-2">
-                <span className="font-mono-num font-display text-4xl font-bold leading-none text-white">
+                <span
+                  ref={speedTextRef}
+                  className="font-mono-num font-display text-4xl font-bold leading-none text-white"
+                >
                   {Math.round(telemetry.speedKmh)}
                 </span>
                 <div className="flex flex-col leading-tight">
@@ -1230,7 +1314,10 @@ export function RaceHUD({
                 <span className="text-[9px] uppercase tracking-[0.15em] text-zinc-400">
                   Gear
                 </span>
-                <span className="font-mono-num font-display text-3xl font-bold leading-none text-[#e10600]">
+                <span
+                  ref={gearTextRef}
+                  className="font-mono-num font-display text-3xl font-bold leading-none text-[#e10600]"
+                >
                   {telemetry.gear === -1 ? 'R' : telemetry.gear === 0 ? 'N' : telemetry.gear}
                 </span>
               </div>
@@ -1241,10 +1328,13 @@ export function RaceHUD({
               <div>
                 <div className="mb-0.5 flex justify-between text-[9px] uppercase text-zinc-400">
                   <span>Gas</span>
-                  <span className="font-mono-num">{Math.round(telemetry.throttle * 100)}</span>
+                  <span ref={gasTextRef} className="font-mono-num">
+                    {Math.round(telemetry.throttle * 100)}
+                  </span>
                 </div>
                 <div className="h-1.5 w-full overflow-hidden rounded-sm bg-white/10">
                   <div
+                    ref={gasBarRef}
                     className="h-full bg-emerald-400"
                     style={{ width: `${Math.round(telemetry.throttle * 100)}%` }}
                   />
@@ -1253,10 +1343,13 @@ export function RaceHUD({
               <div>
                 <div className="mb-0.5 flex justify-between text-[9px] uppercase text-zinc-400">
                   <span>Brake</span>
-                  <span className="font-mono-num">{Math.round(telemetry.brake * 100)}</span>
+                  <span ref={brakeTextRef} className="font-mono-num">
+                    {Math.round(telemetry.brake * 100)}
+                  </span>
                 </div>
                 <div className="h-1.5 w-full overflow-hidden rounded-sm bg-white/10">
                   <div
+                    ref={brakeBarRef}
                     className="h-full bg-[#e10600]"
                     style={{ width: `${Math.round(telemetry.brake * 100)}%` }}
                   />
@@ -1265,10 +1358,13 @@ export function RaceHUD({
               <div>
                 <div className="mb-0.5 flex justify-between text-[9px] uppercase text-zinc-400">
                   <span>Boost</span>
-                  <span className="font-mono-num">{Math.round(telemetry.ersCharge * 100)}</span>
+                  <span ref={ersTextRef} className="font-mono-num">
+                    {Math.round(telemetry.ersCharge * 100)}
+                  </span>
                 </div>
                 <div className="h-1.5 w-full overflow-hidden rounded-sm bg-white/10">
                   <div
+                    ref={ersBarRef}
                     className="h-full bg-amber-400"
                     style={{ width: `${Math.round(telemetry.ersCharge * 100)}%` }}
                   />
@@ -1278,6 +1374,7 @@ export function RaceHUD({
 
             <div className="mt-2 flex items-center justify-between text-[10px] font-bold uppercase tracking-[0.14em]">
               <span
+                ref={drsBadgeRef}
                 className={
                   telemetry.drsActive ? 'text-emerald-300' : 'text-zinc-500'
                 }

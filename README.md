@@ -80,7 +80,7 @@ Every key can be remapped anytime in **Settings**. Gamepad and mouse steering ar
 - **Live broadcast commentary** — Fast, energetic race calls and spoken commentary react to lights out, overtakes, pit stops, fastest laps, and crashes (turn text or voice on/off in Settings).
 - **Adjustable AI (0–110)** — Slide difficulty anywhere from relaxed Rookie cruising to flat-out Legend battles, with AI cars that defend, dive late on the brakes, pit for tires, and react to the rain.
 - **Dynamic weather** — Switch between **Golden Hour**, **Clear**, **Overcast**, and **Rain** right from race setup or the pause menu.
-- **5 camera views** — Switch live between Cockpit (`FPP`), T-Cam, Chase Near, Chase Far, and Showroom.
+- **6 camera views** — Switch live between Cockpit (`FPP`), Halo, T-Cam, Chase Near, Chase Far, and Showcase.
 - **Smooth on any device** — Pick `Low`, `Medium`, or `High` graphics to match your laptop, desktop, or phone.
 
 ---
@@ -90,6 +90,7 @@ Every key can be remapped anytime in **Settings**. Gamepad and mouse steering ar
 - **Soft (C4)** — Fastest grip for qualifying and short sprints, wears out quickly.
 - **Medium (C3)** — Great all-rounder with balanced pace and durability.
 - **Hard (C2)** — Built for longer stints with steady grip.
+- **Inter / Full Wet** — Grooved wet-weather compounds for damp and heavy rain tracks.
 - **Rain** — Track grip drops noticeably; brake earlier and keep steering smooth.
 - **Pit Lane** — Engage the pit limiter (`Left Shift`) before entering to stay at `80 km/h`. Stops take `2.45 s`.
 - **Top Speed** — Seamless 8-speed gearbox pulls cleanly up to `375.5 km/h`.
