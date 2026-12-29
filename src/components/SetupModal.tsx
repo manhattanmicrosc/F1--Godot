@@ -40,14 +40,14 @@ interface SetupModalProps {
 type SetupTab = 'controls' | 'controlsP2' | 'handling' | 'visuals' | 'audio';
 
 const KEYBIND_LABELS: Array<{ action: KeybindAction; label: string; hint: string }> = [
-  { action: 'throttle', label: 'Throttle', hint: 'Progressive accelerator ramp' },
-  { action: 'brake', label: 'Brake', hint: 'Trail-brake pressure curve' },
-  { action: 'reverse', label: 'Reverse', hint: 'Slow down then engage reverse' },
-  { action: 'steerLeft', label: 'Steer Left', hint: 'Speed-sensitive lock' },
-  { action: 'steerRight', label: 'Steer Right', hint: 'Speed-sensitive lock' },
-  { action: 'drs', label: 'DRS Flap', hint: 'Open or close the rear wing for extra speed' },
-  { action: 'ers', label: 'Boost', hint: 'Hold for extra battery overtaking power' },
-  { action: 'pit', label: 'Pit Limiter', hint: 'Request a pit stop or turn on 80 km/h limit' },
+  { action: 'throttle', label: 'Throttle', hint: 'Smooth acceleration when held' },
+  { action: 'brake', label: 'Brake', hint: 'Smooth braking pressure' },
+  { action: 'reverse', label: 'Reverse', hint: 'Slow down then drive backward' },
+  { action: 'steerLeft', label: 'Steer Left', hint: 'Auto-steadies at high speed' },
+  { action: 'steerRight', label: 'Steer Right', hint: 'Auto-steadies at high speed' },
+  { action: 'drs', label: 'Rear Wing (DRS)', hint: 'Open or close anytime for extra speed' },
+  { action: 'ers', label: 'Boost', hint: 'Hold for extra overtaking power' },
+  { action: 'pit', label: 'Pit Stop & Speed Limit', hint: 'Request a pit stop or turn on 80 km/h limit' },
   { action: 'gearUp', label: 'Gear Up', hint: 'Shift up one gear' },
   { action: 'gearDown', label: 'Gear Down', hint: 'Shift down one gear' },
   { action: 'camera', label: 'Switch Camera', hint: 'Change between cockpit and chase views' },
@@ -60,14 +60,14 @@ const CAMERA_GROUPS: Array<{
   items: Array<{ id: CameraMode; label: string }>;
 }> = [
   {
-    label: 'FPP · Cockpit',
+    label: 'Cockpit View',
     items: [
       { id: 'halo', label: 'Halo View' },
       { id: 'fpp', label: 'Driver Cockpit' },
     ],
   },
   {
-    label: 'TPP · Chase',
+    label: 'Chase View',
     items: [
       { id: 'tpp_near', label: 'Near Chase' },
       { id: 'tpp_far', label: 'Long Chase' },
@@ -533,11 +533,15 @@ export function SetupModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/72 p-4">
-      <div className="flex max-h-[88vh] w-full max-w-3xl flex-col overflow-hidden rounded-sm border border-white/15 bg-[#0d1016] text-zinc-100 shadow-2xl">
+    <div
+      data-ui-scope="true"
+      data-ui-priority="60"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/72 p-4"
+    >
+      <div className="ui-enter-up flex max-h-[88vh] w-full max-w-3xl flex-col overflow-hidden rounded-sm border border-white/15 bg-[#0d1016] text-zinc-100 shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-white/10 px-5 py-3.5">
-          <div>
+          <div className="ui-enter-left ui-stagger-0">
             <h2 className="font-display text-xl font-bold uppercase tracking-[0.12em] text-white">
               Settings
             </h2>
@@ -547,8 +551,9 @@ export function SetupModal({
           </div>
           <button
             type="button"
+            data-ui-back="true"
             onClick={onClose}
-            className="rounded-sm border border-white/10 p-1.5 text-zinc-400 transition hover:border-white/30 hover:text-white"
+            className="ui-enter-right ui-stagger-1 rounded-sm border border-white/10 p-1.5 text-zinc-400 transition hover:border-white/30 hover:text-white"
             aria-label="Close settings"
           >
             <X className="h-4 w-4" />
@@ -563,7 +568,7 @@ export function SetupModal({
             { id: 'handling' as const, label: 'Driving & Steering', icon: Gauge },
             { id: 'visuals' as const, label: 'Weather & Visuals', icon: CloudSun },
             { id: 'audio' as const, label: 'Audio', icon: Volume2 },
-          ].map(({ id, label, icon: Icon }) => (
+          ].map(({ id, label, icon: Icon }, tabIdx) => (
             <button
               key={id}
               type="button"
@@ -571,7 +576,7 @@ export function SetupModal({
                 setListening(null);
                 setTab(id);
               }}
-              className={`flex items-center gap-2 whitespace-nowrap shrink-0 border-b-2 px-3.5 py-2.5 text-[11px] font-semibold uppercase tracking-[0.12em] transition ${
+              className={`ui-enter-left ui-stagger-${Math.min(6, tabIdx + 1)} flex items-center gap-2 whitespace-nowrap shrink-0 border-b-2 px-3.5 py-2.5 text-[11px] font-semibold uppercase tracking-[0.12em] transition ${
                 tab === id
                   ? id === 'controlsP2'
                     ? 'border-cyan-400 text-white'
@@ -589,7 +594,7 @@ export function SetupModal({
         <div className="f1-scroll flex-1 overflow-y-auto p-5">
           {tab === 'controls' && (
             <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="ui-enter-left ui-stagger-0 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <div className="flex items-center gap-1.5">
                     {(['keyboard', 'mouse', 'gamepad'] as const).map((mode) => (
@@ -636,13 +641,13 @@ export function SetupModal({
               </div>
 
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                {KEYBIND_LABELS.map(({ action, label, hint }) => {
+                {KEYBIND_LABELS.map(({ action, label, hint }, idx) => {
                   const isListening = listening?.player === 1 && listening.action === action;
                   const hasConflict = conflictMapP1.has(action);
                   return (
                     <div
                       key={action}
-                      className={`flex items-center justify-between rounded-sm border px-3 py-2 ${
+                      className={`ui-enter-left ui-stagger-${Math.min(10, Math.floor(idx / 2) + 1)} flex items-center justify-between rounded-sm border px-3 py-2 ${
                         hasConflict
                           ? 'border-amber-400/45 bg-amber-500/8'
                           : 'border-white/10 bg-white/[0.02]'
@@ -676,7 +681,7 @@ export function SetupModal({
 
           {tab === 'controlsP2' && (
             <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="ui-enter-left ui-stagger-0 flex flex-wrap items-center justify-between gap-2">
                 <div className="text-xs text-zinc-300">
                   Dedicated keyboard layout for <span className="font-semibold text-cyan-300">Player 2</span> in vertical split-screen mode.
                 </div>
@@ -693,13 +698,13 @@ export function SetupModal({
               </div>
 
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                {KEYBIND_LABELS.map(({ action, label, hint }) => {
+                {KEYBIND_LABELS.map(({ action, label, hint }, idx) => {
                   const isListening = listening?.player === 2 && listening.action === action;
                   const hasConflict = conflictMapP2.has(action) || crossConflictsP2.has(action);
                   return (
                     <div
                       key={action}
-                      className={`flex items-center justify-between rounded-sm border px-3 py-2 ${
+                      className={`ui-enter-left ui-stagger-${Math.min(10, Math.floor(idx / 2) + 1)} flex items-center justify-between rounded-sm border px-3 py-2 ${
                         hasConflict
                           ? 'border-amber-400/45 bg-amber-500/8'
                           : 'border-cyan-500/15 bg-white/[0.02]'
@@ -734,7 +739,7 @@ export function SetupModal({
           {tab === 'handling' && (
             <div className="space-y-4">
               {/* Progressive Keyboard Steering Presets */}
-              <div className="rounded-sm border border-white/10 bg-white/[0.02] p-3">
+              <div className="ui-enter-left ui-stagger-0 rounded-sm border border-white/10 bg-white/[0.02] p-3">
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <div className="text-xs font-semibold uppercase tracking-[0.1em] text-white">
@@ -768,7 +773,7 @@ export function SetupModal({
               </div>
 
               {/* Steering Progression Curve & Wheel Lock */}
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="ui-enter-left ui-stagger-1 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="rounded-sm border border-white/10 bg-white/[0.02] p-3">
                   <div className="mb-2 flex items-center justify-between">
                     <div>
@@ -828,7 +833,7 @@ export function SetupModal({
               </div>
 
               {/* Steering Ramp Speeds & Speed Sensitivity */}
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="ui-enter-left ui-stagger-2 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="rounded-sm border border-white/10 bg-white/[0.02] p-3">
                   <div className="mb-1 flex justify-between text-xs">
                     <span className="text-zinc-200">Turn-In Ramp Speed</span>
@@ -935,7 +940,7 @@ export function SetupModal({
               </div>
 
               {/* Throttle & Brake Progression */}
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="ui-enter-left ui-stagger-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="rounded-sm border border-white/10 bg-white/[0.02] p-3">
                   <div className="mb-2 flex items-center justify-between">
                     <div>
@@ -999,7 +1004,7 @@ export function SetupModal({
                 </div>
               </div>
 
-              <div className="rounded-sm border border-white/10 bg-white/[0.02] p-3">
+              <div className="ui-enter-left ui-stagger-4 rounded-sm border border-white/10 bg-white/[0.02] p-3">
                 <div className="mb-1 flex justify-between text-xs">
                   <span className="text-zinc-200">Front Brake Bias</span>
                   <span className="font-mono-num text-zinc-400">
@@ -1019,7 +1024,7 @@ export function SetupModal({
                 />
               </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="ui-enter-left ui-stagger-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div className="rounded-sm border border-white/10 bg-white/[0.02] p-3">
                   <div className="mb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
                     Traction Control
@@ -1046,7 +1051,7 @@ export function SetupModal({
 
                 <div className="rounded-sm border border-white/10 bg-white/[0.02] p-3">
                   <div className="mb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
-                    ABS Assist
+                    Anti-Lock Brakes (ABS)
                   </div>
                   <button
                     type="button"
@@ -1088,13 +1093,13 @@ export function SetupModal({
 
           {tab === 'visuals' && (
             <div className="space-y-4">
-              <div>
+              <div className="ui-enter-left ui-stagger-0">
                 <div className="mb-2 flex items-center justify-between text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
                   <span>Default Camera</span>
                   <span className="text-[9px] text-zinc-500">
                     {draft.defaultCamera === 'fpp' || draft.defaultCamera === 'halo'
-                      ? 'FPP · Steering Wheel Telemetry'
-                      : 'TPP · 2D Speedometer'}
+                      ? 'Cockpit · Wheel Display'
+                      : 'Chase · Speedometer'}
                   </span>
                 </div>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -1129,10 +1134,10 @@ export function SetupModal({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="ui-enter-left ui-stagger-1 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="rounded-sm border border-white/10 bg-white/[0.02] p-3">
                   <div className="mb-1 flex justify-between text-xs">
-                    <span className="text-zinc-200">Base Field of View</span>
+                    <span className="text-zinc-200">Camera Zoom (FOV)</span>
                     <span className="font-mono-num text-zinc-400">
                       {draft.fovBase}°
                     </span>
@@ -1206,10 +1211,10 @@ export function SetupModal({
               </div>
 
               {/* Calibrated Visual Controls: Gamma, Exposure, Resolution Scale, Shadows, Reflections, Detail */}
-              <div className="rounded-sm border border-white/10 bg-white/[0.02] p-3">
+              <div className="ui-enter-left ui-stagger-2 rounded-sm border border-white/10 bg-white/[0.02] p-3">
                 <div className="mb-3 flex items-center justify-between">
                   <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
-                    Display & Rendering Controls
+                    Screen &amp; Graphics
                   </span>
                   <span className="font-mono-num text-[9px] uppercase tracking-[0.1em] text-emerald-400/90">
                     Smooth Performance Settings
@@ -1368,29 +1373,7 @@ export function SetupModal({
                   </div>
                 </div>
 
-                <div className="mt-3 grid grid-cols-2 gap-2 border-t border-white/10 pt-3 sm:grid-cols-5">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setDraft((p) => ({
-                        ...p,
-                        autoFpsScale: !(p.autoFpsScale ?? true),
-                      }))
-                    }
-                    className={`flex flex-col items-center rounded-sm border px-2 py-1.5 transition ${
-                      (draft.autoFpsScale ?? true)
-                        ? 'border-emerald-400/60 bg-emerald-500/15 text-emerald-200'
-                        : 'border-white/12 text-zinc-400 hover:border-white/30'
-                    }`}
-                  >
-                    <span className="text-[9px] font-semibold uppercase tracking-[0.1em] opacity-80">
-                      Auto Smoothness
-                    </span>
-                    <span className="text-[10px] font-bold uppercase">
-                      {(draft.autoFpsScale ?? true) ? 'On' : 'Off'}
-                    </span>
-                  </button>
-
+                <div className="mt-3 grid grid-cols-2 gap-2 border-t border-white/10 pt-3">
                   <button
                     type="button"
                     onClick={() =>
@@ -1440,45 +1423,11 @@ export function SetupModal({
                         : 'Off'}
                     </span>
                   </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setDraft((p) => ({ ...p, postFx: !p.postFx }))}
-                    className={`flex flex-col items-center rounded-sm border px-2 py-1.5 transition ${
-                      draft.postFx
-                        ? 'border-amber-400/60 bg-amber-500/15 text-amber-200'
-                        : 'border-white/12 text-zinc-400 hover:border-white/30'
-                    }`}
-                  >
-                    <span className="text-[9px] font-semibold uppercase tracking-[0.1em] opacity-80">
-                      Glow Effects
-                    </span>
-                    <span className="text-[10px] font-bold uppercase">
-                      {draft.postFx ? 'On' : 'Off'}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setDraft((p) => ({ ...p, showFps: !p.showFps }))}
-                    className={`flex flex-col items-center rounded-sm border px-2 py-1.5 transition ${
-                      draft.showFps
-                        ? 'border-emerald-400/60 bg-emerald-500/15 text-emerald-200'
-                        : 'border-white/12 text-zinc-400 hover:border-white/30'
-                    }`}
-                  >
-                    <span className="text-[9px] font-semibold uppercase tracking-[0.1em] opacity-80">
-                      FPS Counter
-                    </span>
-                    <span className="text-[10px] font-bold uppercase">
-                      {draft.showFps ? 'On' : 'Off'}
-                    </span>
-                  </button>
                 </div>
               </div>
 
               {/* Cheat Code Bar */}
-              <div className="rounded-sm border border-white/10 bg-[#080b10] p-3">
+              <div className="ui-enter-left ui-stagger-3 rounded-sm border border-white/10 bg-[#080b10] p-3">
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     {trainingLabUnlocked ? (
@@ -1500,10 +1449,10 @@ export function SetupModal({
                     }`}
                   >
                     {trainingLabUnlocked
-                      ? 'Training Lab Unlocked'
+                      ? 'Test Track Unlocked'
                       : cheatFeedback === 'invalid'
                         ? 'Invalid Code'
-                        : 'Training Lab Locked'}
+                        : 'Test Track Locked'}
                   </span>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -1526,7 +1475,7 @@ export function SetupModal({
                         handleApplyCheatCode();
                       }
                     }}
-                    placeholder={trainingLabUnlocked ? 'Lab already unlocked' : 'Enter cheat code...'}
+                    placeholder={trainingLabUnlocked ? 'Test Track is unlocked' : 'Enter unlock code...'}
                     className="min-w-[180px] flex-1 rounded-sm border border-white/15 bg-black/50 px-2.5 py-1.5 text-xs text-white placeholder-zinc-500 outline-none transition focus:border-cyan-400"
                   />
                   <button
@@ -1543,7 +1492,7 @@ export function SetupModal({
 
           {tab === 'audio' && (
             <div className="space-y-4">
-              <div className="rounded-sm border border-white/10 bg-white/[0.02] p-4">
+              <div className="ui-enter-left ui-stagger-1 rounded-sm border border-white/10 bg-white/[0.02] p-4">
                 <div className="mb-2 flex items-center justify-between text-xs">
                   <span className="font-semibold text-white">Master Volume</span>
                   <span className="font-mono-num text-zinc-300">
@@ -1588,13 +1537,13 @@ export function SetupModal({
           <button
             type="button"
             onClick={handleResetDefaults}
-            className="flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-sm border border-white/12 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-zinc-300 transition hover:border-white/30 hover:text-white"
+            className="ui-enter-left ui-stagger-2 flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-sm border border-white/12 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-zinc-300 transition hover:border-white/30 hover:text-white"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             <span>Reset Defaults</span>
           </button>
 
-          <div className="flex items-center gap-2">
+          <div className="ui-enter-right ui-stagger-3 flex items-center gap-2">
             <button
               type="button"
               onClick={onClose}
@@ -1604,6 +1553,7 @@ export function SetupModal({
             </button>
             <button
               type="button"
+              data-ui-autofocus="true"
               onClick={handleSave}
               className="flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-sm bg-[#e10600] px-4 py-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-white transition hover:bg-[#ff1e14]"
             >

@@ -14,7 +14,13 @@ import {
 } from 'lucide-react';
 import { formatLapMs } from '../game/engine';
 import { CAMPAIGN_CALENDAR } from '../game/storage';
-import { F1_TEAMS, RACE_GRID_SIZE } from '../game/teams';
+import {
+  CAMPAIGN_GRID_CARS,
+  F1_TEAMS,
+  MULTIPLAYER_GRID_CARS,
+  QUICK_RACE_MAX_CARS,
+  QUICK_RACE_MIN_CARS,
+} from '../game/teams';
 import { getTrackById, TRACKS } from '../game/tracks';
 import {
   AIDifficulty,
@@ -37,7 +43,7 @@ const CAMERA_GROUPS: Array<{
 }> = [
   {
     group: 'FPP',
-    label: 'FPP · Cockpit',
+    label: 'Cockpit View',
     items: [
       { id: 'halo', label: 'Halo View' },
       { id: 'fpp', label: 'Driver Cockpit' },
@@ -45,7 +51,7 @@ const CAMERA_GROUPS: Array<{
   },
   {
     group: 'TPP',
-    label: 'TPP · Chase',
+    label: 'Chase View',
     items: [
       { id: 'tpp_near', label: 'Near Chase' },
       { id: 'tpp_far', label: 'Long Chase' },
@@ -133,6 +139,8 @@ export function OpeningOverlay({
 
   return (
     <div
+      data-ui-scope={activePanel === null ? 'true' : undefined}
+      data-ui-priority="20"
       className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-4 sm:p-7"
       style={{
         paddingTop: 'max(1rem, env(safe-area-inset-top))',
@@ -141,77 +149,64 @@ export function OpeningOverlay({
         paddingRight: 'max(1rem, env(safe-area-inset-right))',
       }}
     >
-      {/* Layered perimeter vignette (zero backdrop-blur for silky GPU performance) */}
+      {/* Subtle framing vignette (keeps the 3D hero RB22 & REDLINE GP panel completely unobstructed) */}
       <div
         className="pointer-events-none fixed inset-0 -z-10"
         style={{
           background:
-            'radial-gradient(ellipse 75% 70% at 62% 52%, rgba(8,10,14,0) 0%, rgba(8,10,14,0.42) 68%, rgba(8,10,14,0.82) 100%), linear-gradient(180deg, rgba(8,10,14,0.68) 0%, rgba(8,10,14,0) 26%, rgba(8,10,14,0) 64%, rgba(8,10,14,0.84) 100%)',
+            'radial-gradient(ellipse 72% 68% at 58% 48%, rgba(8,10,14,0) 0%, rgba(8,10,14,0.28) 68%, rgba(8,10,14,0.78) 100%), linear-gradient(180deg, rgba(8,10,14,0.48) 0%, rgba(8,10,14,0) 24%, rgba(8,10,14,0) 68%, rgba(8,10,14,0.82) 100%)',
         }}
       />
 
-      {/* TOP BAR: Motorsport Brand Left, Settings strictly Top-Right */}
+      {/* TOP BAR: Compact Game Lockup Left, Skewed Settings Right */}
       <div className="flex items-start justify-between gap-4">
-        <div className="relative pl-3.5">
-          <div className="absolute bottom-1 left-0 top-1 w-1 rounded-full bg-[#e10600]" />
-          <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.26em] text-[#ff3b30]">
-            <span>Formula 1 · {RACE_GRID_SIZE} Cars</span>
-            <span className="hidden text-zinc-600 sm:inline">•</span>
-            <span className="hidden text-zinc-400 sm:inline">{F1_TEAMS.length}-Team Championship</span>
+        <div className="ui-enter-left ui-stagger-0 relative pl-3">
+          <div className="absolute bottom-0.5 left-0 top-0.5 w-1 -skew-x-12 bg-[#e10600]" />
+          <div className="text-[10px] font-bold uppercase tracking-[0.28em] text-[#ff3b30]">
+            Formula 1 · {CAMPAIGN_GRID_CARS}-Car Championship
           </div>
-          <h1 className="font-display text-5xl font-extrabold uppercase leading-[0.88] tracking-tight text-white sm:text-6xl">
+          <h1 className="font-display text-4xl font-black italic uppercase leading-[0.86] tracking-tight text-white drop-shadow-[0_4px_16px_rgba(0,0,0,0.85)] sm:text-5xl">
             Redline <span className="text-[#e10600]">GP</span>
           </h1>
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-2 text-xs text-zinc-300">
-            <span className="font-semibold text-white">{selectedTrack.name}</span>
-            <span className="text-zinc-600">·</span>
-            <span>
-              {p1Team.shortName} #{p1Driver.number} {p1Driver.code}
-            </span>
-            {bestLapMs > 0 ? (
-              <span className="font-mono-num text-emerald-300">
-                PB {formatLapMs(bestLapMs)}
-              </span>
-            ) : null}
-          </div>
         </div>
 
-        {/* Top-Right Controls: Settings only (weather is chosen strictly during race setup) */}
-        <div className="pointer-events-auto relative flex items-center gap-2">
+        {/* Top-Right Control: Settings slides in from the right */}
+        <div className="ui-enter-right ui-stagger-2 pointer-events-auto relative flex items-center gap-2">
           <button
             type="button"
             onClick={onOpenSetup}
-            className="flex items-center gap-2 whitespace-nowrap rounded-sm border border-white/18 bg-[#0b0e14]/92 px-3.5 py-2 text-[11px] font-bold uppercase tracking-[0.14em] text-zinc-100 transition duration-200 hover:border-white/45 hover:bg-[#141923]"
+            className="flex -skew-x-6 items-center gap-2 whitespace-nowrap rounded-[2px] border border-white/25 bg-[#0b0e14]/88 px-4 py-2 text-[11px] font-bold uppercase tracking-[0.16em] text-zinc-100 transition duration-150 hover:border-[#e10600] hover:bg-[#1a0e12]"
           >
-            <Settings2 className="h-4 w-4 text-zinc-200" />
-            <span>Settings</span>
+            <Settings2 className="h-4 w-4 skew-x-6 text-zinc-100" />
+            <span className="skew-x-6">Settings</span>
           </button>
         </div>
       </div>
 
-      {/* WINDOW 1: Refined Main Menu Mode Rail + Selected Entry Telemetry Card */}
+      {/* WINDOW 1: Game-Style Skewed Navigation Rail + Minimal Floating Entry Readout */}
       {activePanel === null && (
         <div className="flex flex-col items-start gap-4 lg:flex-row lg:items-end lg:justify-between">
-          {/* Primary Mode Navigation */}
-          <div className="pointer-events-auto flex w-full max-w-xs flex-col gap-1.5">
+          {/* Primary Mode Rail — each button slides in sequentially from the left (-X) */}
+          <div className="pointer-events-auto flex w-full max-w-[300px] flex-col gap-1.5">
             {/* Quick Race */}
             <button
               type="button"
+              data-ui-autofocus="true"
               onClick={() => togglePanel('quick')}
-              className="group flex items-center justify-between rounded-sm border border-[#e10600]/65 bg-[#0b0e14]/94 px-4 py-3 text-left text-white shadow-lg transition duration-200 hover:border-[#ff2b24] hover:bg-[#1a0d10]"
+              className="ui-enter-left ui-stagger-1 group flex -skew-x-6 items-center justify-between rounded-[2px] border-l-4 border-[#e10600] bg-gradient-to-r from-[#e10600]/26 via-[#0b0e14]/92 to-[#0b0e14]/82 px-4 py-3 text-left text-white shadow-xl ring-1 ring-white/15 transition duration-150 hover:from-[#e10600]/45 hover:ring-[#e10600]/70"
             >
-              <span className="flex items-center gap-3">
+              <span className="flex skew-x-6 items-center gap-3">
                 <Flag className="h-4 w-4 shrink-0 text-[#ff3b30]" />
                 <span>
-                  <span className="block font-display text-xl font-bold uppercase leading-none tracking-[0.08em]">
+                  <span className="block font-display text-[22px] font-extrabold italic uppercase leading-none tracking-[0.06em]">
                     Quick Race
                   </span>
-                  <span className="mt-1 block text-[9px] font-bold uppercase tracking-[0.16em] text-zinc-400">
-                    {RACE_GRID_SIZE} Cars · Practice · Quali · GP
+                  <span className="mt-1 block text-[9px] font-bold uppercase tracking-[0.18em] text-zinc-300/80">
+                    {QUICK_RACE_MIN_CARS}–{QUICK_RACE_MAX_CARS} Cars · GP Weekend
                   </span>
                 </span>
               </span>
-              <ChevronRight className="h-4 w-4 opacity-70 transition duration-200 group-hover:translate-x-1" />
+              <ChevronRight className="h-4 w-4 skew-x-6 text-[#ff3b30] transition duration-150 group-hover:translate-x-1" />
             </button>
 
             {/* Campaign */}
@@ -221,173 +216,139 @@ export function OpeningOverlay({
                 setActivePanel(null);
                 onOpenCampaign();
               }}
-              className="group flex items-center justify-between rounded-sm border border-white/15 bg-[#0b0e14]/92 px-4 py-3 text-left text-white transition duration-200 hover:border-amber-400/75 hover:bg-[#141821]"
+              className="ui-enter-left ui-stagger-2 group flex -skew-x-6 items-center justify-between rounded-[2px] border-l-4 border-amber-400/85 bg-[#0b0e14]/88 px-4 py-2.5 text-left text-white ring-1 ring-white/12 transition duration-150 hover:bg-[#171b24] hover:ring-amber-400/65"
             >
-              <span className="flex items-center gap-3">
+              <span className="flex skew-x-6 items-center gap-3">
                 <Trophy className="h-4 w-4 shrink-0 text-amber-400" />
                 <span>
-                  <span className="block font-display text-xl font-bold uppercase leading-none tracking-[0.08em]">
+                  <span className="block font-display text-xl font-bold italic uppercase leading-none tracking-[0.06em]">
                     Campaign
                   </span>
-                  <span className="mt-1 block text-[9px] font-bold uppercase tracking-[0.16em] text-zinc-400">
+                  <span className="mt-0.5 block text-[9px] font-bold uppercase tracking-[0.16em] text-zinc-400">
                     {campaign && campaignRoundMeta
                       ? campaign.seasonComplete
                         ? 'Season Finished'
-                        : `R${campaign.currentRound + 1}/${CAMPAIGN_CALENDAR.length} · ${campaignRoundMeta.country} · Cut R5`
-                      : `${F1_TEAMS.length} Teams · Bottom 3 Cut R5`}
+                        : `R${campaign.currentRound + 1}/${CAMPAIGN_CALENDAR.length} · ${campaignRoundMeta.country} · ${CAMPAIGN_GRID_CARS} Cars`
+                      : `${CAMPAIGN_GRID_CARS} Cars · 3 Teams Swap Every 5 Races`}
                   </span>
                 </span>
               </span>
-              <ChevronRight className="h-4 w-4 opacity-70 transition duration-200 group-hover:translate-x-1" />
+              <ChevronRight className="h-4 w-4 skew-x-6 opacity-65 transition duration-150 group-hover:translate-x-1" />
             </button>
 
             {/* Multiplayer */}
             <button
               type="button"
               onClick={() => togglePanel('multiplayer')}
-              className="group flex items-center justify-between rounded-sm border border-white/15 bg-[#0b0e14]/92 px-4 py-3 text-left text-white transition duration-200 hover:border-cyan-400/75 hover:bg-[#141821]"
+              className="ui-enter-left ui-stagger-3 group flex -skew-x-6 items-center justify-between rounded-[2px] border-l-4 border-cyan-400/85 bg-[#0b0e14]/88 px-4 py-2.5 text-left text-white ring-1 ring-white/12 transition duration-150 hover:bg-[#121c26] hover:ring-cyan-400/65"
             >
-              <span className="flex items-center gap-3">
+              <span className="flex skew-x-6 items-center gap-3">
                 <Users className="h-4 w-4 shrink-0 text-cyan-300" />
                 <span>
-                  <span className="block font-display text-xl font-bold uppercase leading-none tracking-[0.08em]">
+                  <span className="block font-display text-xl font-bold italic uppercase leading-none tracking-[0.06em]">
                     Multiplayer
                   </span>
-                  <span className="mt-1 block text-[9px] font-bold uppercase tracking-[0.16em] text-zinc-400">
-                    2-Player Split Screen
+                  <span className="mt-0.5 block text-[9px] font-bold uppercase tracking-[0.16em] text-zinc-400">
+                    {MULTIPLAYER_GRID_CARS} Cars · 2P Split Screen
                   </span>
                 </span>
               </span>
-              <ChevronRight className="h-4 w-4 opacity-70 transition duration-200 group-hover:translate-x-1" />
+              <ChevronRight className="h-4 w-4 skew-x-6 opacity-65 transition duration-150 group-hover:translate-x-1" />
             </button>
 
-            {/* Time Trial (Ghost Car) */}
+            {/* Time Trial */}
             <button
               type="button"
               onClick={() => {
                 setActivePanel(null);
                 onStartTimeTrial();
               }}
-              className="group flex items-center justify-between rounded-sm border border-white/15 bg-[#0b0e14]/92 px-4 py-2.5 text-left text-white transition duration-200 hover:border-sky-400/75 hover:bg-[#141821]"
+              className="ui-enter-left ui-stagger-4 group flex -skew-x-6 items-center justify-between rounded-[2px] border-l-4 border-sky-400/80 bg-[#0b0e14]/88 px-4 py-2.5 text-left text-white ring-1 ring-white/12 transition duration-150 hover:bg-[#111924] hover:ring-sky-400/65"
             >
-              <span className="flex items-center gap-3">
+              <span className="flex skew-x-6 items-center gap-3">
                 <Timer className="h-4 w-4 shrink-0 text-sky-400" />
                 <span>
-                  <span className="block font-display text-lg font-bold uppercase leading-none tracking-[0.08em]">
+                  <span className="block font-display text-lg font-bold italic uppercase leading-none tracking-[0.06em]">
                     Time Trial
                   </span>
                   <span className="mt-0.5 block text-[9px] font-bold uppercase tracking-[0.16em] text-zinc-400">
-                    Solo · Chase PB Ghost
+                    Solo · Beat Your Best
                   </span>
                 </span>
               </span>
-              <ChevronRight className="h-4 w-4 opacity-70 transition duration-200 group-hover:translate-x-1" />
+              <ChevronRight className="h-4 w-4 skew-x-6 opacity-65 transition duration-150 group-hover:translate-x-1" />
             </button>
 
-            {/* Testing Ground & Garage compact row */}
-            <div className="grid grid-cols-2 gap-1.5">
+            {/* Test Track & Garage compact skewed row */}
+            <div className="grid grid-cols-2 gap-1.5 pt-0.5">
               {trainingLabUnlocked ? (
                 <button
                   type="button"
                   onClick={onStartTestingGround}
-                  className="flex items-center justify-center gap-2 rounded-sm border border-white/15 bg-[#0b0e14]/92 px-3 py-2.5 text-[11px] font-bold uppercase tracking-[0.12em] text-zinc-100 transition duration-200 hover:border-emerald-400/70 hover:bg-[#141821]"
+                  className="ui-enter-left ui-stagger-5 flex -skew-x-6 items-center justify-center gap-2 rounded-[2px] border-l-2 border-emerald-400/80 bg-[#0b0e14]/88 px-3 py-2.5 text-[11px] font-bold uppercase tracking-[0.12em] text-zinc-100 ring-1 ring-white/12 transition duration-150 hover:bg-[#111f1a] hover:ring-emerald-400/65"
                 >
-                  <FlaskConical className="h-3.5 w-3.5 text-emerald-400" />
-                  <span>Test Track</span>
+                  <FlaskConical className="h-3.5 w-3.5 skew-x-6 text-emerald-400" />
+                  <span className="skew-x-6">Test Track</span>
                 </button>
               ) : (
                 <button
                   type="button"
                   disabled
                   title="Enter the unlock code in Settings to open the Test Track"
-                  className="flex cursor-not-allowed items-center justify-center gap-2 rounded-sm border border-white/10 bg-[#0b0e14]/65 px-3 py-2.5 text-[11px] font-bold uppercase tracking-[0.12em] text-zinc-500"
+                  className="ui-enter-left ui-stagger-5 flex -skew-x-6 cursor-not-allowed items-center justify-center gap-2 rounded-[2px] bg-[#0b0e14]/55 px-3 py-2.5 text-[11px] font-bold uppercase tracking-[0.12em] text-zinc-500 ring-1 ring-white/8"
                 >
-                  <Lock className="h-3.5 w-3.5 text-zinc-500" />
-                  <span>Test Track</span>
+                  <Lock className="h-3.5 w-3.5 skew-x-6 text-zinc-500" />
+                  <span className="skew-x-6">Test Track</span>
                 </button>
               )}
               <button
                 type="button"
                 onClick={onOpenGarage}
-                className="flex items-center justify-center gap-2 rounded-sm border border-white/15 bg-[#0b0e14]/92 px-3 py-2.5 text-[11px] font-bold uppercase tracking-[0.12em] text-zinc-100 transition duration-200 hover:border-white/45 hover:bg-[#141821]"
+                className="ui-enter-left ui-stagger-6 flex -skew-x-6 items-center justify-center gap-2 rounded-[2px] border-l-2 border-white/55 bg-[#0b0e14]/88 px-3 py-2.5 text-[11px] font-bold uppercase tracking-[0.12em] text-zinc-100 ring-1 ring-white/12 transition duration-150 hover:bg-[#181c26] hover:ring-white/45"
               >
-                <Wrench className="h-3.5 w-3.5 text-zinc-300" />
-                <span>Garage</span>
+                <Wrench className="h-3.5 w-3.5 skew-x-6 text-zinc-200" />
+                <span className="skew-x-6">Garage</span>
               </button>
             </div>
           </div>
 
-          {/* Right-side Compact Selected Entry Telemetry Card */}
-          <div className="pointer-events-none hidden w-72 overflow-hidden rounded-sm border border-white/15 bg-[#0b0e14]/90 shadow-2xl lg:block">
-            <div
-              className="h-1 w-full"
-              style={{
-                background: `linear-gradient(90deg, ${p1Team.primaryColor} 0%, ${p1Team.secondaryColor} 70%, ${p1Team.accentColor} 100%)`,
-              }}
-            />
-            <div className="space-y-3 p-4">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="text-[9px] font-bold uppercase tracking-[0.2em] text-zinc-500">
-                    Next Entry · {selectedTrack.country}
-                  </div>
-                  <div className="truncate font-display text-2xl font-bold uppercase leading-tight text-white">
-                    {selectedTrack.name}
-                  </div>
-                </div>
-                <div className="flex shrink-0 items-center gap-1.5 rounded-sm border border-white/12 bg-white/[0.04] px-2 py-1">
-                  <span
-                    className="h-2 w-2 rounded-full"
-                    style={{ backgroundColor: weatherMeta.accentHex }}
-                  />
-                  <span className="text-[9px] font-bold uppercase tracking-[0.12em] text-zinc-200">
-                    {weatherMeta.shortLabel}
+          {/* Minimal Floating Bottom-Right Entry Telemetry (borderless game HUD style, slides from right) */}
+          <div className="ui-enter-right ui-stagger-4 pointer-events-none hidden text-right lg:block">
+            <div className="flex items-center justify-end gap-2 text-[10px] font-bold uppercase tracking-[0.22em] text-zinc-300 drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)]">
+              <span
+                className="h-2 w-2 rounded-full"
+                style={{ backgroundColor: weatherMeta.accentHex }}
+              />
+              <span>{weatherMeta.shortLabel}</span>
+              <span className="text-zinc-600">·</span>
+              <span>{selectedTrack.country}</span>
+            </div>
+            <div className="font-display text-4xl font-black italic uppercase leading-none tracking-tight text-white drop-shadow-[0_4px_18px_rgba(0,0,0,0.95)]">
+              {selectedTrack.name}
+            </div>
+            <div className="mt-1 flex items-center justify-end gap-2.5 text-xs font-semibold text-zinc-200 drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
+              <span
+                className="inline-block h-3 w-1 -skew-x-12"
+                style={{
+                  backgroundColor:
+                    p1Team.primaryColor === '#161b18' ? p1Team.secondaryColor : p1Team.primaryColor,
+                }}
+              />
+              <span>{p1Team.shortName}</span>
+              <span className="font-mono-num text-zinc-300">
+                #{p1Driver.number} {p1Driver.code}
+              </span>
+              {bestLapMs > 0 && (
+                <>
+                  <span className="text-zinc-600">·</span>
+                  <span className="font-mono-num font-bold text-emerald-300">
+                    Best {formatLapMs(bestLapMs)}
                   </span>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2 border-y border-white/10 py-2.5">
-                <div>
-                  <div className="text-[8px] font-bold uppercase tracking-[0.16em] text-zinc-500">
-                    Length
-                  </div>
-                  <div className="font-mono-num text-xs font-bold text-white">
-                    {(selectedTrack.lengthMeters / 1000).toFixed(2)} km
-                  </div>
-                </div>
-                <div>
-                  <div className="text-[8px] font-bold uppercase tracking-[0.16em] text-zinc-500">
-                    Downforce
-                  </div>
-                  <div className="text-xs font-bold uppercase text-zinc-200">
-                    {selectedTrack.downforceLevel}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-[8px] font-bold uppercase tracking-[0.16em] text-zinc-500">
-                    Best Lap
-                  </div>
-                  <div className="font-mono-num text-xs font-bold text-emerald-300">
-                    {bestLapMs > 0 ? formatLapMs(bestLapMs) : '--:--'}
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between text-[11px]">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span
-                    className="h-3.5 w-1 shrink-0 rounded-sm"
-                    style={{
-                      backgroundColor:
-                        p1Team.primaryColor === '#161b18' ? p1Team.secondaryColor : p1Team.primaryColor,
-                    }}
-                  />
-                  <span className="truncate font-semibold text-white">{p1Team.shortName}</span>
-                </div>
-                <span className="font-mono-num font-bold text-zinc-300">
-                  #{p1Driver.number} {p1Driver.code}
-                </span>
-              </div>
+                </>
+              )}
+            </div>
+            <div className="mt-2 text-[9px] font-bold uppercase tracking-[0.2em] text-zinc-400/80">
+              Arrows / WASD Navigate · Enter Select · Esc Back
             </div>
           </div>
         </div>
@@ -395,13 +356,18 @@ export function OpeningOverlay({
 
       {/* WINDOW 2: Dedicated Centered Race Settings Window (Quick Race / Multiplayer) */}
       {activePanel !== null && (
-        <div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-[#06080d]/72 p-3 sm:p-6">
+        <div
+          data-ui-scope="true"
+          data-ui-priority="35"
+          className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-[#06080d]/72 p-3 sm:p-6"
+        >
         {activePanel === 'quick' && (
-          <div className="f1-scroll max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-sm border border-white/18 bg-[#0b0e14]/97 p-5 text-zinc-100 shadow-2xl sm:p-6">
-            <div className="mb-4 flex items-center justify-between gap-3 border-b border-white/12 pb-3">
+          <div className="f1-scroll ui-enter-left max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-sm border border-white/18 bg-[#0b0e14]/97 p-5 text-zinc-100 shadow-2xl sm:p-6">
+            <div className="ui-enter-left ui-stagger-0 mb-4 flex items-center justify-between gap-3 border-b border-white/12 pb-3">
               <div className="flex items-center gap-3">
                 <button
                   type="button"
+                  data-ui-back="true"
                   onClick={() => setActivePanel(null)}
                   className="flex items-center gap-1.5 rounded-sm border border-white/18 bg-white/[0.04] px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-zinc-200 transition hover:border-white/45 hover:bg-white/[0.1]"
                 >
@@ -420,7 +386,7 @@ export function OpeningOverlay({
               <button
                 type="button"
                 onClick={onOpenGarage}
-                className="rounded-sm border border-white/15 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-zinc-200 hover:border-white/40"
+                className="ui-enter-right ui-stagger-1 rounded-sm border border-white/15 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-zinc-200 hover:border-white/40"
               >
                 {p1Team.shortName} · #{p1Driver.number}
               </button>
@@ -428,7 +394,7 @@ export function OpeningOverlay({
 
             <div className="space-y-4">
               {/* Circuit Picker */}
-              <div>
+              <div className="ui-enter-left ui-stagger-1">
                 <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
                   Circuit ({GP_TRACKS.length})
                 </div>
@@ -462,7 +428,9 @@ export function OpeningOverlay({
                                 ? 'Interlagos'
                                 : t.id === 'silverstone'
                                   ? 'Silverstone'
-                                  : t.id.charAt(0).toUpperCase() + t.id.slice(1)}
+                                  : t.id === 'fuji'
+                                    ? 'Fuji Speedway'
+                                    : t.id.charAt(0).toUpperCase() + t.id.slice(1)}
                         </div>
                         <div className="text-[9px] text-zinc-500">{t.country}</div>
                       </button>
@@ -472,7 +440,7 @@ export function OpeningOverlay({
               </div>
 
               {/* Session Format: Practice / Qualifying / Grand Prix */}
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="ui-enter-left ui-stagger-2 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
                     Mode
@@ -581,7 +549,7 @@ export function OpeningOverlay({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="ui-enter-left ui-stagger-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div>
                   <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
                     Laps
@@ -670,7 +638,7 @@ export function OpeningOverlay({
               </div>
 
               {/* Track Weather (selectable strictly during Race Setup) */}
-              <div>
+              <div className="ui-enter-left ui-stagger-4">
                 <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
                   Track Weather
                 </div>
@@ -712,13 +680,13 @@ export function OpeningOverlay({
               </div>
 
               {/* Camera Perspective (FPP vs TPP) */}
-              <div>
+              <div className="ui-enter-left ui-stagger-5">
                 <div className="mb-1.5 flex items-center justify-between text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
                   <span>Camera View</span>
                   <span className="text-[9px] text-zinc-500">
                     {cameraMode === 'fpp' || cameraMode === 'halo'
-                      ? 'FPP · Wheel Telemetry'
-                      : 'TPP · 2D Speedometer'}
+                      ? 'Cockpit · Wheel Display'
+                      : 'Chase · Speedometer'}
                   </span>
                 </div>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -754,7 +722,7 @@ export function OpeningOverlay({
                 </div>
               </div>
 
-              <div className="space-y-1.5 rounded-sm border border-white/10 bg-white/[0.02] p-2.5">
+              <div className="ui-enter-left ui-stagger-6 space-y-1.5 rounded-sm border border-white/10 bg-white/[0.02] p-2.5">
                 <div className="text-[9px] font-bold uppercase tracking-[0.18em] text-zinc-500">
                   Race Rules
                 </div>
@@ -822,8 +790,9 @@ export function OpeningOverlay({
 
               <button
                 type="button"
+                data-ui-autofocus="true"
                 onClick={() => onStartRace(sessionMode)}
-                className="flex w-full items-center justify-center gap-2 rounded-sm bg-[#e10600] py-3 text-xs font-bold uppercase tracking-[0.18em] text-white transition hover:bg-[#ff1e14]"
+                className="ui-enter-left ui-stagger-7 flex w-full items-center justify-center gap-2 rounded-sm bg-[#e10600] py-3 text-xs font-bold uppercase tracking-[0.18em] text-white transition hover:bg-[#ff1e14]"
               >
                 <Play className="h-4 w-4 fill-current" />
                 <span>
@@ -839,11 +808,12 @@ export function OpeningOverlay({
         )}
 
         {activePanel === 'multiplayer' && (
-          <div className="f1-scroll max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-sm border border-cyan-400/40 bg-[#0b0e14]/97 p-5 text-zinc-100 shadow-2xl sm:p-6">
-            <div className="mb-4 flex items-center justify-between gap-3 border-b border-white/12 pb-3">
+          <div className="f1-scroll ui-enter-left max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-sm border border-cyan-400/40 bg-[#0b0e14]/97 p-5 text-zinc-100 shadow-2xl sm:p-6">
+            <div className="ui-enter-left ui-stagger-0 mb-4 flex items-center justify-between gap-3 border-b border-white/12 pb-3">
               <div className="flex items-center gap-3">
                 <button
                   type="button"
+                  data-ui-back="true"
                   onClick={() => setActivePanel(null)}
                   className="flex items-center gap-1.5 rounded-sm border border-white/18 bg-white/[0.04] px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-zinc-200 transition hover:border-white/45 hover:bg-white/[0.1]"
                 >
@@ -862,14 +832,14 @@ export function OpeningOverlay({
               <button
                 type="button"
                 onClick={onOpenGarage}
-                className="rounded-sm border border-cyan-400/35 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-cyan-200 hover:border-cyan-300"
+                className="ui-enter-right ui-stagger-1 rounded-sm border border-cyan-400/35 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-cyan-200 hover:border-cyan-300"
               >
                 Choose Cars
               </button>
             </div>
 
             <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="ui-enter-left ui-stagger-1 grid grid-cols-2 gap-2.5">
                 <div className="rounded-sm border border-[#e10600]/45 bg-[#e10600]/8 p-3">
                   <div className="text-[9px] font-bold uppercase tracking-[0.16em] text-[#ff5a52]">
                     Player 1 · WASD
@@ -894,7 +864,7 @@ export function OpeningOverlay({
                 </div>
               </div>
 
-              <div>
+              <div className="ui-enter-left ui-stagger-2">
                 <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
                   Circuit
                 </div>
@@ -928,7 +898,9 @@ export function OpeningOverlay({
                                 ? 'Interlagos'
                                 : t.id === 'silverstone'
                                   ? 'Silverstone'
-                                  : t.id.charAt(0).toUpperCase() + t.id.slice(1)}
+                                  : t.id === 'fuji'
+                                    ? 'Fuji Speedway'
+                                    : t.id.charAt(0).toUpperCase() + t.id.slice(1)}
                         </div>
                         <div className="text-[9px] text-zinc-500">{t.country}</div>
                       </button>
@@ -937,7 +909,7 @@ export function OpeningOverlay({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="ui-enter-left ui-stagger-3 grid grid-cols-2 gap-3">
                 <div>
                   <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
                     Laps
@@ -963,7 +935,7 @@ export function OpeningOverlay({
                 </div>
                 <div>
                   <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
-                    AI Strength
+                    Difficulty
                   </div>
                   <div className="grid grid-cols-4 gap-1">
                     {(['rookie', 'club', 'pro', 'legend'] as AIDifficulty[]).map(
@@ -993,7 +965,7 @@ export function OpeningOverlay({
               </div>
 
               {/* Track Weather (selectable strictly during Race Setup) */}
-              <div>
+              <div className="ui-enter-left ui-stagger-4">
                 <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
                   Track Weather
                 </div>
@@ -1035,13 +1007,13 @@ export function OpeningOverlay({
               </div>
 
               {/* Camera Perspective (FPP vs TPP) */}
-              <div>
+              <div className="ui-enter-left ui-stagger-5">
                 <div className="mb-1.5 flex items-center justify-between text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
                   <span>Camera View</span>
                   <span className="text-[9px] text-zinc-500">
                     {cameraMode === 'fpp' || cameraMode === 'halo'
-                      ? 'FPP · Wheel Telemetry'
-                      : 'TPP · 2D Speedometer'}
+                      ? 'Cockpit · Wheel Display'
+                      : 'Chase · Speedometer'}
                   </span>
                 </div>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -1077,7 +1049,7 @@ export function OpeningOverlay({
                 </div>
               </div>
 
-              <div className="space-y-1.5 rounded-sm border border-white/10 bg-white/[0.02] p-2.5">
+              <div className="ui-enter-left ui-stagger-6 space-y-1.5 rounded-sm border border-white/10 bg-white/[0.02] p-2.5">
                 <div className="text-[9px] font-bold uppercase tracking-[0.18em] text-zinc-500">
                   Race Rules
                 </div>
@@ -1151,6 +1123,7 @@ export function OpeningOverlay({
 
               <button
                 type="button"
+                data-ui-autofocus="true"
                 onClick={() => {
                   onChangeConfig({
                     ...raceConfig,
@@ -1159,7 +1132,7 @@ export function OpeningOverlay({
                   });
                   onStartRace('race');
                 }}
-                className="flex w-full items-center justify-center gap-2 rounded-sm bg-cyan-600 py-3 text-xs font-bold uppercase tracking-[0.18em] text-white transition hover:bg-cyan-500"
+                className="ui-enter-left ui-stagger-7 flex w-full items-center justify-center gap-2 rounded-sm bg-cyan-600 py-3 text-xs font-bold uppercase tracking-[0.18em] text-white transition hover:bg-cyan-500"
               >
                 <Play className="h-4 w-4 fill-current" />
                 <span>Start Race</span>

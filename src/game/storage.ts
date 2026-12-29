@@ -1,4 +1,4 @@
-import { F1_TEAMS } from './teams';
+import { F1_TEAMS, RACE_GRID_TEAMS } from './teams';
 import {
   AIDifficulty,
   CameraMode,
@@ -242,7 +242,6 @@ export function normalizeControlSettings(raw: unknown): ControlSettings {
               ? (p.quality as QualityPreset)
               : DEFAULT_CONTROL_SETTINGS.quality
           ].rainEffects,
-    showFps: typeof p.showFps === 'boolean' ? p.showFps : false,
     masterVolume: clampNum(p.masterVolume, DEFAULT_CONTROL_SETTINGS.masterVolume, 0, 1),
     muted: typeof p.muted === 'boolean' ? p.muted : DEFAULT_CONTROL_SETTINGS.muted,
     touchControls: VALID_TOUCH_MODES.includes(p.touchControls as TouchControlsMode)
@@ -396,7 +395,19 @@ export const CAMPAIGN_CALENDAR: Array<{
   { round: 5, trackId: 'nurburgring', gpName: 'Eifel Grand Prix', country: 'GER', defaultWeather: 'overcast' },
   { round: 6, trackId: 'monza', gpName: 'Italian Grand Prix', country: 'ITA', defaultWeather: 'golden' },
   { round: 7, trackId: 'suzuka', gpName: 'Japanese Grand Prix', country: 'JPN', defaultWeather: 'clear' },
-  { round: 8, trackId: 'nordschleife', gpName: 'Nordschleife Finale', country: 'GER', defaultWeather: 'golden' },
+  { round: 8, trackId: 'nordschleife', gpName: 'Nordschleife Grand Prix', country: 'GER', defaultWeather: 'golden' },
+  { round: 9, trackId: 'silverstone', gpName: 'Silverstone Classic', country: 'GBR', defaultWeather: 'clear' },
+  { round: 10, trackId: 'monaco', gpName: 'Riviera Grand Prix', country: 'MON', defaultWeather: 'golden' },
+  { round: 11, trackId: 'interlagos', gpName: 'Interlagos Sprint GP', country: 'BRA', defaultWeather: 'overcast' },
+  { round: 12, trackId: 'spa', gpName: 'Ardennes Grand Prix', country: 'BEL', defaultWeather: 'golden' },
+  { round: 13, trackId: 'fuji', gpName: 'Fuji Speedway Grand Prix', country: 'JPN', defaultWeather: 'clear' },
+  { round: 14, trackId: 'monza', gpName: 'Lombardy Grand Prix', country: 'ITA', defaultWeather: 'clear' },
+  { round: 15, trackId: 'nurburgring', gpName: 'Rhineland Grand Prix', country: 'GER', defaultWeather: 'clear' },
+  { round: 16, trackId: 'monaco', gpName: 'Monte Carlo Trophy', country: 'MON', defaultWeather: 'golden' },
+  { round: 17, trackId: 'silverstone', gpName: 'Apex British GP', country: 'GBR', defaultWeather: 'rain' },
+  { round: 18, trackId: 'spa', gpName: 'Spa Endurance GP', country: 'BEL', defaultWeather: 'overcast' },
+  { round: 19, trackId: 'monza', gpName: 'Monza Masters GP', country: 'ITA', defaultWeather: 'overcast' },
+  { round: 20, trackId: 'nordschleife', gpName: 'Nordschleife Finale', country: 'GER', defaultWeather: 'golden' },
 ];
 
 export function buildInitialActiveTeamIds(playerTeamId: string): string[] {
@@ -405,7 +416,7 @@ export function buildInitialActiveTeamIds(playerTeamId: string): string[] {
     active.push(playerTeamId);
   }
   for (const team of F1_TEAMS) {
-    if (active.length >= 11) break;
+    if (active.length >= RACE_GRID_TEAMS) break;
     if (!active.includes(team.id)) {
       active.push(team.id);
     }
@@ -499,9 +510,9 @@ export function loadCampaignState(): CampaignState | null {
     }
     const activeTeamIds =
       Array.isArray(parsed.activeTeamIds) && parsed.activeTeamIds.length > 0
-        ? parsed.activeTeamIds.filter((id) => F1_TEAMS.some((t) => t.id === id)).slice(0, 11)
+        ? parsed.activeTeamIds.filter((id) => F1_TEAMS.some((t) => t.id === id)).slice(0, RACE_GRID_TEAMS)
         : buildInitialActiveTeamIds(parsed.teamId);
-    while (activeTeamIds.length < 11) {
+    while (activeTeamIds.length < RACE_GRID_TEAMS) {
       const next = F1_TEAMS.find((t) => !activeTeamIds.includes(t.id));
       if (!next) break;
       activeTeamIds.push(next.id);
@@ -635,11 +646,47 @@ export function applyRaceResultToCampaign(
   let nextDriverIndex = state.driverIndex;
 
   if (!isFinal && nextResults.length % 5 === 0) {
-    const activeRanked = constructors.filter((c) => activeTeamIds.includes(c.teamId));
+    // Score strictly across the just-finished 5-race block so newly promoted teams compete fairly
+    const blockResults = nextResults.slice(-5);
+    const blockPts = new Map<string, number>();
+    const blockWins = new Map<string, number>();
+    for (const tid of activeTeamIds) {
+      blockPts.set(tid, 0);
+      blockWins.set(tid, 0);
+    }
+    for (const rnd of blockResults) {
+      for (const entry of rnd.classification) {
+        if (!blockPts.has(entry.teamId)) continue;
+        blockPts.set(entry.teamId, (blockPts.get(entry.teamId) ?? 0) + entry.points);
+        if (entry.position === 1) {
+          blockWins.set(entry.teamId, (blockWins.get(entry.teamId) ?? 0) + 1);
+        }
+      }
+    }
+
+    const activeRanked = constructors
+      .filter((c) => activeTeamIds.includes(c.teamId))
+      .sort((a, b) => {
+        const bpDiff = (blockPts.get(b.teamId) ?? 0) - (blockPts.get(a.teamId) ?? 0);
+        if (bpDiff !== 0) return bpDiff;
+        const bwDiff = (blockWins.get(b.teamId) ?? 0) - (blockWins.get(a.teamId) ?? 0);
+        if (bwDiff !== 0) return bwDiff;
+        return b.points - a.points || b.wins - a.wins;
+      });
+
     const dropped = activeRanked.slice(-3);
     const droppedIds = dropped.map((d) => d.teamId);
     const unusedCandidates = F1_TEAMS.filter((t) => !usedTeamIds.includes(t.id));
-    const promoted = unusedCandidates.slice(0, droppedIds.length);
+    let promoted = unusedCandidates.slice(0, droppedIds.length);
+    if (promoted.length < droppedIds.length) {
+      // If every team has raced at least once, cycle in the earliest-dropped inactive teams
+      const inactiveFallback = constructors
+        .filter((c) => !activeTeamIds.includes(c.teamId) && !promoted.some((p) => p.id === c.teamId))
+        .sort((a, b) => (a.droppedAfterRound ?? 0) - (b.droppedAfterRound ?? 0))
+        .map((c) => F1_TEAMS.find((t) => t.id === c.teamId))
+        .filter((t): t is NonNullable<typeof t> => Boolean(t));
+      promoted = [...promoted, ...inactiveFallback.slice(0, droppedIds.length - promoted.length)];
+    }
     const promotedIds = promoted.map((t) => t.id);
 
     if (promotedIds.length > 0) {

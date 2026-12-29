@@ -1,4 +1,5 @@
 import { TrackDefinition } from '../types';
+import { FUJI_TRACK } from './fuji';
 import { INTERLAGOS_TRACK } from './interlagos';
 import { MONACO_TRACK } from './monaco';
 import { MONZA_TRACK } from './monza';
@@ -12,6 +13,7 @@ import { SUZUKA_TRACK } from './suzuka';
 export const TRACKS: TrackDefinition[] = [
   PROVING_GROUND_TRACK,
   MONZA_TRACK,
+  FUJI_TRACK,
   SILVERSTONE_TRACK,
   SPA_TRACK,
   NURBURGRING_TRACK,
@@ -24,6 +26,7 @@ export const TRACKS: TrackDefinition[] = [
 export {
   PROVING_GROUND_TRACK,
   MONZA_TRACK,
+  FUJI_TRACK,
   SILVERSTONE_TRACK,
   SPA_TRACK,
   NURBURGRING_TRACK,

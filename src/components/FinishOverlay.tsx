@@ -119,7 +119,11 @@ export function FinishOverlay({
         : 'Race Classification';
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/78 p-4">
+    <div
+      data-ui-scope="true"
+      data-ui-priority="45"
+      className="fixed inset-0 z-40 flex items-center justify-center bg-black/78 p-4"
+    >
       <div className="flex max-h-[88vh] w-full max-w-3xl flex-col overflow-hidden rounded-sm border border-white/15 bg-[#0b0e14] text-zinc-100 shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-white/10 px-6 py-4">
@@ -152,7 +156,7 @@ export function FinishOverlay({
           <button
             type="button"
             onClick={() => setTab('classification')}
-            className={`flex items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-[0.12em] transition ${
+            className={`ui-enter-left ui-stagger-1 flex items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-[0.12em] transition ${
               tab === 'classification'
                 ? 'border-[#e10600] text-white'
                 : 'border-transparent text-zinc-400 hover:text-zinc-200'
@@ -164,7 +168,7 @@ export function FinishOverlay({
           <button
             type="button"
             onClick={() => setTab('summary')}
-            className={`flex items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-[0.12em] transition ${
+            className={`ui-enter-left ui-stagger-2 flex items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-[0.12em] transition ${
               tab === 'summary'
                 ? 'border-[#e10600] text-white'
                 : 'border-transparent text-zinc-400 hover:text-zinc-200'
@@ -177,7 +181,7 @@ export function FinishOverlay({
             <button
               type="button"
               onClick={() => setTab('charts')}
-              className={`flex items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-[0.12em] transition ${
+              className={`ui-enter-left ui-stagger-3 flex items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-[0.12em] transition ${
                 tab === 'charts'
                   ? 'border-[#e10600] text-white'
                   : 'border-transparent text-zinc-400 hover:text-zinc-200'
@@ -303,7 +307,7 @@ export function FinishOverlay({
                       : 'Clean'}
                 </div>
                 <div className="mt-1 text-[11px] text-zinc-400">
-                  {isQualifying ? 'Locked for Grand Prix start' : 'Race control status'}
+                  {isQualifying ? 'Locked for race start' : 'Penalties & warnings'}
                 </div>
               </div>
             </div>
@@ -408,7 +412,7 @@ export function FinishOverlay({
               {/* Sector Splits & Theoretical Best Lap Table */}
               <div className="rounded-sm border border-white/10 bg-white/[0.02] p-3">
                 <div className="mb-2 flex items-center justify-between text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-400">
-                  <span>Sector Splits &amp; Theoretical Best</span>
+                  <span>Sector Times &amp; Ideal Lap</span>
                   <span className="flex items-center gap-3 text-[9px]">
                     <span className="text-[#a855f7]">■ Overall Best</span>
                     <span className="text-[#22c55e]">■ Personal Best</span>
@@ -466,8 +470,9 @@ export function FinishOverlay({
           )}
           <button
             type="button"
+            data-ui-back="true"
             onClick={onReturnOpening}
-            className="flex items-center gap-1.5 whitespace-nowrap rounded-sm border border-white/15 px-4 py-2 text-xs font-semibold uppercase tracking-[0.14em] text-zinc-200 transition hover:border-white/35 hover:text-white"
+            className="ui-enter-right ui-stagger-1 flex items-center gap-1.5 whitespace-nowrap rounded-sm border border-white/15 px-4 py-2 text-xs font-semibold uppercase tracking-[0.14em] text-zinc-200 transition hover:border-white/35 hover:text-white"
           >
             <Home className="h-3.5 w-3.5" />
             <span>Main Menu</span>
@@ -475,7 +480,7 @@ export function FinishOverlay({
           <button
             type="button"
             onClick={onRestart}
-            className="flex items-center gap-1.5 whitespace-nowrap rounded-sm border border-white/15 px-4 py-2 text-xs font-semibold uppercase tracking-[0.14em] text-zinc-200 transition hover:border-white/35 hover:text-white"
+            className="ui-enter-right ui-stagger-2 flex items-center gap-1.5 whitespace-nowrap rounded-sm border border-white/15 px-4 py-2 text-xs font-semibold uppercase tracking-[0.14em] text-zinc-200 transition hover:border-white/35 hover:text-white"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             <span>Race Again</span>
@@ -483,8 +488,9 @@ export function FinishOverlay({
           {onProceedNext && proceedLabel && (
             <button
               type="button"
+              data-ui-autofocus="true"
               onClick={onProceedNext}
-              className="flex items-center gap-1.5 whitespace-nowrap rounded-sm bg-[#e10600] px-5 py-2 text-xs font-bold uppercase tracking-[0.16em] text-white transition hover:bg-[#ff1e14]"
+              className="ui-enter-right ui-stagger-3 flex items-center gap-1.5 whitespace-nowrap rounded-sm bg-[#e10600] px-5 py-2 text-xs font-bold uppercase tracking-[0.16em] text-white transition hover:bg-[#ff1e14]"
             >
               <span>{proceedLabel}</span>
               <ChevronRight className="h-3.5 w-3.5" />

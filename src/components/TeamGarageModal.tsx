@@ -59,11 +59,15 @@ export function TeamGarageModal({
   };
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-50 flex justify-end p-4">
-      <div className="pointer-events-none fixed bottom-5 left-5 hidden rounded-sm border border-white/15 bg-[#0b0e14]/88 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-300 md:block">
-        Drag car to rotate · Scroll to zoom
+    <div
+      data-ui-scope="true"
+      data-ui-priority="50"
+      className="pointer-events-none fixed inset-0 z-50 flex justify-end p-4"
+    >
+      <div className="ui-enter-left pointer-events-none fixed bottom-5 left-5 hidden rounded-sm border border-white/15 bg-[#0b0e14]/88 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-300 md:block">
+        Drag car to rotate · Scroll to zoom · Esc back
       </div>
-      <aside className="pointer-events-auto flex h-full w-full max-w-md flex-col overflow-hidden rounded-sm border border-white/15 bg-[#0b0e14] text-zinc-100 shadow-2xl">
+      <aside className="ui-enter-right pointer-events-auto flex h-full w-full max-w-md flex-col overflow-hidden rounded-sm border border-white/15 bg-[#0b0e14] text-zinc-100 shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-white/10 px-5 py-3.5">
           <div>
@@ -71,11 +75,12 @@ export function TeamGarageModal({
               Garage
             </h2>
             <p className="text-[11px] text-zinc-400">
-              {F1_TEAMS.length} teams · 11 active (22 cars) · {activeTeam.shortName} #{activeTeam.drivers[currentDriverIdx].number}
+              {F1_TEAMS.length} teams · 10 active (20 cars) · {activeTeam.shortName} #{activeTeam.drivers[currentDriverIdx].number}
             </p>
           </div>
           <button
             type="button"
+            data-ui-back="true"
             onClick={onClose}
             className="rounded-sm border border-white/12 p-1.5 text-zinc-400 transition hover:border-white/35 hover:text-white"
             aria-label="Close garage"
@@ -122,12 +127,12 @@ export function TeamGarageModal({
 
         {/* Team & Driver List */}
         <div className="f1-scroll flex-1 space-y-2 overflow-y-auto p-4">
-          {F1_TEAMS.map((t) => {
+          {F1_TEAMS.map((t, idx) => {
             const selected = t.id === currentTeamId;
             return (
               <div
                 key={t.id}
-                className={`rounded-sm border p-3 transition ${
+                className={`ui-enter-right ui-stagger-${Math.min(10, idx + 1)} rounded-sm border p-3 transition ${
                   selected
                     ? activeSlot === 'p2'
                       ? 'border-cyan-400 bg-cyan-500/10'
@@ -153,9 +158,9 @@ export function TeamGarageModal({
                         {t.name}
                       </div>
                       <div className="font-mono-num mt-0.5 text-[10px] text-zinc-400">
-                        Power {Math.round(t.enginePower * 100)} · Aero{' '}
+                        Power {Math.round(t.enginePower * 100)} · Cornering{' '}
                         {Math.round(t.aeroGrip * 100)} · Grip{' '}
-                        {Math.round(t.mechanicalGrip * 100)} · Speed{' '}
+                        {Math.round(t.mechanicalGrip * 100)} · Top Speed{' '}
                         {Math.round(t.dragEfficiency * 100)}
                       </div>
                     </div>
@@ -202,8 +207,9 @@ export function TeamGarageModal({
         <div className="border-t border-white/10 bg-black/35 px-5 py-3">
           <button
             type="button"
+            data-ui-autofocus="true"
             onClick={onClose}
-            className="w-full rounded-sm bg-[#e10600] py-2.5 text-xs font-bold uppercase tracking-[0.16em] text-white transition hover:bg-[#ff1e14]"
+            className="ui-enter-right ui-stagger-3 w-full rounded-sm bg-[#e10600] py-2.5 text-xs font-bold uppercase tracking-[0.16em] text-white transition hover:bg-[#ff1e14]"
           >
             Use This Car
           </button>

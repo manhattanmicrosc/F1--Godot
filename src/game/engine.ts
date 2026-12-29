@@ -19,7 +19,15 @@ import {
 } from './environmentBuilder';
 import { PostProcessingPipeline } from './postProcessing';
 import { preloadRB22Model } from './rb22ModelLoader';
-import { F1_TEAMS, RACE_GRID_TEAMS, resolveTeamInfo } from './teams';
+import {
+  CAMPAIGN_GRID_CARS,
+  F1_TEAMS,
+  MULTIPLAYER_GRID_CARS,
+  QUICK_RACE_MAX_CARS,
+  QUICK_RACE_MIN_CARS,
+  RACE_GRID_TEAMS,
+  resolveTeamInfo,
+} from './teams';
 import {
   CarState,
   CollisionIncident,
@@ -35,7 +43,7 @@ import {
   updateAIControls,
   updateProgressiveControls,
 } from './physics';
-import { getMinPhysicalLapSec, PHYSICS_SPEC } from './antiCheat';
+import { getMinPhysicalLapSec, packSanitizedInput, PHYSICS_SPEC } from './antiCheat';
 import { LODManager } from './lodManager';
 import { TypedParticleRing } from './objectPool';
 import type { GhostCarSystem } from './ghostSystem';
@@ -92,10 +100,11 @@ import {
 } from './types';
 import {
   createSoftParticleTexture,
-  createSparkTexture,
   resolveWeatherAtmosphere,
   WeatherAtmosphere,
 } from './weather';
+import { SparkStreakPool } from './sparkStreaks';
+import { WetSpraySystem } from './wetSpray';
 import {
   createWeatherState,
   setWeatherTarget,
@@ -206,15 +215,18 @@ export class ApexGameEngine {
   private carRigs: F1CarRig[] = [];
   private carGroup = new THREE.Group();
   private particles: ParticlePool;
-  private sparkParticles: ParticlePool;
+  private sparkStreaks: SparkStreakPool;
+  private wetSpray: WetSpraySystem;
   private ambientParticles: AmbientParticlePool;
   private particleTexSoft: THREE.CanvasTexture;
-  private particleTexSpark: THREE.CanvasTexture;
   private atmosphere: WeatherAtmosphere;
 
   private phase: GamePhase = 'opening';
   private activeChunk: AppChunk = 'HOME';
   private showroomGroup: THREE.Group | null = null;
+  private showroomTurntableGroup: THREE.Group | null = null;
+  private showroomSpinTimer = 0;
+  private readonly showroomSpinDuration = 6.2;
   private showroomDisposables: Array<{ dispose: () => void }> = [];
   private garageOrbitYaw = 0.62;
   private garageOrbitDist = 7.4;
@@ -273,12 +285,6 @@ export class ApexGameEngine {
   private lastEmitTime = 0;
   private lastGear = 1;
   private lastGearP2 = 1;
-  private fpsSmooth = 60;
-  private frameTimeMsSmooth = 16.6;
-  private fpsWindowFrames = 0;
-  private fpsWindowStart = performance.now();
-  private fpsDisplay = 60;
-  private frameTimeDisplayMs = 16.6;
   private notice: NoticeMessage | null = null;
   private noticeSeq = 1;
   private prevTrackWarnings = 0;
@@ -327,6 +333,7 @@ export class ApexGameEngine {
   private physicsWorkerReady = false;
   private physicsWorkerBusy = false;
   private lastSharedSeq = -1;
+  private returnFallbackBuffer: ArrayBuffer | undefined = undefined;
   private workerLastMeta: PhysicsWorkerEvent['carMeta'] = undefined;
   private ghostSystem: GhostCarSystem | null = null;
   private labDamage: LabDamageSystem | null = null;
@@ -590,12 +597,14 @@ export class ApexGameEngine {
     this.scene.add(this.carGroup);
 
     this.particleTexSoft = createSoftParticleTexture();
-    this.particleTexSpark = createSparkTexture();
     this.particles = this.createParticlePool(240, this.particleTexSoft, 1.85, false);
-    this.sparkParticles = this.createParticlePool(140, this.particleTexSpark, 0.65, true);
+    this.sparkStreaks = new SparkStreakPool(180);
+    this.wetSpray = new WetSpraySystem(300, 180);
+    this.wetSpray.setViewport(this.container.clientHeight || window.innerHeight, false);
     this.ambientParticles = this.createAmbientParticlePool(420, this.particleTexSoft);
     this.scene.add(this.particles.points);
-    this.scene.add(this.sparkParticles.points);
+    this.scene.add(this.sparkStreaks.lines);
+    this.scene.add(this.wetSpray.group);
     this.scene.add(this.ambientParticles.points);
 
     this.trackData = new TrackData(getTrackById(initialConfig.trackId));
@@ -632,7 +641,7 @@ export class ApexGameEngine {
     document.addEventListener('visibilitychange', this.boundVisibility);
 
     this.isLoading = true;
-    this.emitLoading(true, 10, 'Loading car models...');
+    this.emitLoading(true, 12, 'Loading...');
     void this.initAsync();
   }
 
@@ -648,12 +657,11 @@ export class ApexGameEngine {
 
   private async yieldForPaint(): Promise<void> {
     await this.nextFrame();
-    await new Promise((resolve) => setTimeout(resolve, 16));
   }
 
-  private async finalizeChunkRenderReadiness(label: string): Promise<void> {
+  private async finalizeChunkRenderReadiness(_label: string): Promise<void> {
     if (this.disposed) return;
-    this.emitLoading(true, 92, label);
+    this.emitLoading(true, 92, 'Syncing...');
     await this.yieldForPaint();
     if (this.disposed) return;
 
@@ -665,7 +673,7 @@ export class ApexGameEngine {
         try {
           await Promise.race([
             rAny.compileAsync(this.scene, this.camera),
-            new Promise<void>((resolve) => setTimeout(resolve, 4500)),
+            new Promise<void>((resolve) => setTimeout(resolve, 1800)),
           ]);
         } catch {
           this.renderer.compile(this.scene, this.camera);
@@ -676,16 +684,13 @@ export class ApexGameEngine {
       if (this.disposed) return;
     }
 
-    // Execute 3 silent warm-up frames behind the loading screen so shaders, textures & shadow maps upload to VRAM
-    for (let w = 0; w < 3; w++) {
-      if (this.disposed) return;
-      if (this.renderer.shadowMap.enabled) {
-        this.renderer.shadowMap.needsUpdate = true;
-      }
-      this.scene.updateMatrixWorld();
-      this.renderer.render(this.scene, this.camera);
-      await this.nextFrame();
+    // Single silent warm-up frame behind loading screen for fast shader/texture upload
+    if (this.renderer.shadowMap.enabled) {
+      this.renderer.shadowMap.needsUpdate = true;
     }
+    this.scene.updateMatrixWorld();
+    this.renderer.render(this.scene, this.camera);
+    await this.nextFrame();
     if (this.disposed) return;
     this.lastTime = performance.now();
   }
@@ -700,6 +705,7 @@ export class ApexGameEngine {
       this.scene.remove(this.showroomGroup);
       this.showroomGroup = null;
     }
+    this.showroomTurntableGroup = null;
     for (const d of this.showroomDisposables) {
       d.dispose();
     }
@@ -725,7 +731,10 @@ export class ApexGameEngine {
 
     // Hide particle pools cleanly when outside RACE_MODE / TEST_TRACK
     this.particles.points.visible = false;
-    this.sparkParticles.points.visible = false;
+    this.sparkStreaks.clear();
+    this.sparkStreaks.lines.visible = false;
+    this.wetSpray.clear();
+    this.wetSpray.group.visible = false;
     this.ambientParticles.points.visible = false;
   }
 
@@ -746,6 +755,9 @@ export class ApexGameEngine {
     this.dirLight.target.position.set(0, 0.6, 0);
 
     const group = new THREE.Group();
+
+    // Rotating turntable platform (rotates one full circle on HOME arrival, then stands still)
+    const turntable = new THREE.Group();
     const plinthGeo = new THREE.CylinderGeometry(4.45, 4.75, 0.22, 48);
     const plinthMat = new THREE.MeshStandardMaterial({
       color: 0x161c26,
@@ -755,14 +767,29 @@ export class ApexGameEngine {
     const plinth = new THREE.Mesh(plinthGeo, plinthMat);
     plinth.position.y = -0.11;
     plinth.receiveShadow = false;
-    group.add(plinth);
+    turntable.add(plinth);
 
     const ringGeo = new THREE.TorusGeometry(4.48, 0.032, 8, 64);
     ringGeo.rotateX(Math.PI / 2);
     const ringMat = new THREE.MeshBasicMaterial({ color: 0xe10600 });
     const ring = new THREE.Mesh(ringGeo, ringMat);
     ring.position.y = 0.01;
-    group.add(ring);
+    turntable.add(ring);
+
+    // Subtle radial index markers on the plinth so the single-circle spin reads clearly
+    const tickGeo = new THREE.BoxGeometry(0.12, 0.018, 0.62);
+    const tickMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45 });
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const tick = new THREE.Mesh(tickGeo, tickMat);
+      tick.position.set(Math.sin(a) * 3.98, 0.008, Math.cos(a) * 3.98);
+      tick.rotation.y = a;
+      turntable.add(tick);
+    }
+
+    group.add(turntable);
+    this.showroomTurntableGroup = turntable;
+    this.showroomSpinTimer = preserveOrbit ? this.showroomSpinDuration : 0;
 
     const floorGeo = new THREE.CircleGeometry(42, 36);
     floorGeo.rotateX(-Math.PI / 2);
@@ -776,7 +803,129 @@ export class ApexGameEngine {
     floor.receiveShadow = false;
     group.add(floor);
 
-    this.showroomDisposables.push(plinthGeo, plinthMat, ringGeo, ringMat, floorGeo, floorMat);
+    // Low sleek dark plinth wall behind the turntable so the REDLINE GP panel sits right at the bottom
+    const wallGeo = new THREE.BoxGeometry(24, 0.72, 0.34);
+    const wallMat = new THREE.MeshStandardMaterial({
+      color: 0x10151e,
+      roughness: 0.58,
+      metalness: 0.42,
+    });
+    const wall = new THREE.Mesh(wallGeo, wallMat);
+    wall.position.set(0, 0.14, -5.45);
+    group.add(wall);
+
+    const wallTrimGeo = new THREE.BoxGeometry(24, 0.06, 0.38);
+    const wallTrimMat = new THREE.MeshBasicMaterial({ color: 0xe10600 });
+    const wallTrimTop = new THREE.Mesh(wallTrimGeo, wallTrimMat);
+    wallTrimTop.position.set(0, 0.5, -5.44);
+    group.add(wallTrimTop);
+
+    const wallTrimBottom = new THREE.Mesh(wallTrimGeo, wallTrimMat);
+    wallTrimBottom.position.set(0, -0.19, -5.44);
+    group.add(wallTrimBottom);
+
+    // Big REDLINE GP panel positioned down at the bottom behind the wall (clean title only)
+    const panelCanvas = document.createElement('canvas');
+    panelCanvas.width = 1024;
+    panelCanvas.height = 256;
+    const pctx = panelCanvas.getContext('2d');
+    if (pctx) {
+      const bg = pctx.createLinearGradient(0, 0, 1024, 256);
+      bg.addColorStop(0, '#090c12');
+      bg.addColorStop(0.52, '#121722');
+      bg.addColorStop(1, '#0b0f17');
+      pctx.fillStyle = bg;
+      pctx.fillRect(0, 0, 1024, 256);
+
+      // Subtle diagonal racing carbon stripes
+      pctx.strokeStyle = 'rgba(255,255,255,0.035)';
+      pctx.lineWidth = 10;
+      for (let sx = -256; sx < 1280; sx += 44) {
+        pctx.beginPath();
+        pctx.moveTo(sx, 256);
+        pctx.lineTo(sx + 180, 0);
+        pctx.stroke();
+      }
+
+      // Red motorsport accent bar & slash
+      pctx.fillStyle = '#e10600';
+      pctx.fillRect(0, 0, 1024, 10);
+      pctx.fillRect(0, 246, 1024, 10);
+      pctx.beginPath();
+      pctx.moveTo(62, 224);
+      pctx.lineTo(96, 32);
+      pctx.lineTo(122, 32);
+      pctx.lineTo(88, 224);
+      pctx.closePath();
+      pctx.fill();
+
+      // Main big title centered cleanly: REDLINE GP
+      pctx.textAlign = 'center';
+      pctx.textBaseline = 'middle';
+      pctx.font = 'italic 900 156px "Barlow Condensed", "Arial Narrow", Impact, sans-serif';
+      pctx.fillStyle = '#ffffff';
+      pctx.fillText('REDLINE', 455, 134);
+      pctx.fillStyle = '#e10600';
+      pctx.fillText('GP', 835, 134);
+
+      // Subtle crisp outer border
+      pctx.strokeStyle = 'rgba(225,6,0,0.5)';
+      pctx.lineWidth = 4;
+      pctx.strokeRect(2, 2, 1020, 252);
+    }
+    const panelTex = new THREE.CanvasTexture(panelCanvas);
+    panelTex.colorSpace = THREE.SRGBColorSpace;
+    panelTex.anisotropy = 2;
+
+    const panelGeo = new THREE.PlaneGeometry(18.2, 4.55);
+    const panelMat = new THREE.MeshBasicMaterial({ map: panelTex, side: THREE.DoubleSide });
+    const panel = new THREE.Mesh(panelGeo, panelMat);
+    panel.position.set(0, 2.08, -6.15);
+    group.add(panel);
+
+    const panelFrameGeo = new THREE.BoxGeometry(18.55, 4.88, 0.22);
+    const panelFrameMat = new THREE.MeshStandardMaterial({
+      color: 0x0b0e14,
+      roughness: 0.45,
+      metalness: 0.7,
+    });
+    const panelFrame = new THREE.Mesh(panelFrameGeo, panelFrameMat);
+    panelFrame.position.set(0, 2.08, -6.28);
+    group.add(panelFrame);
+
+    const pylonGeo = new THREE.BoxGeometry(0.45, 5.1, 0.45);
+    const pylonMat = new THREE.MeshStandardMaterial({
+      color: 0x151b26,
+      roughness: 0.4,
+      metalness: 0.65,
+    });
+    const pylonL = new THREE.Mesh(pylonGeo, pylonMat);
+    pylonL.position.set(-9.4, 2.1, -6.25);
+    const pylonR = new THREE.Mesh(pylonGeo, pylonMat);
+    pylonR.position.set(9.4, 2.1, -6.25);
+    group.add(pylonL, pylonR);
+
+    this.showroomDisposables.push(
+      plinthGeo,
+      plinthMat,
+      ringGeo,
+      ringMat,
+      tickGeo,
+      tickMat,
+      floorGeo,
+      floorMat,
+      wallGeo,
+      wallMat,
+      wallTrimGeo,
+      wallTrimMat,
+      panelTex,
+      panelGeo,
+      panelMat,
+      panelFrameGeo,
+      panelFrameMat,
+      pylonGeo,
+      pylonMat
+    );
     this.scene.add(group);
     this.showroomGroup = group;
 
@@ -921,12 +1070,12 @@ export class ApexGameEngine {
   public async enterGarage(): Promise<void> {
     this.clearHeldInputs();
     this.isLoading = true;
-    this.emitLoading(true, 28, 'Preparing Garage Showroom...');
+    this.emitLoading(true, 32, 'Loading...');
     await this.yieldForPaint();
     if (this.disposed) return;
 
     this.buildShowroomChunk('GARAGE');
-    await this.finalizeChunkRenderReadiness('Warming up showroom lighting...');
+    await this.finalizeChunkRenderReadiness('Syncing...');
     if (this.disposed) return;
 
     this.isLoading = false;
@@ -954,33 +1103,32 @@ export class ApexGameEngine {
     await this.yieldForPaint();
     if (this.disposed) return;
 
-    this.emitLoading(true, 18, 'Loading RB22 model & building DRS flap...');
+    this.emitLoading(true, 20, 'Loading...');
     await this.yieldForPaint();
     if (this.disposed) return;
 
-    // Preload uploaded rb22.glb template once (runs buildMovableDRSFlap on player car template ONCE)
-    // and keep cached across all 5 chunks before compileAsync() and warm-up frames execute.
+    // Preload models/rb.glb template once and keep cached across all 5 chunks
     await Promise.race([
       preloadRB22Model().catch(() => null),
       new Promise<void>((resolve) => setTimeout(resolve, 10000)),
     ]);
     if (this.disposed) return;
 
-    this.emitLoading(true, 52, 'Preparing hero showroom...');
+    this.emitLoading(true, 62, 'Loading...');
     await this.yieldForPaint();
     if (this.disposed) return;
 
-    // HOME chunk: lightweight studio preview with ONLY the player RB22 car (zero track / zero AI cars)
+    // HOME chunk: lightweight studio preview with ONLY the player car (zero track / zero AI cars)
     this.buildShowroomChunk('HOME');
 
-    this.emitLoading(true, 76, 'Setting up lighting and graphics...');
+    this.emitLoading(true, 80, 'Syncing...');
     await this.yieldForPaint();
     if (this.disposed) return;
 
     // Post-processing / bloom disabled unconditionally for integrated GPU clarity & zero rear speed glow
     this.postProcessing = null;
 
-    await this.finalizeChunkRenderReadiness('Warming up graphics...');
+    await this.finalizeChunkRenderReadiness('Syncing...');
     if (this.disposed) return;
 
     this.engineReady = true;
@@ -1075,8 +1223,9 @@ export class ApexGameEngine {
         if (this.disposed) return;
         const msg = e.data;
         if (!msg || msg.type !== 'sync') return;
-        if (msg.fallbackBuffer && this.sharedViews && !this.sharedViews.isShared) {
+        if (msg.fallbackBuffer) {
           this.sharedViews = attachSharedTelemetryViews(msg.fallbackBuffer, false);
+          this.returnFallbackBuffer = msg.fallbackBuffer;
         }
         if (msg.carMeta) {
           this.workerLastMeta = msg.carMeta;
@@ -1096,9 +1245,12 @@ export class ApexGameEngine {
   }
 
   private syncPhysicsWorkerInit(): void {
-    if (!this.physicsWorker || !this.sharedViews || this.carStates.length === 0) return;
+    if (!this.physicsWorker || this.carStates.length === 0) return;
     try {
       this.sharedViews = createSharedTelemetryBuffer(true);
+      this.returnFallbackBuffer = this.sharedViews.isShared
+        ? undefined
+        : (this.sharedViews.buffer as ArrayBuffer);
       this.lastSharedSeq = -1;
       this.physicsWorkerBusy = false;
       this.workerLastMeta = undefined;
@@ -1459,20 +1611,10 @@ export class ApexGameEngine {
     vx: number,
     vy: number,
     vz: number,
-    ttl = 0.34
+    ttl = 0.28,
+    groundY = y - 0.08
   ): void {
-    this.sparkParticles.ring.spawn(
-      x,
-      y,
-      z,
-      vx,
-      vy,
-      vz,
-      1.0,
-      0.72 + Math.random() * 0.25,
-      0.28 + Math.random() * 0.22,
-      ttl
-    );
+    this.sparkStreaks.spawn(x, y, z, vx, vy, vz, ttl, groundY);
   }
 
   private stepPool(p: ParticlePool, dt: number, gravity: number): void {
@@ -1484,7 +1626,8 @@ export class ApexGameEngine {
 
   private stepParticles(dt: number): void {
     this.stepPool(this.particles, dt, 0.55);
-    this.stepPool(this.sparkParticles, dt, -9.2);
+    this.sparkStreaks.step(dt);
+    this.wetSpray.step(dt);
 
     // Camera-centered ambient weather particle volume (scaled by quality preset; frozen when paused)
     const ap = this.ambientParticles;
@@ -1693,7 +1836,8 @@ export class ApexGameEngine {
   private rebuildWorld(resetToOpening: boolean): void {
     this.unloadActiveChunk();
     this.particles.points.visible = true;
-    this.sparkParticles.points.visible = true;
+    this.sparkStreaks.lines.visible = true;
+    this.wetSpray.group.visible = true;
     this.ambientParticles.points.visible = true;
 
     const isTesting = Boolean(this.raceConfig.isTestingGround);
@@ -1732,7 +1876,7 @@ export class ApexGameEngine {
       targetP2DriverIdx = (targetP2DriverIdx === 0 ? 1 : 0) as 0 | 1;
     }
 
-    // Cap active grid to 11 teams (22 cars max) out of the 20-team championship pool
+    // Cap active grid to 10 teams (20 cars max) out of the 20-team championship pool
     const activeTeamSet = new Set<string>();
     if (this.raceConfig.activeTeamIds && this.raceConfig.activeTeamIds.length > 0) {
       for (const id of this.raceConfig.activeTeamIds) {
@@ -1776,20 +1920,26 @@ export class ApexGameEngine {
       player2Entry = { teamIdx: fallbackTeamIdx, driverIdx: 0, isPlayer: false, isPlayer2: true };
     }
 
-    // Mode-specific opponent grid counts:
-    // Campaign: 20 opponents (+ 1 player = 21)
-    // Quick Race: 16 opponents (+ 1 player = 17)
-    // Practice / Test Session: randomly 4 or 5 opponents (+ 1 player)
-    // Time Trial: 0 opponents (solo)
+    // Mode-specific TOTAL car counts (including player car(s)):
+    // - Time Trial: 1 car (solo)
+    // - Multiplayer (2P split screen): 4 cars total (P1 + P2 + 2 AI)
+    // - Campaign: 20 cars total (player + 19 AI across 10 active teams)
+    // - Quick Race: 14–16 cars total (player + 13–15 AI)
+    // - Practice / Test Session: 5–6 cars total (player + 4–5 AI)
+    const quickRaceTotal =
+      QUICK_RACE_MIN_CARS +
+      Math.floor(Math.random() * (QUICK_RACE_MAX_CARS - QUICK_RACE_MIN_CARS + 1));
     const targetOpponents = isSolo
       ? 0
-      : isPracticeOrTest
-        ? (Math.random() < 0.5 ? 4 : 5)
-        : isCampaign
-          ? 20
-          : 16;
+      : isTwoPlayer
+        ? Math.max(0, MULTIPLAYER_GRID_CARS - 2)
+        : isPracticeOrTest
+          ? (Math.random() < 0.5 ? 4 : 5)
+          : isCampaign
+            ? CAMPAIGN_GRID_CARS - 1
+            : quickRaceTotal - 1;
 
-    if (isPracticeOrTest && roster.length > targetOpponents) {
+    if ((isPracticeOrTest || isTwoPlayer) && roster.length > targetOpponents) {
       for (let i = roster.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
         const tmp = roster[i];
@@ -2217,7 +2367,7 @@ export class ApexGameEngine {
     this.raceConfig = { ...this.raceConfig, isTestingGround: false, sessionMode };
 
     this.isLoading = true;
-    this.emitLoading(true, 20, 'Loading track and cars...');
+    this.emitLoading(true, 25, 'Loading...');
     await this.yieldForPaint();
     if (this.disposed) return;
 
@@ -2226,7 +2376,7 @@ export class ApexGameEngine {
     this.cameraMode = this.settings.defaultCamera;
     this.cameraModeP2 = this.settings.defaultCamera;
 
-    this.emitLoading(true, 68, 'Placing cars on starting grid...');
+    this.emitLoading(true, 76, 'Syncing...');
     await this.yieldForPaint();
     if (this.disposed) return;
 
@@ -2253,7 +2403,7 @@ export class ApexGameEngine {
     }
     this.snapCameraToPlayer();
     this.beginOpeningCameraSweep();
-    await this.finalizeChunkRenderReadiness('Warming up shaders and track view...');
+    await this.finalizeChunkRenderReadiness('Syncing...');
     if (this.disposed) return;
     this.isLoading = false;
     this.emitTelemetry(true);
@@ -2314,7 +2464,7 @@ export class ApexGameEngine {
       fiaRules: this.raceConfig.fiaRules,
     };
     this.isLoading = true;
-    this.emitLoading(true, 22, 'Preparing Time Trial track...');
+    this.emitLoading(true, 25, 'Loading...');
     await this.yieldForPaint();
     if (this.disposed) return;
 
@@ -2327,7 +2477,7 @@ export class ApexGameEngine {
     this.audio.playLightBeep(true);
     this.snapCameraToPlayer();
     this.beginOpeningCameraSweep();
-    await this.finalizeChunkRenderReadiness('Warming up Time Trial & ghost...');
+    await this.finalizeChunkRenderReadiness('Syncing...');
     if (this.disposed) return;
     this.isLoading = false;
     const hasGhost = this.ghostSystem.hasGhost();
@@ -2432,7 +2582,7 @@ export class ApexGameEngine {
       fiaRules: false,
     };
     this.isLoading = true;
-    this.emitLoading(true, 25, 'Loading Test Track...');
+    this.emitLoading(true, 28, 'Loading...');
     await this.yieldForPaint();
     if (this.disposed) return;
 
@@ -2445,7 +2595,7 @@ export class ApexGameEngine {
     this.freeCamActive = false;
     this.showroomAngle = 0.72;
     this.snapCameraToPlayer();
-    await this.finalizeChunkRenderReadiness('Warming up Test Track...');
+    await this.finalizeChunkRenderReadiness('Syncing...');
     if (this.disposed) return;
     this.isLoading = false;
     this.pushNotice(
@@ -2539,11 +2689,11 @@ export class ApexGameEngine {
     this.raceConfig = { ...this.raceConfig, isTestingGround: false };
     this.camera.up.set(0, 1, 0);
     this.isLoading = true;
-    this.emitLoading(true, 35, 'Returning to main menu...');
+    this.emitLoading(true, 35, 'Loading...');
     await this.yieldForPaint();
     if (this.disposed) return;
     this.buildShowroomChunk('HOME');
-    await this.finalizeChunkRenderReadiness('Preparing showroom...');
+    await this.finalizeChunkRenderReadiness('Syncing...');
     if (this.disposed) return;
     this.isLoading = false;
     this.emitTelemetry(true);
@@ -2560,7 +2710,9 @@ export class ApexGameEngine {
   ): void {
     this.audio.unlock();
     if (partial.throttleHeld !== undefined) this.input.throttleHeld = partial.throttleHeld;
-    if (partial.brakeHeld !== undefined) this.input.brakeHeld = partial.brakeHeld;
+    if (partial.brakeHeld !== undefined) {
+      this.input.brakeHeld = partial.brakeHeld;
+    }
     if (partial.reverseHeld !== undefined) this.input.reverseHeld = partial.reverseHeld;
     if (partial.leftHeld !== undefined) this.input.leftHeld = partial.leftHeld;
     if (partial.rightHeld !== undefined) this.input.rightHeld = partial.rightHeld;
@@ -2569,8 +2721,8 @@ export class ApexGameEngine {
     if (partial.toggleDrs && (this.phase === 'racing' || this.phase === 'testing')) {
       this.input.drsHeld = !this.input.drsHeld;
       this.pushNotice(
-        this.input.drsHeld ? 'DRS OPEN' : 'DRS CLOSED',
-        this.input.drsHeld ? 'Manual drag reduction active' : 'Full rear wing downforce',
+        this.input.drsHeld ? 'REAR WING OPEN (DRS)' : 'REAR WING CLOSED',
+        this.input.drsHeld ? 'More top speed on straights' : 'More grip through corners',
         this.input.drsHeld ? 'success' : 'info',
         1.1
       );
@@ -2924,7 +3076,7 @@ export class ApexGameEngine {
       this.input.throttleHeld = true;
     }
     if (code === kb.brake || (!twoP && code === 'Space' && !this.isBoundAnywhere('Space'))) {
-      // Braking cancels throttle immediately with zero debounce delay
+      // Braking cancels throttle immediately (DRS stays strictly manual)
       this.cancelKeyRelease('p1_throttle');
       this.input.throttleHeld = false;
       this.input.brakeHeld = true;
@@ -2950,7 +3102,9 @@ export class ApexGameEngine {
         this.cancelKeyRelease('p2_throttle');
         this.inputP2.throttleHeld = true;
       }
-      if (code === kb2.brake) this.inputP2.brakeHeld = true;
+      if (code === kb2.brake) {
+        this.inputP2.brakeHeld = true;
+      }
       if (code === kb2.reverse) this.inputP2.reverseHeld = true;
       if (code === kb2.steerLeft) this.inputP2.leftHeld = true;
       if (code === kb2.steerRight) this.inputP2.rightHeld = true;
@@ -2962,8 +3116,8 @@ export class ApexGameEngine {
       if (code === kb.drs) {
         this.input.drsHeld = !this.input.drsHeld;
         this.pushNotice(
-          this.input.drsHeld ? 'DRS OPEN' : 'DRS CLOSED',
-          'Manual rear wing control',
+          this.input.drsHeld ? 'REAR WING OPEN (DRS)' : 'REAR WING CLOSED',
+          this.input.drsHeld ? 'More top speed — press again to close' : 'More grip through corners',
           this.input.drsHeld ? 'success' : 'info',
           1.4
         );
@@ -3144,6 +3298,7 @@ export class ApexGameEngine {
     this.cameraP2.aspect = w / h;
     this.cameraP2.updateProjectionMatrix();
     this.renderer.setSize(w, h);
+    this.wetSpray.setViewport(h, (this.raceConfig.weather ?? 'golden') === 'golden');
     this.postProcessing?.setSize(w, h, this.adaptiveDpr);
   }
 
@@ -3197,17 +3352,6 @@ export class ApexGameEngine {
     const now = performance.now();
     const rawDt = Math.min(0.05, Math.max(0.001, (now - this.lastTime) / 1000));
     this.lastTime = now;
-    // Accurate rolling 450ms FPS counter (unclamped real frame rate)
-    this.fpsWindowFrames++;
-    const fpsElapsedMs = now - this.fpsWindowStart;
-    if (fpsElapsedMs >= 450) {
-      this.fpsDisplay = Math.max(1, Math.round((this.fpsWindowFrames * 1000) / fpsElapsedMs));
-      this.frameTimeDisplayMs = Math.round((fpsElapsedMs / this.fpsWindowFrames) * 10) / 10;
-      this.fpsSmooth = this.fpsDisplay;
-      this.frameTimeMsSmooth = this.frameTimeDisplayMs;
-      this.fpsWindowFrames = 0;
-      this.fpsWindowStart = now;
-    }
 
     // Pixel ratio is locked at 1 for smooth frame pacing on Intel HD Graphics 5500.
     this.adaptiveDpr = 1;
@@ -3547,20 +3691,35 @@ export class ApexGameEngine {
         prev.roll = c.roll;
       }
       this.readSharedBufferToCars();
+      this.syncDrsHoldState();
       if (!this.physicsWorkerBusy) {
         this.physicsWorkerBusy = true;
-        this.physicsWorker.postMessage({
+        const p1Src = this.phase === 'testing' && this.freeCamActive ? this.freeCamIdleInput : this.input;
+        const retBuf = this.sharedViews && !this.sharedViews.isShared ? this.returnFallbackBuffer : undefined;
+        const cmd: PhysicsWorkerCommand = {
           type: 'step',
           dt,
           phaseCode: this.phaseToCode(),
           raceElapsed: this.raceElapsed,
           drsEnabledByRace: this.drsEnabledByRace,
-          inputP1: this.phase === 'testing' && this.freeCamActive ? this.freeCamIdleInput : this.input,
-          inputP2: this.inputP2,
-        } satisfies PhysicsWorkerCommand);
+          inputP1Flags: packSanitizedInput(p1Src),
+          inputP1Mouse: p1Src.mouseSteer,
+          inputP2Flags: packSanitizedInput(this.inputP2),
+          inputP2Mouse: this.inputP2.mouseSteer,
+          returnBuffer: retBuf,
+        };
+        if (retBuf) {
+          this.returnFallbackBuffer = undefined;
+          this.sharedViews = null;
+          this.physicsWorker.postMessage(cmd, [retBuf]);
+        } else {
+          this.physicsWorker.postMessage(cmd);
+        }
       }
       return 1;
     }
+
+    this.syncDrsHoldState();
 
     const FIXED_DT = this.settings.quality === 'low' ? 1 / 60 : PHYSICS_SPEC.FIXED_DT;
     this.accumulator = Math.min(0.05, this.accumulator + dt);
@@ -3879,8 +4038,8 @@ export class ApexGameEngine {
         const cullSq = isIntegratedGpu ? 340 * 340 : 540 * 540;
         rig.root.visible = distSq <= cullSq;
         if (!rig.root.visible) continue;
-        // Swap any AI car beyond 35 m to the ultra-light low-poly F1 LOD proxy (<450 tris)
-        rig.setLodProxy(distSq > 35 * 35);
+        // Every car on track keeps the exact same RB22 model (no low-poly proxy swap)
+        rig.setLodProxy(false);
         const tier = this.carLod.resolveTier(i, distSq);
         stride = this.carLod.getUpdateStride(tier);
       } else {
@@ -3978,47 +4137,26 @@ export class ApexGameEngine {
             isTurf ? 0.16 : 0.19,
             0.22 + Math.random() * 0.11
           );
-        } else if (isRain && Math.abs(c.speed) > 14 && Math.random() < 0.84) {
-          // Dense aerodynamic wet rooster-tail tire splashes + diffuser mist wake (pooled, zero GC)
-          const sinY = Math.sin(pose.yaw);
-          const cosY = Math.cos(pose.yaw);
-          const speedRatio = Math.min(1, Math.abs(c.speed) / 70);
-          for (let sp = 0; sp < 2; sp++) {
-            const side = sp === 0 ? -0.78 : 0.78;
-            const sx = pose.x - sinY * 1.95 + cosY * side + (Math.random() - 0.5) * 0.32;
-            const sz = pose.z - cosY * 1.95 - sinY * side + (Math.random() - 0.5) * 0.32;
-            this.spawnParticle(
-              sx,
-              pose.y + 0.20 + Math.random() * 0.18,
-              sz,
-              -sinY * (3.2 + speedRatio * 3.0) + (Math.random() - 0.5) * 1.3,
-              1.9 + speedRatio * 2.1 + Math.random() * 1.1,
-              -cosY * (3.2 + speedRatio * 3.0) + (Math.random() - 0.5) * 1.3,
-              0.84,
-              0.91,
-              0.98,
-              0.46 + speedRatio * 0.24
-            );
-          }
-          // Broader trailing mist plume behind diffuser (respects Rain Effects & Track Detail)
-          if (
-            this.getEffectiveRainEffects(this.settings) &&
-            this.getEffectiveDetail(this.settings) !== 'low' &&
-            (c.isPlayer || Math.random() < 0.42)
-          ) {
-            this.spawnParticle(
-              pose.x - sinY * 2.55 + (Math.random() - 0.5) * 1.0,
-              pose.y + 0.58 + Math.random() * 0.42,
-              pose.z - cosY * 2.55 + (Math.random() - 0.5) * 1.0,
-              -sinY * (1.8 + speedRatio * 1.4) + (Math.random() - 0.5) * 1.5,
-              1.1 + speedRatio * 0.8 + Math.random() * 0.9,
-              -cosY * (1.8 + speedRatio * 1.4) + (Math.random() - 0.5) * 1.5,
-              0.72,
-              0.80,
-              0.90,
-              0.86 + speedRatio * 0.22
-            );
-          }
+        } else if (
+          (isRain || this.weatherState.wetness > 0.14) &&
+          this.getEffectiveRainEffects(this.settings) &&
+          Math.abs(c.speed) > 12 &&
+          (c.isPlayer || c.isPlayer2 || Math.random() < 0.72)
+        ) {
+          // AAA 2-layer wet-track spray: sharp water jets + expanding rooster-tail mist plumes
+          const effectiveWet = isRain ? Math.max(0.75, this.weatherState.wetness) : this.weatherState.wetness;
+          const allowMist = this.getEffectiveDetail(this.settings) !== 'low';
+          this.wetSpray.setViewport(this.container.clientHeight || window.innerHeight, isGolden);
+          this.wetSpray.emitCarSpray(
+            pose.x,
+            pose.y,
+            pose.z,
+            pose.yaw,
+            c.speed,
+            effectiveWet,
+            c.isPlayer || Boolean(c.isPlayer2),
+            allowMist
+          );
         } else if (c.slipMag > 0.72 && Math.abs(c.speed) > 20 && Math.random() < 0.48) {
           this.spawnParticle(
             pose.x - Math.sin(pose.yaw) * 1.6,
@@ -4033,21 +4171,32 @@ export class ApexGameEngine {
             0.55
           );
         }
-        // High-speed titanium floor-plank sparks (especially striking in Golden Hour)
+        // High-speed titanium floor-plank sparks (same timing; crisp 6-spark bouncing streaks)
         if (
           (c.isPlayer || c.isPlayer2) &&
           ((c.surface === 'kerb' && Math.abs(c.speed) > 38 && Math.random() < 0.42) ||
             (Math.abs(c.speed) > 74 && Math.random() < 0.28))
         ) {
-          this.spawnSpark(
-            pose.x - Math.sin(pose.yaw) * 1.45 + (Math.random() - 0.5) * 0.45,
-            pose.y + 0.12,
-            pose.z - Math.cos(pose.yaw) * 1.45 + (Math.random() - 0.5) * 0.45,
-            -Math.sin(pose.yaw) * 4 + (Math.random() - 0.5) * 2.5,
-            0.8 + Math.random() * 1.8,
-            -Math.cos(pose.yaw) * 4 + (Math.random() - 0.5) * 2.5,
-            0.22 + Math.random() * 0.16
-          );
+          const sinY = Math.sin(pose.yaw);
+          const cosY = Math.cos(pose.yaw);
+          const rx = cosY;
+          const rz = -sinY;
+          const groundY = pose.y + 0.025;
+          for (let sIdx = 0; sIdx < 6; sIdx++) {
+            const backSpd = 14 + Math.random() * 24;
+            const sideJit = (Math.random() - 0.5) * 0.48;
+            const sideVel = (Math.random() - 0.5) * 2.8;
+            this.spawnSpark(
+              pose.x - sinY * 1.48 + rx * sideJit,
+              groundY + 0.03,
+              pose.z - cosY * 1.48 + rz * sideJit,
+              -sinY * backSpd + rx * sideVel,
+              0.5 + Math.random() * 3.8,
+              -cosY * backSpd + rz * sideVel,
+              0.22 + Math.random() * 0.14,
+              groundY
+            );
+          }
         }
       }
     }
@@ -4206,22 +4355,37 @@ export class ApexGameEngine {
     }
   }
 
+  private syncDrsHoldState(): void {
+    // DRS is 100% manual for players — never auto-open or auto-close on brake, lift, or zone exit.
+  }
+
   private updateShowroomCamera(dt: number): void {
     this.camera.up.set(0, 1, 0);
     const isGarage = this.activeChunk === 'GARAGE';
-    if (isGarage && !this.garageDragging) {
-      this.garageOrbitYaw += dt * 0.14;
+    if (isGarage) {
+      if (!this.garageDragging) {
+        this.garageOrbitYaw += dt * 0.14;
+      }
+      if (this.showroomTurntableGroup) this.showroomTurntableGroup.rotation.y = 0;
+      if (this.carRigs[0]) this.carRigs[0].root.rotation.y = 0;
+      const angle = this.garageOrbitYaw;
+      const dist = this.garageOrbitDist;
+      const height = 1.8;
+      _camDesired.set(Math.sin(angle) * dist, height, Math.cos(angle) * dist);
+      _lookAt.set(1.15, 0.72, -0.2);
+    } else {
+      // Rotate the platform + car exactly one full circle with smooth ease-out, then stand still
+      this.showroomSpinTimer = Math.min(this.showroomSpinDuration, this.showroomSpinTimer + dt);
+      const t = Math.min(1, this.showroomSpinTimer / this.showroomSpinDuration);
+      const easeOut = 1 - Math.pow(1 - t, 3);
+      const spinAngle = t >= 1 ? 0 : easeOut * Math.PI * 2;
+      if (this.showroomTurntableGroup) this.showroomTurntableGroup.rotation.y = spinAngle;
+      if (this.carRigs[0]) this.carRigs[0].root.rotation.y = spinAngle;
+
+      // Frame both the hero RB22 on its platform and the lowered REDLINE GP panel right behind it
+      _camDesired.set(3.85, 1.72, 7.55);
+      _lookAt.set(-0.25, 1.05, -1.65);
     }
-    const angle = isGarage
-      ? this.garageOrbitYaw
-      : 0.72 + Math.sin(this.elapsedOpening * 0.22) * 0.34;
-    const dist = isGarage
-      ? this.garageOrbitDist
-      : 6.4 + Math.sin(this.elapsedOpening * 0.16) * 0.45;
-    const height = isGarage ? 1.8 : 1.65 + Math.cos(this.elapsedOpening * 0.18) * 0.2;
-    _camDesired.set(Math.sin(angle) * dist, height, Math.cos(angle) * dist);
-    // Offset look target slightly left on HOME so the hero RB22 sits cleanly right of the mode rail
-    _lookAt.set(isGarage ? 1.15 : -0.95, 0.56, 0.15);
     const damp = 1 - Math.exp(-dt * 8);
     this.camPos.lerp(_camDesired, damp);
     this.camLook.lerp(_lookAt, damp);
@@ -4634,8 +4798,6 @@ private buildCarSnapshot(
       isPlayer: c.isPlayer || Boolean(c.isPlayer2),
     })),
     notice: this.notice,
-    fps: this.fpsDisplay,
-    frameTimeMs: this.frameTimeDisplayMs,
     disqualified: Boolean(p.disqualified),
     dsqReason: p.dsqReason,
     blackFlagBanner: this.blackFlagBanner,
@@ -4876,12 +5038,11 @@ this.showroomDisposables = [];
 this.envRig?.dispose();
 this.particles.points.geometry.dispose();
 (this.particles.points.material as THREE.Material).dispose();
-this.sparkParticles.points.geometry.dispose();
-(this.sparkParticles.points.material as THREE.Material).dispose();
+this.sparkStreaks.dispose();
+this.wetSpray.dispose();
 this.ambientParticles.points.geometry.dispose();
 this.ambientParticles.material.dispose();
 this.particleTexSoft.dispose();
-this.particleTexSpark.dispose();
 if (this.sideMirrorRT) {
 for (const rig of this.carRigs) {
 for (const glass of rig.sideMirrorGlassMeshes) {

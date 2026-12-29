@@ -11,7 +11,7 @@ export default defineConfig(() => {
   return {
     base: isGitHubPages ? '/F1--Godot/' : './',
     clearScreen: false,
-    envPrefix: ['VITE_', 'TAURI_'],
+    envPrefix: ['VITE_'],
     plugins: [
       react(),
       tailwindcss(),

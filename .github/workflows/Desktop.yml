@@ -1,76 +1,93 @@
-name: Build Desktop Installers (Linux & Windows)
+name: Build and Release NW.js (Win & Linux)
 
 on:
-  workflow_dispatch:
   push:
     branches:
-      - 'main'
-      - 'master'
-    tags:
-      - 'v*'
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
-  publish-desktop:
-    permissions:
-      contents: write
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: 'ubuntu-22.04'
-          - platform: 'windows-latest'
-    runs-on: ${{ matrix.platform }}
-
+  get-version:
+    runs-on: ubuntu-latest
+    outputs:
+      next_tag: ${{ steps.calc.outputs.next_tag }}
+      next_version: ${{ steps.calc.outputs.next_version }}
     steps:
-      - name: Checkout repository
+      - name: Calculate Next Version (+0.01)
+        id: calc
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          LATEST_TAG=$(gh release list --repo "${{ github.repository }}" --limit 1 --json tagName -q '.[0].tagName' 2>/dev/null || echo "")
+          if [ -z "$LATEST_TAG" ]; then
+            NEXT_VER="1.00"
+          else
+            CLEAN_VER=$(echo "$LATEST_TAG" | sed 's/^v//')
+            NEXT_VER=$(awk -v v="$CLEAN_VER" 'BEGIN { printf "%.2f", v + 0.01 }')
+          fi
+          echo "next_version=$NEXT_VER" >> $GITHUB_OUTPUT
+          echo "next_tag=v$NEXT_VER" >> $GITHUB_OUTPUT
+          echo "Next release tag will be: v$NEXT_VER"
+
+  build:
+    needs: get-version
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
         uses: actions/checkout@v4
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: lts/*
+          node-version: 20
           cache: 'npm'
 
-      - name: Install Rust stable
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Rust cache
-        uses: swatinem/rust-cache@v2
-        with:
-          workspaces: './src-tauri -> target'
-
-      - name: Install Linux dependencies
-        if: matrix.platform == 'ubuntu-22.04'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
-
-      - name: Install frontend dependencies
+      - name: Install Dependencies
         run: npm ci
 
-      - name: Generate App Icons
-        shell: bash
-        run: |
-          if [ -f public/icon.png ]; then
-            npx tauri icon public/icon.png
-          elif [ -f src-tauri/icon/icon.png ]; then
-            npx tauri icon src-tauri/icon/icon.png
-          elif [ -f src-tauri/icons/icon.png ]; then
-            npx tauri icon src-tauri/icons/icon.png
-          else
-            echo "Warning: no source icon.png found, skipping icon generation."
-          fi
-
-      - name: Build and Publish Desktop Installers
-        uses: tauri-apps/tauri-action@v0
+      - name: Build Vite App (Relative Paths)
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_PAGES: 'false'
+        run: npm run build
+
+      - name: Inject NW.js Desktop Config with Custom Icon & GPU Flags
+        run: |
+          NW_VERSION="${{ needs.get-version.outputs.next_version }}" node scripts/prepare-nwjs.mjs
+
+      - name: Package Windows & Linux Binaries
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets
+          NW_VERSION="0.94.0"
+
+          # --- 1. Package Linux x64 ---
+          curl -fSL "https://dl.nwjs.io/v${NW_VERSION}/nwjs-v${NW_VERSION}-linux-x64.tar.gz" -o nw-linux.tar.gz
+          tar -xzf nw-linux.tar.gz
+          mv "nwjs-v${NW_VERSION}-linux-x64" RedlineGP-Linux-x64
+          cp -r dist/* RedlineGP-Linux-x64/
+          chmod +x RedlineGP-Linux-x64/nw
+          tar -czf release-assets/RedlineGP-Linux-x64.tar.gz RedlineGP-Linux-x64
+
+          # --- 2. Package Windows x64 (with custom .ico embedded) ---
+          curl -fSL "https://dl.nwjs.io/v${NW_VERSION}/nwjs-v${NW_VERSION}-win-x64.zip" -o nw-win.zip
+          unzip -q nw-win.zip
+          mv "nwjs-v${NW_VERSION}-win-x64" RedlineGP-Windows-x64
+          mv RedlineGP-Windows-x64/nw.exe RedlineGP-Windows-x64/RedlineGP.exe
+          if [ -f dist/icon.ico ]; then
+            npx --yes resedit-cli --in RedlineGP-Windows-x64/RedlineGP.exe --out RedlineGP-Windows-x64/RedlineGP.exe --icon 1,dist/icon.ico || true
+          fi
+          cp -r dist/* RedlineGP-Windows-x64/
+          zip -qr release-assets/RedlineGP-Windows-x64.zip RedlineGP-Windows-x64
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
         with:
-          tagName: v__VERSION__
-          releaseName: 'Redline GP v__VERSION__'
-          releaseBody: |
-            ### Downloads
-            - **Linux:** `.deb` or `.AppImage`
-            - **Windows:** `.msi` or `-setup.exe`
-          releaseDraft: false
-          prerelease: false
+          tag_name: ${{ needs.get-version.outputs.next_tag }}
+          name: Redline GP ${{ needs.get-version.outputs.next_tag }}
+          generate_release_notes: true
+          files: |
+            release-assets/RedlineGP-Linux-x64.tar.gz
+            release-assets/RedlineGP-Windows-x64.zip

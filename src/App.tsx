@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { LoadingScreen } from './components/LoadingScreen';
 import type { TouchInputPatch } from './components/TouchControls';
 import { ApexGameEngine, type LoadingState } from './game/engine';
+import { useUINavigation } from './hooks/useUINavigation';
 
 const CampaignModal = lazy(() =>
   import('./components/CampaignModal').then((m) => ({ default: m.CampaignModal }))
@@ -594,6 +595,23 @@ export default function App() {
     (phase === 'countdown' || phase === 'racing' || phase === 'testing') &&
     (settings.touchControls === 'on' ||
       (settings.touchControls !== 'off' && isTouchDevice));
+
+  const uiNavActive =
+    !loadingState.active &&
+    (phase === 'opening' ||
+      phase === 'paused' ||
+      phase === 'finished' ||
+      setupOpen ||
+      garageOpen ||
+      campaignOpen);
+
+  const uiScopeKey = `${activeChunk}:${phase}:${setupOpen ? 'S' : ''}:${garageOpen ? 'G' : ''}:${campaignOpen ? 'C' : ''}`;
+
+  useUINavigation({
+    active: uiNavActive,
+    suspendKeysRef: setupListeningRef,
+    scopeKey: uiScopeKey,
+  });
 
   return (
     <div className="relative h-screen w-screen overflow-hidden bg-[#0a0c0f]">

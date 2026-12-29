@@ -313,8 +313,8 @@ export function updateProgressiveControls(
       const absR = Math.abs(car.steerRaw);
       // Respect user's attack rate directly (gentle micro-corrections on tap, full sweep on hold)
       const speedMod = 1.0 - Math.min(0.45, (speedKmh / 350) * (0.18 + settings.speedSensitiveSteer * 0.27));
-      // Progressive S-curve: starts gentle near center for fine keyboard taps, then sweeps smoothly to full lock
-      const rampShape = counter ? 2.15 : 0.58 + 0.95 * Math.pow(absR, 0.72);
+      // Progressive S-curve: crisp micro-corrections on keyboard taps, smooth sweep on hold
+      const rampShape = counter ? 2.25 : 0.56 + 0.96 * Math.pow(absR, 0.72);
       const rate = Math.max(0.8, settings.steeringAttackRate) * speedMod * rampShape;
       if (target > car.steerRaw) {
         car.steerRaw = Math.min(target, car.steerRaw + rate * dt);
@@ -322,25 +322,25 @@ export function updateProgressiveControls(
         car.steerRaw = Math.max(target, car.steerRaw - rate * dt);
       }
     } else {
-      const casterBoost = 1.0 + Math.min(0.75, speedKmh / 210);
-      const ret = Math.max(1.5, settings.steeringReturnRate) * casterBoost * dt;
+      const casterBoost = 1.0 + Math.min(0.85, speedKmh / 195);
+      const ret = Math.max(1.8, settings.steeringReturnRate) * casterBoost * dt;
       if (car.steerRaw > 0) car.steerRaw = Math.max(0, car.steerRaw - ret);
       else if (car.steerRaw < 0) car.steerRaw = Math.min(0, car.steerRaw + ret);
     }
   }
 
   // Authentic speed-sensitive steering lock scaled by user's Max Wheel Lock & Speed-Sensitive slider
-  const highSpeedFloorDeg = 3.2 + (1 - settings.speedSensitiveSteer) * 7.8; // 3.2° (high assist) .. 11° (low assist)
+  const highSpeedFloorDeg = 3.4 + (1 - settings.speedSensitiveSteer) * 7.6; // 3.4° (high assist) .. 11° (low assist)
   const highSpeedFloorRad = (highSpeedFloorDeg * Math.PI) / 180;
-  const falloffSpeed = 52 + (1 - settings.speedSensitiveSteer) * 58;
-  const speedRatio = 1 / (1 + Math.pow(speedKmh / falloffSpeed, 1.48));
+  const falloffSpeed = 54 + (1 - settings.speedSensitiveSteer) * 58;
+  const speedRatio = 1 / (1 + Math.pow(speedKmh / falloffSpeed, 1.46));
   const rawMaxRad = highSpeedFloorRad + (baseMaxLockRad - highSpeedFloorRad) * speedRatio;
   const maxSteerRad = Math.min(0.58, rawMaxRad * settings.steeringSensitivity);
 
   // Progressive curve: higher steeringLinearity gives ultra-fine center control
   const shapedSteer = Math.sign(car.steerRaw) * Math.pow(Math.abs(car.steerRaw), steerLinearity);
   const desiredSteerAngle = shapedSteer * maxSteerRad;
-  const rackResponse = settings.inputMode === 'keyboard' ? 14.5 : 19.0;
+  const rackResponse = settings.inputMode === 'keyboard' ? 15.5 : 19.5;
   car.steerAngle += (desiredSteerAngle - car.steerAngle) * Math.min(1, dt * rackResponse);
 
   // --- Progressive Throttle & Reverse (Down Arrow) ---
@@ -1135,14 +1135,19 @@ export function stepCarPhysics(
   }
 
   const isHuman = Boolean(car.isPlayer || car.isPlayer2);
-  // DRS is completely manual on/off with no track-zone checks
-  car.drsAvailable = true;
-  car.drsActive = isHuman
-    ? car.drsRequested
-    : drsEnabledByRace &&
+  const isTestTrack = Boolean(raceConfig.isTestingGround);
+  if (isHuman) {
+    // 100% manual DRS control for players: only opens or closes when toggled by the player
+    car.drsAvailable = true;
+    car.drsActive = car.drsRequested;
+  } else {
+    car.drsAvailable = isTestTrack ? true : drsEnabledByRace && car.drsZone;
+    car.drsActive =
+      car.drsAvailable &&
       car.drsRequested &&
       car.throttleActual > 0.35 &&
       car.brakeActual < 0.15;
+  }
 
   const mass = PHYSICS_SPEC.CAR_BASE_MASS_KG + car.fuelKg;
   if (car.throttleActual > 0.2 && car.speed > 10) {
@@ -1342,12 +1347,12 @@ export function stepCarPhysics(
   const rollingRes = rollingResMag * (Math.abs(vLong) > 0.05 ? Math.sign(vLong) : 0);
   const netLongForce = driveForce + longBrake + gradeGravityForce - aeroDrag - rollingRes;
 
-  // Friction circle: heavy braking or hard throttle realistically consumes part of the tire's lateral grip budget
-  const brakeLoadFrac = Math.min(0.88, Math.abs(longBrake) / Math.max(1200, normalLoad * totalGrip * 1.65));
-  const driveLoadFrac = Math.min(0.82, Math.abs(driveForce) / Math.max(1200, rearLoad * totalGrip * 1.35));
-  const frontLatBudget = Math.sqrt(Math.max(0.34, 1 - brakeLoadFrac * brakeLoadFrac * 0.56));
+  // Friction circle: trail-braking rotates the nose cleanly while staying controllable on keyboard
+  const brakeLoadFrac = Math.min(0.86, Math.abs(longBrake) / Math.max(1200, normalLoad * totalGrip * 1.65));
+  const driveLoadFrac = Math.min(0.80, Math.abs(driveForce) / Math.max(1200, rearLoad * totalGrip * 1.35));
+  const frontLatBudget = Math.sqrt(Math.max(0.38, 1 - brakeLoadFrac * brakeLoadFrac * 0.50));
   const rearLatBudget = Math.sqrt(
-    Math.max(0.32, 1 - Math.max(brakeLoadFrac * 0.68, driveLoadFrac) ** 2 * 0.58 - rearSpinRatio * 0.30)
+    Math.max(0.36, 1 - Math.max(brakeLoadFrac * 0.62, driveLoadFrac) ** 2 * 0.52 - rearSpinRatio * 0.26)
   );
 
   // Balanced F1 slip-angle & planted high-speed rear stability (prevents snap-spinouts while staying crisp on turn-in)
@@ -1358,13 +1363,13 @@ export function stepCarPhysics(
 
   const turbBuffet =
     car.turbulenceFactor > 0.1
-      ? Math.sin(car.buffetPhase) * car.turbulenceFactor * 360
+      ? Math.sin(car.buffetPhase) * car.turbulenceFactor * 340
       : 0;
 
-  const frontLatForce = -pacejkaLateral(frontSlipAngle, totalGrip * 1.04 * frontLatBudget) * frontLoad * 1.02;
-  const rearLatForce = -pacejkaLateral(rearSlipAngle, totalGrip * 1.24 * rearLatBudget) * rearLoad * 1.12;
+  const frontLatForce = -pacejkaLateral(frontSlipAngle, totalGrip * 1.06 * frontLatBudget) * frontLoad * 1.04;
+  const rearLatForce = -pacejkaLateral(rearSlipAngle, totalGrip * 1.26 * rearLatBudget) * rearLoad * 1.14;
 
-  const speedBlend = Math.min(1, Math.abs(vLong) / 3.8);
+  const speedBlend = Math.min(1, Math.abs(vLong) / 3.6);
   const netLatForce = (frontLatForce + rearLatForce) * speedBlend + turbBuffet;
   const yawTorque = (frontLatForce * 1.62 - rearLatForce * 1.56) * speedBlend;
   const yawInertia = 2120;
@@ -1386,9 +1391,9 @@ export function stepCarPhysics(
     car.angularVel += (yawTorque / yawInertia) * dt;
 
     // Aero + self-aligning yaw damping tuned for crisp turn-in & calm high-speed cornering
-    car.angularVel *= Math.exp(-dt * (2.65 + Math.abs(vLong) * 0.024));
+    car.angularVel *= Math.exp(-dt * (2.85 + Math.abs(vLong) * 0.026));
     if (Math.abs(car.steerRaw) < 0.03 && Math.abs(vLong) > 8) {
-      vLat *= Math.exp(-dt * 2.4);
+      vLat *= Math.exp(-dt * 2.6);
     }
     if (Math.abs(vLong) < 0.35 && car.throttleActual < 0.02 && (car.brakeActual > 0.12 || Math.abs(vLong) < 0.08)) {
       vLong = 0;

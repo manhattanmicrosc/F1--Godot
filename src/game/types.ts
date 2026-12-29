@@ -183,7 +183,6 @@ export interface ControlSettings {
   masterVolume: number; // 0 - 1
   muted: boolean;
   touchControls?: TouchControlsMode;
-  showFps?: boolean;
   keyBindings: KeyBindings;
   keyBindingsP2?: KeyBindings;
 }
@@ -484,8 +483,6 @@ export interface TelemetrySnapshot {
   standings: StandingEntry[];
   minimapCars: Array<{ x: number; z: number; color: string; isPlayer: boolean }>;
   notice: NoticeMessage | null;
-  fps: number;
-  frameTimeMs?: number;
   mandatoryStopDone: boolean;
   downforceKg: number;
   gravityLoadKg: number;
@@ -656,7 +653,6 @@ export const DEFAULT_CONTROL_SETTINGS: ControlSettings = {
   masterVolume: 0.55,
   muted: false,
   touchControls: 'auto',
-  showFps: false,
   keyBindings: { ...DEFAULT_KEYBINDINGS },
   keyBindingsP2: { ...DEFAULT_KEYBINDINGS_P2 },
 };

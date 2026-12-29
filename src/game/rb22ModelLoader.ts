@@ -28,26 +28,41 @@ export interface RB22CarInstance {
   clearLedMats: Array<THREE.MeshStandardMaterial | THREE.MeshLambertMaterial>;
   interiorObjects: THREE.Object3D[];
   tireCompoundMat: THREE.MeshStandardMaterial | null;
+  wheelCenters: {
+    fl: THREE.Vector3;
+    fr: THREE.Vector3;
+    rl: THREE.Vector3;
+    rr: THREE.Vector3;
+  };
+  frontWheelRadius: number;
+  rearWheelRadius: number;
   clonedMaterials: THREE.Material[];
   dispose: () => void;
 }
 
 interface BuiltRB22Template {
   scene: THREE.Group;
-  aiScene: THREE.Group;
   lcdLocalPos: THREE.Vector3 | null;
   lcdSize: THREE.Vector2;
   lcdQuat: THREE.Quaternion;
   frontDiscIdx: Set<number>;
+  wheelCenters: {
+    fl: THREE.Vector3;
+    fr: THREE.Vector3;
+    rl: THREE.Vector3;
+    rr: THREE.Vector3;
+  };
+  frontWheelRadius: number;
+  rearWheelRadius: number;
 }
 
 // ---------------------------------------------------------------------------
 // Easy-to-tweak constants for the one-time player-car movable DRS flap split
 // ---------------------------------------------------------------------------
 export const FLAP_BOUNDS = {
-  rearLengthFrac: 0.14, // rear ~14% of car length
-  topHeightFrac: 0.25,  // top ~25% of car height
-  innerWidthFrac: 0.48, // inner ~48% of car width (keeps side endplates static)
+  rearLengthFrac: 0.12, // rear ~12% of car length (-2.46 .. -1.81) covers full rear wing flap
+  topHeightFrac: 0.30,  // top ~30% of car height (~0.85 .. 1.21) captures entire upper flap
+  innerWidthFrac: 0.56, // inner ~56% of car width (|x| <= ~0.52 keeps side endplates static)
 };
 
 export const HINGE_OFFSET = {
@@ -56,7 +71,7 @@ export const HINGE_OFFSET = {
   z: 0, // relative to extracted flap trailing edge (flapBox.min.z)
 };
 
-export const DRS_OPEN_ANGLE_RAD = -THREE.MathUtils.degToRad(28); // ~28 degrees upward
+export const DRS_OPEN_ANGLE_RAD = THREE.MathUtils.degToRad(180); // full 180-degree turn when DRS opens
 
 /**
  * One-time helper that unbolts the upper rear wing DRS flap triangles from the
@@ -275,7 +290,7 @@ function resolveRB22Url(): string {
       ? import.meta.env.BASE_URL
       : './';
   const normalized = base.endsWith('/') ? base : `${base}/`;
-  return `${normalized}models/rb22.glb`;
+  return `${normalized}models/rb.glb`;
 }
 
 let cachedTemplate: BuiltRB22Template | null = null;
@@ -287,23 +302,11 @@ const physicalBaseCache = new WeakMap<THREE.Material, THREE.MeshStandardMaterial
 const aiSimpleBaseCache = new WeakMap<THREE.Material, THREE.MeshLambertMaterial>();
 const aiTeamColorCache = new Map<string, THREE.MeshLambertMaterial>();
 
-/** Returns true for high-poly interior/cockpit/suspension/decal sub-meshes stripped from AI cars (Object_15..Object_29 + steering wheel). */
-function isStrippedAIMeshName(meshName: string, matKind: MaterialKind): boolean {
-  if (/object_(1[5-9]|2[0-9])(\b|_|$)/i.test(meshName)) return true;
-  if (matKind === 'steering' || matKind === 'lcd' || matKind === 'decals' || matKind === 'number' || matKind === 'mirror' || matKind === 'glass') {
-    return true;
-  }
-  const n = meshName.toLowerCase();
-  if (n.includes('cinture') || n.includes('seatbelt') || n.includes('steeringwheel')) return true;
-  return false;
-}
-
 /** Returns true for hero interior/cockpit objects hidden when driving in TPP mode. */
 function isHeroInteriorMesh(meshName: string, matKind: MaterialKind): boolean {
-  if (/object_(1[5-9]|2[0-9])(\b|_|$)/i.test(meshName)) return true;
   if (matKind === 'steering' || matKind === 'lcd') return true;
   const n = meshName.toLowerCase();
-  if (n.includes('cinture') || n.includes('seatbelt') || n.includes('sw_') || n.includes('rb22_live_lcd')) return true;
+  if (n.includes('sw_') || n.includes('rb22_live_lcd') || n.includes('clearled') || n.includes('kers_blue')) return true;
   return false;
 }
 
@@ -325,10 +328,6 @@ function makeAISimpleMaterial(
   if (m.map) m.map.colorSpace = THREE.SRGBColorSpace;
   return m;
 }
-
-// Shared subtle tire compound stripe ring geometries (built once, reused on all cars)
-let sharedFrontStripeGeo: THREE.TorusGeometry | null = null;
-let sharedRearStripeGeo: THREE.TorusGeometry | null = null;
 
 type MaterialKind =
   | 'rear_light'
@@ -610,9 +609,10 @@ function buildRiggedTemplateFromGltf(gltf: GLTF): BuiltRB22Template {
     if ((o as THREE.Mesh).isMesh) rawMeshes.push(o as THREE.Mesh);
   });
 
-  // Pass 1: find true car center & ground Y (tires flush on y = 0)
+  // Pass 1: find true car center & ground Y (supports cleaned GLB without tires via discs.007)
   const fullBox = new THREE.Box3();
   const tireBox = new THREE.Box3();
+  const discBox = new THREE.Box3();
   const tmpV = new THREE.Vector3();
   let swZSum = 0, swZCnt = 0;
   let rearLightMinZ = Infinity;
@@ -622,15 +622,15 @@ function buildRiggedTemplateFromGltf(gltf: GLTF): BuiltRB22Template {
     if (!pos) continue;
     const matName = ((Array.isArray(m.material) ? m.material[0] : m.material)?.name || '').toLowerCase();
     const isTire = matName.includes('sidewall') || matName.includes('wheel_hub');
+    const isDisc = matName.includes('disc');
     const isSteering = matName.includes('steeringwheel');
     const isRearLight = matName.includes('rear_light');
     const step = Math.max(1, Math.floor(pos.count / 2500));
     for (let i = 0; i < pos.count; i += step) {
       tmpV.set(pos.getX(i), pos.getY(i), pos.getZ(i)).applyMatrix4(m.matrixWorld);
       fullBox.expandByPoint(tmpV);
-      if (isTire) {
-        tireBox.expandByPoint(tmpV);
-      }
+      if (isTire) tireBox.expandByPoint(tmpV);
+      if (isDisc) discBox.expandByPoint(tmpV);
       if (isSteering) {
         swZSum += tmpV.z;
         swZCnt++;
@@ -642,14 +642,20 @@ function buildRiggedTemplateFromGltf(gltf: GLTF): BuiltRB22Template {
   }
 
   const centerX = (fullBox.min.x + fullBox.max.x) * 0.5;
-  const centerZ = tireBox.isEmpty()
-    ? (fullBox.min.z + fullBox.max.z) * 0.5
-    : (tireBox.min.z + tireBox.max.z) * 0.5;
-  const minY = !tireBox.isEmpty() ? tireBox.min.y : fullBox.min.y;
+  const centerZ = !tireBox.isEmpty()
+    ? (tireBox.min.z + tireBox.max.z) * 0.5
+    : !discBox.isEmpty()
+      ? (discBox.min.z + discBox.max.z) * 0.5
+      : (fullBox.min.z + fullBox.max.z) * 0.5;
+  // Ground Y: if tires are absent, seat brake-disc center at procedural wheel radius (0.355 m)
+  const minY = !tireBox.isEmpty()
+    ? tireBox.min.y
+    : !discBox.isEmpty()
+      ? (discBox.min.y + discBox.max.y) * 0.5 - 0.355
+      : fullBox.min.y;
   const offset = new THREE.Vector3(centerX, minY, centerZ);
 
-  // Confirm +Z is the front nose unambiguously:
-  // cockpit steering wheel is always forward of the rear rain light (and nose overhang exceeds rear diffuser overhang).
+  // Confirm +Z is the front nose unambiguously
   let flipY180 = false;
   if (swZCnt > 0 && Number.isFinite(rearLightMinZ)) {
     const swZ = swZSum / swZCnt;
@@ -665,15 +671,92 @@ function buildRiggedTemplateFromGltf(gltf: GLTF): BuiltRB22Template {
     if (raw) extracted.push(raw);
   }
 
-  // Pass 3: compute exact 4 wheel axle centers strictly from the outermost circular tire sidewall mesh vertices
-  // (ignoring wheel_hub / triangle centroids so nothing can shift the rotation axis off-center).
+  // Pass 2b: level any baked-in export pitch (e.g. rb.glb root exported at -90.6 deg)
+  // so front and rear wheel hubs & brake drums share the exact same height (Y = 0.355m).
+  const discMeshesForLevel = extracted.filter((r) => r.matKind === 'disc');
+  if (discMeshesForLevel.length > 0) {
+    let fYSum = 0, fZSum = 0, fCnt = 0;
+    let rYSum = 0, rZSum = 0, rCnt = 0;
+    for (const dm of discMeshesForLevel) {
+      const p = dm.positions;
+      const vc = dm.triCount * 3;
+      for (let i = 0; i < vc; i++) {
+        const o = i * 3;
+        const vy = p[o + 1];
+        const vz = p[o + 2];
+        if (vz >= 0) {
+          fYSum += vy; fZSum += vz; fCnt++;
+        } else {
+          rYSum += vy; rZSum += vz; rCnt++;
+        }
+      }
+    }
+    if (fCnt > 0 && rCnt > 0) {
+      const fY = fYSum / fCnt;
+      const fZ = fZSum / fCnt;
+      const rY = rYSum / rCnt;
+      const rZ = rZSum / rCnt;
+      const dz = fZ - rZ;
+      if (dz > 1.0) {
+        const levelPitch = Math.atan2(fY - rY, dz);
+        if (Math.abs(levelPitch) > 0.0005 && Math.abs(levelPitch) < 0.08) {
+          const midY = (fY + rY) * 0.5;
+          const midZ = (fZ + rZ) * 0.5;
+          const cP = Math.cos(levelPitch);
+          const sP = Math.sin(levelPitch);
+          const yShift = 0.355 - midY;
+          for (const raw of extracted) {
+            const p = raw.positions;
+            const n = raw.normals;
+            const vc = raw.triCount * 3;
+            let minY = Infinity, maxY = -Infinity;
+            let minZ = Infinity, maxZ = -Infinity;
+            let sy = 0, sz = 0;
+            for (let i = 0; i < vc; i++) {
+              const o = i * 3;
+              const dy = p[o + 1] - midY;
+              const dzp = p[o + 2] - midZ;
+              // rotateX(+theta): y' = y*cos - z*sin, z' = y*sin + z*cos
+              const ny = midY + dy * cP - dzp * sP + yShift;
+              const nz = midZ + dy * sP + dzp * cP;
+              p[o + 1] = ny;
+              p[o + 2] = nz;
+              if (ny < minY) minY = ny;
+              if (ny > maxY) maxY = ny;
+              if (nz < minZ) minZ = nz;
+              if (nz > maxZ) maxZ = nz;
+              sy += ny;
+              sz += nz;
+
+              const nry = n[o + 1];
+              const nrz = n[o + 2];
+              n[o + 1] = nry * cP - nrz * sP;
+              n[o + 2] = nry * sP + nrz * cP;
+            }
+            raw.minY = minY;
+            raw.maxY = maxY;
+            raw.minZ = minZ;
+            raw.maxZ = maxZ;
+            raw.cy = vc > 0 ? sy / vc : raw.cy;
+            raw.cz = vc > 0 ? sz / vc : raw.cz;
+          }
+        }
+      }
+    }
+  }
+
+  // Pass 3: compute exact 4 wheel axle centers from outer tire mesh or brake discs (discs.007)
   type QuadKey = 'fl' | 'fr' | 'rl' | 'rr';
   const tireMeshes = extracted.filter((r) => r.matKind === 'tire');
   const outerTireMesh = tireMeshes.reduce<RawTriMesh | null>(
     (best, r) => (!best || r.triCount > best.triCount ? r : best),
     null
   );
-  const centerSourceMeshes = outerTireMesh ? [outerTireMesh] : extracted.filter((r) => r.matKind === 'wheel_hub');
+  const centerSourceMeshes = outerTireMesh
+    ? [outerTireMesh]
+    : extracted.filter((r) => r.matKind === 'wheel_hub').length > 0
+      ? extracted.filter((r) => r.matKind === 'wheel_hub')
+      : extracted.filter((r) => r.matKind === 'disc');
 
   const wheelBoxes: Record<QuadKey, THREE.Box3> = {
     fl: new THREE.Box3(),
@@ -792,10 +875,11 @@ function buildRiggedTemplateFromGltf(gltf: GLTF): BuiltRB22Template {
   // Measure overall chassis bounds to set accurate aero split thresholds
   const carMinZ = Math.min(...extracted.map((r) => r.minZ));
   const carMaxZ = Math.max(...extracted.map((r) => r.maxZ));
+  const carMaxY = Math.max(...extracted.map((r) => r.maxY));
   const rearWingZ = carMinZ + 0.72;
   const rearFlapZ = carMinZ + 0.62;
   const frontWingZ = Math.max(wheelCenters.fl.z + 0.52, carMaxZ - 0.85);
-  const rearEndplateX = 0.44;
+  const rearEndplateX = 0.525;
   const rearFlapY = 0.76;
   const frontWingMaxY = 0.44;
 
@@ -814,23 +898,19 @@ function buildRiggedTemplateFromGltf(gltf: GLTF): BuiltRB22Template {
       const h = Math.max(0.032, Math.hypot(raw.maxY - raw.minY, raw.maxZ - raw.minZ));
       lcdSize.set(w * 0.96, h * 0.94);
       lcdLocalPos = new THREE.Vector3(raw.cx, raw.cy, raw.cz);
-      // Estimate screen face normal from triangle 0 (facing driver at -Z)
-      const nx = raw.normals[0], ny = raw.normals[1], nz = raw.normals[2];
-      const nVec = new THREE.Vector3(nx, ny, nz).normalize();
-      if (nVec.z > 0) nVec.negate(); // face backwards toward cockpit driver eye
-      lcdQuat.setFromUnitVectors(new THREE.Vector3(0, 0, 1), nVec);
+      // Construct strictly upright right-handed basis facing the driver (-Z)
+      const forward = new THREE.Vector3(raw.normals[0], raw.normals[1], raw.normals[2]).normalize();
+      if (forward.lengthSq() < 1e-4) forward.set(0, 0, -1);
+      if (forward.z > 0) forward.negate();
+      const worldUp = Math.abs(forward.y) > 0.98 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(0, 1, 0);
+      const right = new THREE.Vector3().crossVectors(worldUp, forward).normalize();
+      const up = new THREE.Vector3().crossVectors(forward, right).normalize();
+      const basis = new THREE.Matrix4().makeBasis(right, up, forward);
+      lcdQuat.setFromRotationMatrix(basis);
     }
   }
 
-  // Create shared thin Pirelli sidewall ring geometries once
-  if (!sharedFrontStripeGeo) {
-    sharedFrontStripeGeo = new THREE.TorusGeometry(frontWheelRadius * 0.73, 0.011, 8, 40);
-    sharedFrontStripeGeo.rotateY(Math.PI / 2);
-  }
-  if (!sharedRearStripeGeo) {
-    sharedRearStripeGeo = new THREE.TorusGeometry(rearWheelRadius * 0.73, 0.011, 8, 40);
-    sharedRearStripeGeo.rotateY(Math.PI / 2);
-  }
+  // Procedural wheels from carBuilder.ts replace RB22 tires/hubs/compound rings on all cars
 
   // Create articulated scene hierarchy
   const root = new THREE.Group();
@@ -946,37 +1026,109 @@ function buildRiggedTemplateFromGltf(gltf: GLTF): BuiltRB22Template {
 
   // Pass 4: split triangles into the exact articulated node groups
   const frontDiscIdx = new Set<number>();
+  let separatedDrsPivot: THREE.Group | null = null;
 
   for (const raw of extracted) {
     const p = raw.positions;
+    const rawNameLower = (raw.name || '').toLowerCase();
+    const matNameLower = (raw.material?.name || '').toLowerCase();
+    const szX = raw.maxX - raw.minX;
+    const szY = raw.maxY - raw.minY;
+    const szZ = raw.maxZ - raw.minZ;
 
-    // 4a. Wheels & brake discs (un-rotated by -wheelCamberRad so rotation.x spins dead-true!)
+    // 4a-0. Remove yellow T-cam pod sitting on top of the roof scoop (Object_24.001 / redbull_color.001)
+    const isRoofScoopYellowPod =
+      rawNameLower.includes('object_24') ||
+      matNameLower.includes('redbull_color') ||
+      (raw.cy > carMaxY - 0.08 &&
+        szY < 0.12 &&
+        szX < 0.42 &&
+        szZ < 0.35 &&
+        Math.abs(raw.cx) < 0.10 &&
+        raw.cz < 0.0 &&
+        raw.cz > carMinZ + 1.0);
+    if (isRoofScoopYellowPod) {
+      continue;
+    }
+
+    // 4a. Skip RB22 tires, wheel hubs, and brake discs — replaced by our procedural wheels on all cars
     if (raw.matKind === 'tire' || raw.matKind === 'wheel_hub' || raw.matKind === 'disc') {
-      const buckets: Record<QuadKey, number[]> = { fl: [], fr: [], rl: [], rr: [] };
-      for (let t = 0; t < raw.triCount; t++) {
-        const o = t * 9;
-        const cx = (p[o] + p[o + 3] + p[o + 6]) / 3;
-        const cz = (p[o + 2] + p[o + 5] + p[o + 8]) / 3;
-        const key: QuadKey = cz >= 0 ? (cx >= 0 ? 'fl' : 'fr') : (cx >= 0 ? 'rl' : 'rr');
-        buckets[key].push(t);
-      }
-      (['fl', 'fr', 'rl', 'rr'] as QuadKey[]).forEach((k) => {
-        const idxs = buckets[k];
-        if (!idxs.length) return;
-        const wc = wheelCenters[k];
-        const geo = buildGeometrySubset(raw, idxs, wc.x, wc.y, wc.z, -wheelCamberRad[k]);
-        if (!geo) return;
-        const suffix = raw.matKind === 'disc' ? `disc_${k}` : `wheel_${k}_${raw.matKind}`;
-        const m = makeMesh(geo, raw.material, suffix);
-        m.userData.rb22MatKind = raw.matKind;
-        m.userData.rb22WheelQuad = k;
-        if (raw.matKind === 'disc') {
-          discParents[k].add(m);
-          if (k === 'fl' || k === 'fr') frontDiscIdx.add(m.id);
-        } else {
-          wheelGroups[k].add(m);
+      continue;
+    }
+
+    // 4a-1. Auto-detect compact front-left & front-right wheel drums and mount them inside steer knuckles
+    const isCompactDrum =
+      szX > 0.08 && szX < 0.38 && szY > 0.25 && szY < 0.65 && szZ > 0.25 && szZ < 0.65;
+    if (isCompactDrum) {
+      const distFL = Math.hypot(raw.cy - wheelCenters.fl.y, raw.cz - wheelCenters.fl.z);
+      const distFR = Math.hypot(raw.cy - wheelCenters.fr.y, raw.cz - wheelCenters.fr.z);
+      if (raw.cx > 0.35 && distFL < 0.28) {
+        const idxs = Array.from({ length: raw.triCount }, (_, i) => i);
+        const geo = buildGeometrySubset(raw, idxs, raw.cx, raw.cy, raw.cz);
+        if (geo) {
+          const drumGroup = new THREE.Group();
+          drumGroup.name = 'drum_fl_centered';
+          drumGroup.position.set(
+            raw.cx - wheelCenters.fl.x,
+            raw.cy - wheelCenters.fl.y,
+            raw.cz - wheelCenters.fl.z
+          );
+          const dm = makeMesh(geo, raw.material, `drum_fl_${raw.name}`);
+          dm.userData.rb22MatKind = raw.matKind;
+          drumGroup.add(dm);
+          steerFL.add(drumGroup);
         }
-      });
+        continue;
+      }
+      if (raw.cx < -0.35 && distFR < 0.28) {
+        const idxs = Array.from({ length: raw.triCount }, (_, i) => i);
+        const geo = buildGeometrySubset(raw, idxs, raw.cx, raw.cy, raw.cz);
+        if (geo) {
+          const drumGroup = new THREE.Group();
+          drumGroup.name = 'drum_fr_centered';
+          drumGroup.position.set(
+            raw.cx - wheelCenters.fr.x,
+            raw.cy - wheelCenters.fr.y,
+            raw.cz - wheelCenters.fr.z
+          );
+          const dm = makeMesh(geo, raw.material, `drum_fr_${raw.name}`);
+          dm.userData.rb22MatKind = raw.matKind;
+          drumGroup.add(dm);
+          steerFR.add(drumGroup);
+        }
+        continue;
+      }
+    }
+
+    // 4a-2. Auto-detect separated rear wing DRS flap (rear-top elevated wide mesh, e.g. Object_8.003)
+    const isSeparatedRearFlap =
+      raw.matKind !== 'rear_light' &&
+      raw.matKind !== 'mirror' &&
+      szX > 0.65 &&
+      szY < 0.42 &&
+      szZ < 0.65 &&
+      raw.cz < carMinZ + 0.85 &&
+      raw.cy > carMaxY - 0.55;
+    if (isSeparatedRearFlap) {
+      const hingeX = raw.cx;
+      const hingeY = raw.maxY;
+      const hingeZ = raw.minZ;
+      if (!separatedDrsPivot) {
+        separatedDrsPivot = new THREE.Group();
+        separatedDrsPivot.name = 'DRS_Flap_Pivot';
+        separatedDrsPivot.position.set(hingeX, hingeY, hingeZ);
+        root.add(separatedDrsPivot);
+      }
+      const px = separatedDrsPivot.position.x;
+      const py = separatedDrsPivot.position.y;
+      const pz = separatedDrsPivot.position.z;
+      const idxs = Array.from({ length: raw.triCount }, (_, i) => i);
+      const geo = buildGeometrySubset(raw, idxs, px, py, pz);
+      if (geo) {
+        const fm = makeMesh(geo, raw.material, `drs_flap_${raw.name}`);
+        fm.userData.rb22MatKind = raw.matKind;
+        separatedDrsPivot.add(fm);
+      }
       continue;
     }
 
@@ -1093,108 +1245,28 @@ function buildRiggedTemplateFromGltf(gltf: GLTF): BuiltRB22Template {
     addPart(bBody, chassisGroup, 0, 0, 0, 'chassis');
   }
 
-  // Attach subtle outer-sidewall compound stripe ring markers inside all 4 spinning wheel groups
-  const placeholderRingMat = new THREE.MeshStandardMaterial({ color: COMPOUND_COLOR.soft, roughness: 0.48, metalness: 0.08 });
-  const frontOffsetX = Math.max(0.14, wheelLocalOuterX.fl - 0.008);
-  const rearOffsetX = Math.max(0.16, wheelLocalOuterX.rl - 0.008);
-
-  const addCompoundRing = (parent: THREE.Group, geo: THREE.TorusGeometry, xOffset: number, label: string) => {
-    const ring = new THREE.Mesh(geo, placeholderRingMat);
-    ring.name = label;
-    ring.position.set(xOffset, 0, 0);
-    ring.userData.isCompoundRing = true;
-    parent.add(ring);
-  };
-  addCompoundRing(wheelFL, sharedFrontStripeGeo, frontOffsetX, 'compound_ring_fl');
-  addCompoundRing(wheelFR, sharedFrontStripeGeo, -frontOffsetX, 'compound_ring_fr');
-  addCompoundRing(wheelRL, sharedRearStripeGeo, rearOffsetX, 'compound_ring_rl');
-  addCompoundRing(wheelRR, sharedRearStripeGeo, -rearOffsetX, 'compound_ring_rr');
+  if (separatedDrsPivot) {
+    root.userData.drsBuilt = true;
+  }
 
   const localLcdOffset = lcdLocalPos
     ? lcdLocalPos.clone().sub(swPivot).add(new THREE.Vector3(0, 0, -0.0035))
     : null;
 
-  // Build stripped AI RB22 template: removes Object_15..Object_29 + cockpit steering wheel,
-  // skips aero splitting to cut draw calls drastically, keeps wheels rotatable & lightweight.
-  const aiRoot = new THREE.Group();
-  aiRoot.name = 'rb22_ai_root';
-  const aiChassis = new THREE.Group();
-  aiChassis.name = 'ai_chassis';
-  aiRoot.add(aiChassis);
-  const aiWheelFL = new THREE.Group();
-  aiWheelFL.name = 'wheel_fl';
-  aiWheelFL.position.copy(wheelCenters.fl);
-  const aiWheelFR = new THREE.Group();
-  aiWheelFR.name = 'wheel_fr';
-  aiWheelFR.position.copy(wheelCenters.fr);
-  const aiWheelRL = new THREE.Group();
-  aiWheelRL.name = 'wheel_rl';
-  aiWheelRL.position.copy(wheelCenters.rl);
-  const aiWheelRR = new THREE.Group();
-  aiWheelRR.name = 'wheel_rr';
-  aiWheelRR.position.copy(wheelCenters.rr);
-  aiRoot.add(aiWheelFL, aiWheelFR, aiWheelRL, aiWheelRR);
-  const aiWheelGroups: Record<QuadKey, THREE.Group> = {
-    fl: aiWheelFL,
-    fr: aiWheelFR,
-    rl: aiWheelRL,
-    rr: aiWheelRR,
-  };
-
-  for (const raw of extracted) {
-    if (isStrippedAIMeshName(raw.name, raw.matKind)) continue;
-    // Also skip tiny brake discs on AI cars (not visible at racing speed)
-    if (raw.matKind === 'disc') continue;
-    // Skip high-poly wheel hubs on AI cars (>22k tris inside dark rims)
-    if (raw.matKind === 'wheel_hub') continue;
-
-    if (raw.matKind === 'tire') {
-      const p = raw.positions;
-      const buckets: Record<QuadKey, number[]> = { fl: [], fr: [], rl: [], rr: [] };
-      for (let t = 0; t < raw.triCount; t++) {
-        const o = t * 9;
-        const cx = (p[o] + p[o + 3] + p[o + 6]) / 3;
-        const cz = (p[o + 2] + p[o + 5] + p[o + 8]) / 3;
-        const key: QuadKey = cz >= 0 ? (cx >= 0 ? 'fl' : 'fr') : (cx >= 0 ? 'rl' : 'rr');
-        buckets[key].push(t);
-      }
-      (['fl', 'fr', 'rl', 'rr'] as QuadKey[]).forEach((k) => {
-        const idxs = buckets[k];
-        if (!idxs.length) return;
-        const wc = wheelCenters[k];
-        const geo = buildGeometrySubset(raw, idxs, wc.x, wc.y, wc.z, -wheelCamberRad[k]);
-        if (!geo) return;
-        const m = makeMesh(geo, raw.material, `ai_wheel_${k}`);
-        m.castShadow = false;
-        m.receiveShadow = false;
-        m.userData.rb22MatKind = raw.matKind;
-        aiWheelGroups[k].add(m);
-      });
-      continue;
-    }
-
-    const idxs = Array.from({ length: raw.triCount }, (_, i) => i);
-    const geo = buildGeometrySubset(raw, idxs);
-    if (!geo) continue;
-    const m = makeMesh(geo, raw.material, `ai_${raw.name}`);
-    m.castShadow = false;
-    m.receiveShadow = false;
-    m.userData.rb22MatKind = raw.matKind;
-    aiChassis.add(m);
-  }
-
-  addCompoundRing(aiWheelFL, sharedFrontStripeGeo, frontOffsetX, 'compound_ring_fl');
-  addCompoundRing(aiWheelFR, sharedFrontStripeGeo, -frontOffsetX, 'compound_ring_fr');
-  addCompoundRing(aiWheelRL, sharedRearStripeGeo, rearOffsetX, 'compound_ring_rl');
-  addCompoundRing(aiWheelRR, sharedRearStripeGeo, -rearOffsetX, 'compound_ring_rr');
-
   return {
     scene: root,
-    aiScene: aiRoot,
     lcdLocalPos: localLcdOffset,
     lcdSize,
     lcdQuat,
     frontDiscIdx,
+    wheelCenters: {
+      fl: wheelCenters.fl.clone(),
+      fr: wheelCenters.fr.clone(),
+      rl: wheelCenters.rl.clone(),
+      rr: wheelCenters.rr.clone(),
+    },
+    frontWheelRadius,
+    rearWheelRadius,
   };
 }
 
@@ -1217,15 +1289,13 @@ export function preloadRB22Model(): Promise<BuiltRB22Template | null> {
       return null;
     }
 
+    const loader = new GLTFLoader();
     try {
       await MeshoptDecoder.ready;
-    } catch (err) {
-      console.warn('[RB22Loader] MeshoptDecoder init failed:', err);
-      return null;
+      loader.setMeshoptDecoder(MeshoptDecoder);
+    } catch {
+      // Cleaned float32 GLB loads cleanly without MeshoptDecoder
     }
-
-    const loader = new GLTFLoader();
-    loader.setMeshoptDecoder(MeshoptDecoder);
 
     const gltf = await new Promise<GLTF | null>((resolve) => {
       loader.load(
@@ -1233,7 +1303,7 @@ export function preloadRB22Model(): Promise<BuiltRB22Template | null> {
         (loaded) => resolve(loaded),
         undefined,
         (err) => {
-          console.warn('[RB22Loader] Failed to load rb22.glb:', err);
+          console.warn('[RB22Loader] Failed to load models/rb.glb:', err);
           resolve(null);
         }
       );
@@ -1242,7 +1312,7 @@ export function preloadRB22Model(): Promise<BuiltRB22Template | null> {
     if (!gltf) return null;
     try {
       const template = buildRiggedTemplateFromGltf(gltf);
-      // Run strictly ONCE on the player car template before compileAsync() and warm-up frames
+      // Run strictly ONCE at startup before compileAsync() and warm-up frames
       buildMovableDRSFlap(template.scene);
       cachedTemplate = template;
       return template;
@@ -1260,9 +1330,8 @@ export function getCachedRB22(): BuiltRB22Template | null {
 }
 
 /**
- * Instantiates a lightweight clone of the rigged rb22.glb with full team/custom
- * livery support, Pirelli compound stripes, HDR rear rain light & brake discs,
- * and an optional live cockpit digital LCD screen for hero cars.
+ * Instantiates a lightweight clone of the single cached cleaned rb22.glb template
+ * shared across Home/Garage showroom, Player car, Test Track, and all AI opponents.
  */
 export function createRB22InstanceFromGltf(
   template: BuiltRB22Template,
@@ -1277,7 +1346,7 @@ export function createRB22InstanceFromGltf(
 ): RB22CarInstance {
   const root = new THREE.Group();
   const isHeroCar = Boolean(options?.isHero);
-  const model = (isHeroCar ? template.scene : template.aiScene).clone(true);
+  const model = template.scene.clone(true);
   root.add(model);
 
   const primaryColor = new THREE.Color(team.primaryColor);
@@ -1369,7 +1438,7 @@ export function createRB22InstanceFromGltf(
     const firstMatName = (firstMat?.name || '').toLowerCase();
     const rawKind = (mesh.userData.rb22MatKind as MaterialKind | undefined) ??
       classifyMaterial(firstMat?.name || '');
-    const isRearLightMesh = rawKind === 'rear_light' || mesh.name.toLowerCase().includes('object_10') || firstMatName.includes('rear_light');
+    const isRearLightMesh = rawKind === 'rear_light' || firstMatName.includes('rear_light');
     const kind: MaterialKind = isRearLightMesh ? 'rear_light' : rawKind;
 
     // Hide Red Bull sponsor decals and #3 number on rival teams & custom liveries
@@ -1396,9 +1465,9 @@ export function createRB22InstanceFromGltf(
       // Ultra-fast MeshLambertMaterial path for ALL AI cars
       if (!isHeroCar) {
         if (matIsRearLight) {
-          const cloned = makeAISimpleMaterial(orig, new THREE.Color(0x3a0808), true);
-          cloned.emissive = new THREE.Color(0x000000);
-          cloned.emissiveIntensity = 0;
+          const cloned = makeAISimpleMaterial(orig, new THREE.Color(0xcc1111), true);
+          cloned.emissive = new THREE.Color(0x880000);
+          cloned.emissiveIntensity = 0.65;
           clonedMaterials.push(cloned);
           rearLightMats.push(cloned);
           matCache.set(orig, cloned);
@@ -1442,13 +1511,13 @@ export function createRB22InstanceFromGltf(
       // Per-car rear rain / brake light (Hero)
       if (matIsRearLight) {
         const cloned = upgradeToPhysicalMaterial(orig, {
-          overrideColor: new THREE.Color(0x3a0808),
+          overrideColor: new THREE.Color(0xcc1111),
           clearMap: true,
           roughness: 0.25,
           metalness: 0.0,
         });
-        cloned.emissive = new THREE.Color(0x000000);
-        cloned.emissiveIntensity = 0;
+        cloned.emissive = new THREE.Color(0x880000);
+        cloned.emissiveIntensity = 0.65;
         clonedMaterials.push(cloned);
         rearLightMats.push(cloned);
         matCache.set(orig, cloned);
@@ -1590,6 +1659,9 @@ export function createRB22InstanceFromGltf(
     clearLedMats,
     interiorObjects,
     tireCompoundMat,
+    wheelCenters: template.wheelCenters,
+    frontWheelRadius: template.frontWheelRadius,
+    rearWheelRadius: template.rearWheelRadius,
     clonedMaterials,
     dispose: () => {
       steeringScreen?.dispose();

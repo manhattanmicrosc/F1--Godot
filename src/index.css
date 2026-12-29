@@ -91,3 +91,100 @@
 .f1-scroll::-webkit-scrollbar-thumb:hover {
   background-color: rgba(255, 255, 255, 0.34);
 }
+
+/* Staggered Game Menu Entrance Animations (uses standalone `translate` so Tailwind `skew`/`scale` transforms are never overridden) */
+@keyframes uiSlideInLeft {
+  0% {
+    opacity: 0;
+    translate: -32px 0;
+  }
+  100% {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+@keyframes uiSlideInRight {
+  0% {
+    opacity: 0;
+    translate: 32px 0;
+  }
+  100% {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+@keyframes uiSlideInUp {
+  0% {
+    opacity: 0;
+    translate: 0 18px;
+  }
+  100% {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+.ui-enter-left {
+  animation: uiSlideInLeft 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ui-enter-right {
+  animation: uiSlideInRight 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ui-enter-up {
+  animation: uiSlideInUp 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ui-stagger-0 { animation-delay: 0ms; }
+.ui-stagger-1 { animation-delay: 55ms; }
+.ui-stagger-2 { animation-delay: 110ms; }
+.ui-stagger-3 { animation-delay: 165ms; }
+.ui-stagger-4 { animation-delay: 220ms; }
+.ui-stagger-5 { animation-delay: 275ms; }
+.ui-stagger-6 { animation-delay: 330ms; }
+.ui-stagger-7 { animation-delay: 385ms; }
+.ui-stagger-8 { animation-delay: 440ms; }
+.ui-stagger-9 { animation-delay: 495ms; }
+.ui-stagger-10 { animation-delay: 550ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-enter-left,
+  .ui-enter-right,
+  .ui-enter-up {
+    animation: none;
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+/* High-contrast keyboard / gamepad focus highlight (zero mouse required) */
+.ui-nav-focused {
+  outline: 2px solid #ffffff !important;
+  outline-offset: 2px !important;
+  box-shadow:
+    0 0 0 4px rgba(225, 6, 0, 0.92),
+    0 0 24px rgba(225, 6, 0, 0.55) !important;
+  position: relative;
+  z-index: 10;
+}
+
+input[type='range'].ui-nav-focused {
+  outline-offset: 6px !important;
+}
+
+input[type='range'].ui-nav-focused::-webkit-slider-thumb {
+  transform: scale(1.28);
+  background: #ff251f;
+  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.45), 0 0 12px rgba(225, 6, 0, 0.9);
+}
+
+input[type='range'].ui-nav-focused::-moz-range-thumb {
+  transform: scale(1.28);
+  background: #ff251f;
+  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.45), 0 0 12px rgba(225, 6, 0, 0.9);
+}
+
+

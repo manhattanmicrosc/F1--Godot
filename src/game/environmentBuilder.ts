@@ -263,7 +263,7 @@ function createLeafClusterTexture(maxAnisotropy: number, isPine: boolean): THREE
   return tex;
 }
 
-/** Full alpha-cutout tree silhouette texture for Mid-Distance crossed-plane billboards */
+/** Full alpha-cutout crossed-plane tree texture with baked crown-to-base lighting */
 function createBillboardTreeTexture(maxAnisotropy: number, isPine: boolean): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 256;
@@ -271,23 +271,36 @@ function createBillboardTreeTexture(maxAnisotropy: number, isPine: boolean): THR
   const ctx = c.getContext('2d')!;
   ctx.clearRect(0, 0, 256, 256);
 
-  // Trunk
-  ctx.fillStyle = '#4e3929';
+  // Shaded trunk (darker at ground root, warmer upper bark)
+  const trunkGrad = ctx.createLinearGradient(0, 256, 0, isPine ? 52 : 120);
+  trunkGrad.addColorStop(0, '#231710');
+  trunkGrad.addColorStop(0.55, '#463223');
+  trunkGrad.addColorStop(1, '#5e4330');
+  ctx.fillStyle = trunkGrad;
   ctx.beginPath();
-  ctx.moveTo(118, 256);
-  ctx.lineTo(138, 256);
+  ctx.moveTo(116, 256);
+  ctx.lineTo(140, 256);
   ctx.lineTo(132, isPine ? 52 : 120);
   ctx.lineTo(124, isPine ? 52 : 120);
   ctx.closePath();
   ctx.fill();
 
   if (isPine) {
-    // Tiered conifer boughs
-    for (let t = 0; t < 7; t++) {
-      const y = 30 + t * 26;
-      const halfW = 16 + t * 14.5;
-      const lum = 0.68 + (1 - t / 7) * 0.34;
-      ctx.fillStyle = `rgb(${Math.floor(148 * lum)},${Math.floor(194 * lum)},${Math.floor(132 * lum)})`;
+    // Tiered conifer boughs with baked bottom-dark / crown-sunlit shading
+    for (let t = 0; t < 8; t++) {
+      const y = 26 + t * 24;
+      const halfW = 16 + t * 14.0;
+      const baseLum = 0.44 + (1 - t / 8) * 0.62;
+      const r = Math.min(255, Math.floor(86 * baseLum));
+      const g = Math.min(255, Math.floor(142 * baseLum));
+      const b = Math.min(255, Math.floor(78 * baseLum));
+
+      const boughGrad = ctx.createLinearGradient(0, y - 24, 0, y + 26);
+      boughGrad.addColorStop(0, `rgb(${Math.min(255, Math.floor(r * 1.28))},${Math.min(255, Math.floor(g * 1.24))},${Math.min(255, Math.floor(b * 1.12))})`);
+      boughGrad.addColorStop(0.65, `rgb(${r},${g},${b})`);
+      boughGrad.addColorStop(1, `rgb(${Math.floor(r * 0.56)},${Math.floor(g * 0.6)},${Math.floor(b * 0.58)})`);
+
+      ctx.fillStyle = boughGrad;
       ctx.beginPath();
       ctx.moveTo(128, y - 24);
       ctx.lineTo(128 + halfW, y + 18);
@@ -299,24 +312,28 @@ function createBillboardTreeTexture(maxAnisotropy: number, isPine: boolean): THR
       ctx.fill();
     }
   } else {
-    // Broadleaf multi-lobe canopy
+    // Broadleaf multi-lobe canopy with dark inner shadow & sunlit upper crown
     const puffs = [
-      [128, 86, 56],
-      [88, 114, 46],
-      [168, 112, 46],
-      [108, 66, 40],
-      [152, 68, 42],
-      [128, 128, 52],
+      [128, 134, 56, 0.56],
+      [88, 118, 48, 0.68],
+      [168, 118, 48, 0.72],
+      [128, 92, 58, 0.88],
+      [104, 68, 42, 1.02],
+      [150, 68, 42, 1.06],
     ];
     for (let p = 0; p < puffs.length; p++) {
-      const [px, py, rad] = puffs[p];
-      for (let i = 0; i < 24; i++) {
+      const [px, py, rad, puffLum] = puffs[p];
+      for (let i = 0; i < 28; i++) {
         const a = seededRand(p * 31 + i * 3.7) * Math.PI * 2;
-        const r = seededRand(p * 17 + i * 5.9) * rad * 0.78;
+        const distNorm = seededRand(p * 17 + i * 5.9);
+        const r = distNorm * rad * 0.82;
         const lx = px + Math.cos(a) * r;
         const ly = py + Math.sin(a) * r;
-        const lum = 0.72 + (1 - ly / 200) * 0.28 + (seededRand(i * 13.1) - 0.5) * 0.16;
-        ctx.fillStyle = `rgb(${Math.min(255, Math.floor(172 * lum))},${Math.min(255, Math.floor(212 * lum))},${Math.min(255, Math.floor(142 * lum))})`;
+        const heightLight = 0.62 + (1 - ly / 200) * 0.52;
+        const radialLight = 0.78 + distNorm * 0.28;
+        const jitter = (seededRand(i * 13.1 + p) - 0.5) * 0.16;
+        const lum = puffLum * heightLight * radialLight + jitter;
+        ctx.fillStyle = `rgb(${Math.min(255, Math.max(20, Math.floor(112 * lum)))},${Math.min(255, Math.max(30, Math.floor(164 * lum)))},${Math.min(255, Math.max(18, Math.floor(86 * lum)))})`;
         ctx.beginPath();
         ctx.ellipse(lx, ly, 15 + seededRand(i) * 10, 11 + seededRand(i * 2) * 8, a, 0, Math.PI * 2);
         ctx.fill();
@@ -1291,44 +1308,33 @@ export function buildCircuitEnvironment(
   placeGrandstand(0.86, 1, 54, 24);
 
   /* ------------------------------------------------------------------------ */
-  /* 5. Hybrid 3-Tier Trackside Trees (InstancedMesh + LOD) OR Villas         */
+  /* 5. Single-Draw-Call Crossed-Plane Image Billboard Trees ("X-Trees")      */
   /* ------------------------------------------------------------------------ */
-  const treeTargetCount = quality === 'low' ? 110 : quality === 'medium' ? 230 : 380;
+  // Only 4 triangles per tree merged in 1 THREE.InstancedMesh (alphaTest: 0.5, no transparent sorting)
+  const treeTargetCount = quality === 'low' ? 420 : quality === 'medium' ? 950 : 1550;
 
   if (def.environmentType !== 'harbour') {
     const isPine = def.environmentType === 'forest';
-    const leafTex = trackD(createLeafClusterTexture(maxAnisotropy, isPine));
     const billboardTex = trackD(createBillboardTreeTexture(maxAnisotropy, isPine));
     const treelineTex = trackD(createTreelineBackdropTexture(maxAnisotropy, isPine));
 
-    // Shared Near foliage geometry (crossed alpha-tested foliage cards)
-    const foliageCardsGeo = trackD(createFoliageCardClusterGeometry(isPine));
-    // Shared Far geometry (2 intersecting vertical billboard planes)
+    // Single shared crossed-plane geometry (2 intersecting vertical planes = 4 triangles)
     const billboardGeo = trackD(createCrossedBillboardGeometry());
 
-    const foliageMat = trackD(
-      new THREE.MeshStandardMaterial({
-        map: leafTex,
-        alphaTest: 0.5,
-        side: THREE.DoubleSide,
-        roughness: 0.82,
-        metalness: 0.0,
-      })
-    );
+    // Baked lighting texture + cheap MeshLambertMaterial + alphaTest: 0.5 (never transparent: true)
     const billboardMat = trackD(
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshLambertMaterial({
         map: billboardTex,
         alphaTest: 0.5,
+        transparent: false,
         side: THREE.DoubleSide,
-        roughness: 0.86,
-        metalness: 0.0,
       })
     );
 
     const basePalette =
       def.environmentType === 'sunset'
-        ? [0x5d7244, 0x728046, 0x827646, 0x4c603a]
-        : [0x476b3e, 0x577c48, 0x3b5c34, 0x678a50];
+        ? [0xb8c49a, 0xcad0a2, 0xd4c89e, 0xa8b890]
+        : [0xa6c49e, 0xb8d2a8, 0x9ab892, 0xc2d8ae];
 
     // Precompute pit complex center so trees never grow inside garages/grandstands
     track.sampleAtS(def.pitBoxS, sfSample);
@@ -1393,8 +1399,7 @@ export function buildCircuitEnvironment(
       placed++;
     }
 
-    // Strictly 2 THREE.InstancedMesh draw calls (near + far) with ZERO THREE.LOD wrappers
-    // and ALL tree shadows killed for rock-solid Intel HD Graphics 5500 performance!
+    // Strictly 1 THREE.InstancedMesh draw call for ALL trackside X-trees (zero LOD wrappers, zero shadows)
     const allTrees: TreeEntry[] = [];
     cells.forEach((cell) => {
       for (let i = 0; i < cell.trees.length; i++) {
@@ -1402,62 +1407,27 @@ export function buildCircuitEnvironment(
       }
     });
 
-    const nearTrees: TreeEntry[] = [];
-    const farTrees: TreeEntry[] = [];
-    for (let i = 0; i < allTrees.length; i++) {
-      const t = allTrees[i];
-      // Near tier (~0-130m from track edge) vs Far tier (outer perimeter)
-      if (isPointClearOfRoadAndPit(track, t.x, t.z, halfW + runoffW + 95)) {
-        farTrees.push(t);
-      } else {
-        nearTrees.push(t);
-      }
-    }
-
-    if (nearTrees.length > 0) {
-      const nearInst = new THREE.InstancedMesh(foliageCardsGeo, foliageMat, nearTrees.length);
-      nearInst.castShadow = false;
-      nearInst.receiveShadow = false;
-      nearInst.frustumCulled = false;
-      for (let i = 0; i < nearTrees.length; i++) {
-        const t = nearTrees[i];
-        dummy.position.set(t.x, t.y + (isPine ? 7.6 : 7.2) * t.scale, t.z);
-        dummy.rotation.set(t.lean * 0.4, t.rotY, -t.lean * 0.4);
-        dummy.scale.set(t.scale, t.scale, t.scale);
-        dummy.updateMatrix();
-        nearInst.setMatrixAt(i, dummy.matrix);
-
-        colorTmp.setHex(t.colorHex);
-        colorTmp.offsetHSL(t.hueJitter * 0.25, 0.02, t.hueJitter);
-        nearInst.setColorAt(i, colorTmp);
-      }
-      nearInst.instanceMatrix.needsUpdate = true;
-      if (nearInst.instanceColor) nearInst.instanceColor.needsUpdate = true;
-      nearInst.computeBoundingSphere();
-      group.add(nearInst);
-    }
-
-    if (farTrees.length > 0) {
-      const farInst = new THREE.InstancedMesh(billboardGeo, billboardMat, farTrees.length);
-      farInst.castShadow = false;
-      farInst.receiveShadow = false;
-      farInst.frustumCulled = false;
-      for (let i = 0; i < farTrees.length; i++) {
-        const t = farTrees[i];
+    if (allTrees.length > 0) {
+      const treeInst = new THREE.InstancedMesh(billboardGeo, billboardMat, allTrees.length);
+      treeInst.castShadow = false;
+      treeInst.receiveShadow = false;
+      treeInst.frustumCulled = false;
+      for (let i = 0; i < allTrees.length; i++) {
+        const t = allTrees[i];
         dummy.position.set(t.x, t.y - 0.15, t.z);
-        dummy.rotation.set(0, t.rotY, 0);
-        dummy.scale.set(t.scale * 1.04, t.scale, t.scale * 1.04);
+        dummy.rotation.set(t.lean * 0.25, t.rotY, -t.lean * 0.25);
+        dummy.scale.set(t.scale * 1.05, t.scale, t.scale * 1.05);
         dummy.updateMatrix();
-        farInst.setMatrixAt(i, dummy.matrix);
+        treeInst.setMatrixAt(i, dummy.matrix);
 
         colorTmp.setHex(t.colorHex);
-        colorTmp.offsetHSL(t.hueJitter * 0.25, 0.02, t.hueJitter);
-        farInst.setColorAt(i, colorTmp);
+        colorTmp.offsetHSL(t.hueJitter * 0.2, 0.02, t.hueJitter * 0.65);
+        treeInst.setColorAt(i, colorTmp);
       }
-      farInst.instanceMatrix.needsUpdate = true;
-      if (farInst.instanceColor) farInst.instanceColor.needsUpdate = true;
-      farInst.computeBoundingSphere();
-      group.add(farInst);
+      treeInst.instanceMatrix.needsUpdate = true;
+      if (treeInst.instanceColor) treeInst.instanceColor.needsUpdate = true;
+      treeInst.computeBoundingSphere();
+      group.add(treeInst);
     }
 
     // Tier 3 — Far Horizon (150m+): low-cost perimeter forest backdrop ring

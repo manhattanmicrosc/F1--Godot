@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Flag,
   Home,
@@ -76,27 +76,6 @@ export function PauseMenu({
 }: PauseMenuProps) {
   const [tab, setTab] = useState<PauseTab>('map');
 
-  useEffect(() => {
-    if (disabledKeys) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.code === 'ArrowRight') {
-        e.preventDefault();
-        setTab((cur) => {
-          const idx = PAUSE_TABS.findIndex((t) => t.id === cur);
-          return PAUSE_TABS[(idx + 1) % PAUSE_TABS.length].id;
-        });
-      } else if (e.code === 'ArrowLeft') {
-        e.preventDefault();
-        setTab((cur) => {
-          const idx = PAUSE_TABS.findIndex((t) => t.id === cur);
-          return PAUSE_TABS[(idx - 1 + PAUSE_TABS.length) % PAUSE_TABS.length].id;
-        });
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [disabledKeys]);
-
   const mapData = useMemo(() => {
     if (trackOutline.length < 2) return null;
     let minX = Infinity;
@@ -141,7 +120,7 @@ export function PauseMenu({
           ? 'TIME TRIAL'
           : sessionMode === 'testing'
             ? 'TESTING GROUND'
-            : 'GRAND PRIX';
+            : 'RACE';
 
   const weatherMeta =
     WEATHER_OPTIONS.find((w) => w.id === activeWeather) ?? WEATHER_OPTIONS[0];
@@ -150,6 +129,8 @@ export function PauseMenu({
 
   return (
     <div
+      data-ui-scope={disabledKeys ? undefined : 'true'}
+      data-ui-priority="40"
       className="fixed inset-0 z-30 flex flex-col justify-between overflow-hidden text-zinc-100 select-none"
       style={{
         background:
@@ -160,7 +141,7 @@ export function PauseMenu({
       <div className="border-b border-white/12 bg-black/45 px-5 pt-4 sm:px-10 sm:pt-6">
         <div className="mx-auto max-w-6xl">
           <div className="flex flex-wrap items-end justify-between gap-4 pb-4">
-            <div className="min-w-0">
+            <div className="ui-enter-left ui-stagger-0 min-w-0">
               <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.26em] text-[#e10600]">
                 <span className="inline-block h-2 w-6 -skew-x-12 bg-[#e10600]" />
                 <span>{sessionLabel}</span>
@@ -172,11 +153,11 @@ export function PauseMenu({
               </h2>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="ui-enter-right ui-stagger-1 flex flex-wrap items-center gap-2">
               {telemetry && sessionMode !== 'testing' && (
                 <div className="flex items-stretch overflow-hidden rounded-sm border border-white/15 bg-[#0b0e14]">
                   <div className="bg-[#e10600] px-3 py-1.5 font-display text-lg font-black leading-none text-white">
-                    {telemetry.disqualified ? 'DSQ' : `P${telemetry.position}`}
+                    {telemetry.disqualified ? 'OUT' : `P${telemetry.position}`}
                   </div>
                   <div className="flex items-center gap-2.5 px-3 py-1 font-mono-num text-xs font-bold text-zinc-200">
                     <span>
@@ -199,6 +180,8 @@ export function PauseMenu({
 
               <button
                 type="button"
+                data-ui-back="true"
+                data-ui-autofocus="true"
                 onClick={onResume}
                 className="flex items-center gap-1.5 rounded-sm border border-white/25 bg-white/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-white transition hover:border-white/50 hover:bg-white/20"
               >
@@ -212,14 +195,14 @@ export function PauseMenu({
 
           {/* Horizontal GTA Navigation Tabs */}
           <div className="flex items-center gap-1 overflow-x-auto">
-            {PAUSE_TABS.map(({ id, label, icon: Icon }) => {
+            {PAUSE_TABS.map(({ id, label, icon: Icon }, tabIdx) => {
               const active = tab === id;
               return (
                 <button
                   key={id}
                   type="button"
                   onClick={() => setTab(id)}
-                  className={`flex items-center gap-2 whitespace-nowrap border-b-[3px] px-4 py-2.5 text-xs font-extrabold uppercase tracking-[0.18em] transition ${
+                  className={`ui-enter-left ui-stagger-${tabIdx + 1} flex items-center gap-2 whitespace-nowrap border-b-[3px] px-4 py-2.5 text-xs font-extrabold uppercase tracking-[0.18em] transition ${
                     active
                       ? 'border-[#e10600] bg-white/[0.06] text-white'
                       : 'border-transparent text-zinc-400 hover:bg-white/[0.03] hover:text-zinc-200'
@@ -240,7 +223,7 @@ export function PauseMenu({
           {/* Primary Tab Panel */}
           <div className="min-w-0">
             {tab === 'map' && (
-              <div className="flex flex-col gap-4">
+              <div className="ui-enter-left ui-stagger-1 flex flex-col gap-4">
                 <div className="relative overflow-hidden rounded-sm border border-white/15 bg-[#090c12]/92 p-4">
                   <div className="mb-2 flex items-center justify-between">
                     <div className="text-[10px] font-bold uppercase tracking-[0.18em] text-zinc-400">
@@ -353,11 +336,11 @@ export function PauseMenu({
                         }`}
                       >
                         {telemetry.disqualified
-                          ? 'BLACK FLAG DSQ'
+                          ? 'DISQUALIFIED'
                           : telemetry.penaltySec > 0
-                            ? `+${telemetry.penaltySec}s PEN`
+                            ? `+${telemetry.penaltySec}s Penalty`
                             : telemetry.trackWarnings > 0
-                              ? `${telemetry.trackWarnings} WARN`
+                              ? `${telemetry.trackWarnings} Warning${telemetry.trackWarnings === 1 ? '' : 's'}`
                               : 'CLEAN'}
                       </div>
                     </div>
@@ -367,7 +350,7 @@ export function PauseMenu({
             )}
 
             {tab === 'settings' && (
-              <div className="space-y-3 rounded-sm border border-white/15 bg-[#090c12]/92 p-5">
+              <div className="ui-enter-left ui-stagger-1 space-y-3 rounded-sm border border-white/15 bg-[#090c12]/92 p-5">
                 <div className="mb-2 text-xs font-extrabold uppercase tracking-[0.18em] text-white">
                   Quick Preferences
                 </div>
@@ -380,22 +363,22 @@ export function PauseMenu({
                     </span>
                     <span className="text-[9px] font-semibold uppercase tracking-[0.1em] text-zinc-500">
                       {settings.defaultCamera === 'fpp' || settings.defaultCamera === 'halo'
-                        ? 'FPP · Steering Wheel Telemetry'
-                        : 'TPP · 2D Speedometer'}
+                        ? 'Cockpit · Wheel Display'
+                        : 'Chase · Speedometer'}
                     </span>
                   </div>
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     {(
                       [
                         {
-                          label: 'FPP · Cockpit',
+                          label: 'Cockpit View',
                           items: [
                             { id: 'halo' as CameraMode, label: 'Halo View' },
                             { id: 'fpp' as CameraMode, label: 'Driver Cockpit' },
                           ],
                         },
                         {
-                          label: 'TPP · Chase',
+                          label: 'Chase View',
                           items: [
                             { id: 'tpp_near' as CameraMode, label: 'Near Chase' },
                             { id: 'tpp_far' as CameraMode, label: 'Long Chase' },
@@ -645,28 +628,6 @@ export function PauseMenu({
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between border-b border-white/10 pb-3">
-                  <div>
-                    <div className="text-xs font-bold uppercase tracking-wide text-zinc-100">
-                      Live FPS Counter
-                    </div>
-                    <div className="text-[11px] text-zinc-400">
-                      Show frame rate & frame time (ms) in the HUD
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => onUpdateSettings({ ...settings, showFps: !settings.showFps })}
-                    className={`rounded-sm border px-3.5 py-1 text-[10px] font-bold uppercase tracking-[0.12em] transition ${
-                      settings.showFps
-                        ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-200'
-                        : 'border-white/15 text-zinc-400 hover:border-white/35'
-                    }`}
-                  >
-                    {settings.showFps ? 'On' : 'Off'}
-                  </button>
-                </div>
-
                 <div className="flex items-center justify-between pt-1">
                   <div>
                     <div className="text-xs font-bold uppercase tracking-wide text-zinc-100">
@@ -692,9 +653,9 @@ export function PauseMenu({
             )}
 
             {tab === 'session' && (
-              <div className="overflow-hidden rounded-sm border border-white/15 bg-[#090c12]/92">
+              <div className="ui-enter-left ui-stagger-1 overflow-hidden rounded-sm border border-white/15 bg-[#090c12]/92">
                 <div className="border-b border-white/10 px-4 py-2.5 text-[10px] font-extrabold uppercase tracking-[0.18em] text-zinc-300">
-                  Live Classification
+                  Race Standings
                 </div>
                 <div className="divide-y divide-white/[0.06]">
                   {(telemetry?.standings ?? []).slice(0, 12).map((row) => (
@@ -706,7 +667,7 @@ export function PauseMenu({
                     >
                       <div className="flex items-center gap-3">
                         <span className="w-7 font-mono-num text-[11px] font-bold text-zinc-400">
-                          {row.disqualified ? 'DSQ' : `P${row.position}`}
+                          {row.disqualified ? 'OUT' : `P${row.position}`}
                         </span>
                         <span
                           className="h-3 w-1 rounded-sm"
@@ -725,7 +686,7 @@ export function PauseMenu({
                           {TIRE_SPECS[row.tire].short}
                         </span>
                         {row.disqualified ? (
-                          <span className="font-bold text-[#ff2a22]">DSQ</span>
+                          <span className="font-bold text-[#ff2a22]">OUT</span>
                         ) : row.position === 1 ? (
                           <span className="text-zinc-400">LEADER</span>
                         ) : (
@@ -741,13 +702,13 @@ export function PauseMenu({
 
           {/* Right-Hand GTA Action Column */}
           <div className="flex flex-col gap-2">
-            <div className="mb-1 text-[10px] font-extrabold uppercase tracking-[0.2em] text-zinc-400">
+            <div className="ui-enter-right ui-stagger-1 mb-1 text-[10px] font-extrabold uppercase tracking-[0.2em] text-zinc-400">
               Actions
             </div>
             <button
               type="button"
               onClick={onResume}
-              className="group flex items-center justify-between rounded-sm bg-[#e10600] px-4 py-3 text-left text-xs font-black uppercase tracking-[0.18em] text-white transition hover:bg-[#ff1e14]"
+              className="ui-enter-right ui-stagger-2 group flex items-center justify-between rounded-sm bg-[#e10600] px-4 py-3 text-left text-xs font-black uppercase tracking-[0.18em] text-white transition hover:bg-[#ff1e14]"
             >
               <span className="flex items-center gap-2.5">
                 <Play className="h-4 w-4 fill-current" />
@@ -762,7 +723,7 @@ export function PauseMenu({
               <button
                 type="button"
                 onClick={onResetTimeTrialLap}
-                className="flex items-center justify-between rounded-sm border border-sky-400/50 bg-sky-500/15 px-4 py-2.5 text-left text-xs font-bold uppercase tracking-[0.16em] text-sky-100 transition hover:bg-sky-500/25"
+                className="ui-enter-right ui-stagger-3 flex items-center justify-between rounded-sm border border-sky-400/50 bg-sky-500/15 px-4 py-2.5 text-left text-xs font-bold uppercase tracking-[0.16em] text-sky-100 transition hover:bg-sky-500/25"
               >
                 <span className="flex items-center gap-2.5">
                   <RotateCcw className="h-3.5 w-3.5" />
@@ -777,7 +738,7 @@ export function PauseMenu({
             <button
               type="button"
               onClick={onRestart}
-              className="flex items-center gap-2.5 rounded-sm border border-white/15 bg-white/[0.05] px-4 py-2.5 text-left text-xs font-bold uppercase tracking-[0.16em] text-zinc-100 transition hover:border-white/40 hover:bg-white/[0.12]"
+              className="ui-enter-right ui-stagger-3 flex items-center gap-2.5 rounded-sm border border-white/15 bg-white/[0.05] px-4 py-2.5 text-left text-xs font-bold uppercase tracking-[0.16em] text-zinc-100 transition hover:border-white/40 hover:bg-white/[0.12]"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               <span>Restart Session</span>
@@ -786,7 +747,7 @@ export function PauseMenu({
             <button
               type="button"
               onClick={onOpenSetup}
-              className="flex items-center gap-2.5 rounded-sm border border-white/15 bg-white/[0.05] px-4 py-2.5 text-left text-xs font-bold uppercase tracking-[0.16em] text-zinc-100 transition hover:border-white/40 hover:bg-white/[0.12]"
+              className="ui-enter-right ui-stagger-4 flex items-center gap-2.5 rounded-sm border border-white/15 bg-white/[0.05] px-4 py-2.5 text-left text-xs font-bold uppercase tracking-[0.16em] text-zinc-100 transition hover:border-white/40 hover:bg-white/[0.12]"
             >
               <Settings2 className="h-3.5 w-3.5" />
               <span>All Settings</span>
@@ -796,7 +757,7 @@ export function PauseMenu({
               <button
                 type="button"
                 onClick={onFinishSession}
-                className="flex items-center gap-2.5 rounded-sm border border-amber-400/50 bg-amber-500/15 px-4 py-2.5 text-left text-xs font-bold uppercase tracking-[0.16em] text-amber-100 transition hover:bg-amber-500/25"
+                className="ui-enter-right ui-stagger-5 flex items-center gap-2.5 rounded-sm border border-amber-400/50 bg-amber-500/15 px-4 py-2.5 text-left text-xs font-bold uppercase tracking-[0.16em] text-amber-100 transition hover:bg-amber-500/25"
               >
                 <Flag className="h-3.5 w-3.5" />
                 <span>End Session</span>
@@ -806,7 +767,7 @@ export function PauseMenu({
             <button
               type="button"
               onClick={onReturnMenu}
-              className="mt-2 flex items-center gap-2.5 rounded-sm border border-white/10 bg-black/35 px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-[0.16em] text-zinc-400 transition hover:border-white/35 hover:text-white"
+              className="ui-enter-right ui-stagger-6 mt-2 flex items-center gap-2.5 rounded-sm border border-white/10 bg-black/35 px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-[0.16em] text-zinc-400 transition hover:border-white/35 hover:text-white"
             >
               <Home className="h-3.5 w-3.5" />
               <span>Return to Menu</span>
@@ -826,9 +787,6 @@ export function PauseMenu({
               <strong className="font-mono-num text-white">← →</strong> Switch Tab
             </span>
           </div>
-          <span className="font-mono-num text-zinc-500">
-            {telemetry ? `${telemetry.fps} FPS` : ''}
-          </span>
         </div>
       </div>
     </div>

@@ -2173,14 +2173,49 @@ export function buildF1Car(
       return;
     }
     rb22Rig = instance;
-    // Hide procedural chassis, wheels & steering wheel while keeping ground contact shadowMesh
+    // Keep procedural chassis & steering wheel permanently hidden; show only wheels + real rb.glb
     for (const child of [...bodyGroup.children]) {
       child.visible = false;
     }
-    flPivot.visible = false;
-    frPivot.visible = false;
-    rlWheel.visible = false;
-    rrWheel.visible = false;
+    bodyGroup.visible = true;
+        const wc = instance.wheelCenters;
+
+    // 1. Force exact Left/Right symmetry so FL==FR and RL==RR in X, Y, Z
+    const frontZ = (wc.fl.z + wc.fr.z) * 0.5;
+    const rearZ = (wc.rl.z + wc.rr.z) * 0.5;
+    const hubY = Math.max(0.32, Math.min(0.39, (wc.fl.y + wc.fr.y + wc.rl.y + wc.rr.y) * 0.25));
+
+    // 2. Align outer tire walls cleanly (compensate for 0.33m front vs 0.42m rear tire widths)
+    const baseTrackX = Math.max(
+      (Math.abs(wc.fl.x) + Math.abs(wc.fr.x)) * 0.5,
+      (Math.abs(wc.rl.x) + Math.abs(wc.rr.x)) * 0.5
+    );
+    const frontTrackX = baseTrackX + 0.045; // Shifts narrower 0.33m front tire outward so outer faces align
+    const rearTrackX = baseTrackX;          // Wider 0.42m rear tire sits cleanly outside rear drum
+
+    // 3. Unified tire outer radius so all 4 tires sit level on y = 0 ground
+    const fScale = hubY / 0.36;
+    const rScale = hubY / 0.365;
+
+    flPivot.visible = true;
+    frPivot.visible = true;
+    rlWheel.visible = true;
+    rrWheel.visible = true;
+
+    flWheel.scale.setScalar(fScale);
+    frWheel.scale.setScalar(fScale);
+    rlWheel.scale.setScalar(rScale);
+    rrWheel.scale.setScalar(rScale);
+
+    flPivot.position.set(frontTrackX, hubY, frontZ);
+    frPivot.position.set(-frontTrackX, hubY, frontZ);
+    rlWheel.position.set(rearTrackX, hubY, rearZ);
+    rrWheel.position.set(-rearTrackX, hubY, rearZ);
+
+    flPivot.position.set(wc.fl.x, wc.fl.y, wc.fl.z);
+    frPivot.position.set(wc.fr.x, wc.fr.y, wc.fr.z);
+    rlWheel.position.set(wc.rl.x, wc.rl.y, wc.rl.z);
+    rrWheel.position.set(wc.rr.x, wc.rr.y, wc.rr.z);
     if (steeringWheelGroup) steeringWheelGroup.visible = false;
 
     const ghostMat = root.userData.rb22GhostMaterial as THREE.Material | undefined;
@@ -2239,28 +2274,33 @@ export function buildF1Car(
     }
 
     bodyGroup.add(instance.root);
-    if (proxyGroup && proxyActive) {
-      instance.root.visible = false;
-      proxyGroup.visible = true;
+    if (proxyGroup) {
+      proxyGroup.visible = false;
     }
     if (ghostTransparentEnabled) {
       applyGhostTransparency(true, ghostTargetOpacity);
     }
   };
 
+  // Never render the legacy procedural car model while waiting for rb.glb
+  for (const child of [...bodyGroup.children]) {
+    child.visible = false;
+  }
+  bodyGroup.visible = false;
+  flPivot.visible = false;
+  frPivot.visible = false;
+  rlWheel.visible = false;
+  rrWheel.visible = false;
+  if (steeringWheelGroup) steeringWheelGroup.visible = false;
+  if (proxyGroup) proxyGroup.visible = false;
+
   const setLodProxy = (useProxy: boolean) => {
-    if (isHero || !proxyGroup) return;
-    if (proxyActive === useProxy) return;
+    // Legacy procedural LOD proxy disabled — keep real rb.glb mounted without fallback boxes
+    if (isHero) return;
     proxyActive = useProxy;
-    proxyGroup.visible = useProxy;
+    if (proxyGroup) proxyGroup.visible = false;
     if (rb22Rig) {
-      rb22Rig.root.visible = !useProxy;
-    } else {
-      bodyGroup.visible = !useProxy;
-      flPivot.visible = !useProxy;
-      frPivot.visible = !useProxy;
-      rlWheel.visible = !useProxy;
-      rrWheel.visible = !useProxy;
+      rb22Rig.root.visible = true;
     }
   };
 
@@ -2445,13 +2485,15 @@ export function buildF1Car(
     }
 
     if (rb22Rig) {
-      // Animate rigged RB22 GLB hierarchy (full hero or stripped AI)
+      // Drive our procedural wheels & front steering knuckle drums rigidly together
+      flPivot.rotation.y = steerAngle;
+      frPivot.rotation.y = steerAngle;
       if (rb22Rig.steerFL) rb22Rig.steerFL.rotation.y = steerAngle;
       if (rb22Rig.steerFR) rb22Rig.steerFR.rotation.y = steerAngle;
-      if (rb22Rig.wheelFL) rb22Rig.wheelFL.rotation.x = wheelSpin;
-      if (rb22Rig.wheelFR) rb22Rig.wheelFR.rotation.x = wheelSpin;
-      if (rb22Rig.wheelRL) rb22Rig.wheelRL.rotation.x = wheelSpin;
-      if (rb22Rig.wheelRR) rb22Rig.wheelRR.rotation.x = wheelSpin;
+      flWheel.rotation.x = wheelSpin;
+      frWheel.rotation.x = wheelSpin;
+      rlWheel.rotation.x = wheelSpin;
+      rrWheel.rotation.x = wheelSpin;
 
       if (rb22Rig.steeringWheel && rb22Rig.steeringWheel.visible) {
         rb22Rig.steeringWheel.rotation.z = Math.max(-1.45, Math.min(1.45, -steerAngle * 3.85));
@@ -2462,12 +2504,13 @@ export function buildF1Car(
       const drsK = 1 - Math.exp(-16 * Math.min(0.05, dt));
       currentFlexRot += (flexTarget - currentFlexRot) * drsK;
 
-      // Animate cached DRS_Flap_Pivot via THREE.MathUtils.lerp only (zero geometry work at runtime)
-      if (isHero && rb22Rig.drsPivot) {
+      // Animate cached DRS_Flap_Pivot cleanly between 0 (closed) and DRS_OPEN_ANGLE_RAD (open) on ALL cars
+      if (rb22Rig.drsPivot) {
         const targetDrs = drsOpen ? DRS_OPEN_ANGLE_RAD : 0;
-        rb22Rig.drsPivot.rotation.x = THREE.MathUtils.lerp(rb22Rig.drsPivot.rotation.x, targetDrs, drsK);
+        const nextDrs = THREE.MathUtils.lerp(rb22Rig.drsPivot.rotation.x, targetDrs, drsK);
+        rb22Rig.drsPivot.rotation.x = Math.abs(nextDrs - targetDrs) < 0.002 ? targetDrs : nextDrs;
       } else if (rb22Rig.rearWingFlap && rb22Rig.rearWingFlap.visible) {
-        const targetDrs = drsOpen ? 0.58 : currentFlexRot;
+        const targetDrs = drsOpen ? DRS_OPEN_ANGLE_RAD : currentFlexRot;
         currentDrsRot += (targetDrs - currentDrsRot) * drsK;
         rb22Rig.rearWingFlap.rotation.x = currentDrsRot;
       }
@@ -2478,12 +2521,12 @@ export function buildF1Car(
         rb22Rig.frontWingR.rotation.x = currentFlexRot * 0.55;
       }
 
-      // Dedicated per-car rear brake / rain light illumination (ALL cars: hero + AI)
+      // Dedicated per-car rear brake / rain light illumination (vivid red idle & bright red lit on ALL cars)
       for (let i = 0; i < rb22Rig.rearLightMats.length; i++) {
         const rm = rb22Rig.rearLightMats[i];
-        rm.color.setHex(rearLit ? 0xff2a1c : 0x3a0808);
-        rm.emissive.setHex(rearLit ? 0xff1e14 : 0x000000);
-        rm.emissiveIntensity = rearLit ? 3.2 : 0;
+        rm.color.setHex(rearLit ? 0xff1e1e : 0xcc1111);
+        rm.emissive.setHex(rearLit ? 0xff0000 : 0x880000);
+        rm.emissiveIntensity = rearLit ? 3.5 : 0.65;
       }
 
       // Hero steering wheel LED shift bar (clearled.003) synced to live RPM & redline flash
@@ -2504,34 +2547,15 @@ export function buildF1Car(
         }
       }
 
-      // Live digital cockpit LCD screen on the real rb22.glb steering wheel (only update when visible in FPP)
+      // Live digital cockpit LCD screen on the real rb.glb steering wheel (only update when visible in FPP)
       if (rb22Rig.steeringScreen && interiorVisible) {
         rb22Rig.steeringScreen.update(gear, speedKmh, rpmRatio, drsOpen, pitLimiter, ersCharge, redlineFlash, deltaMs);
       }
       return;
     }
 
-    // Fallback procedural car animation while RB22 GLB is loading
-    flPivot.rotation.y = steerAngle;
-    frPivot.rotation.y = steerAngle;
-
-    flWheel.rotation.x = wheelSpin;
-    frWheel.rotation.x = wheelSpin;
-    rlWheel.rotation.x = wheelSpin;
-    rrWheel.rotation.x = wheelSpin;
-
-    const targetDrsRot = drsOpen ? -0.04 : 0.34;
-    const drsK = 1 - Math.exp(-16 * Math.min(0.05, dt));
-    drsHinge.rotation.x += (targetDrsRot - drsHinge.rotation.x) * drsK;
-
-    rearLightMat.color.setHex(rearLit ? 0xff1a1a : 0x3a0808);
-
-    if (steeringWheelGroup && steeringWheelGroup.visible) {
-      steeringWheelGroup.rotation.z = Math.max(-1.45, Math.min(1.45, -steerAngle * 3.85));
-    }
-    if (steeringScreen && interiorVisible) {
-      steeringScreen.update(gear, speedKmh, rpmRatio, drsOpen, pitLimiter, ersCharge, redlineFlash, deltaMs);
-    }
+    // Legacy procedural car fallback intentionally disabled (wait for rb.glb mount)
+    return;
   };
 
   const dispose = () => {

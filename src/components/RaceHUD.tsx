@@ -65,7 +65,7 @@ const FLAG_COLORS: Record<TelemetrySnapshot['flag'], string | null> = {
 };
 
 function pitButtonLabel(t: TelemetrySnapshot): string {
-  if (t.pitLimiter) return 'Limiter On';
+  if (t.pitLimiter) return 'Pit Limit On';
   if (t.pitRequested) {
     return t.pitEntryDistM !== undefined ? `Pit In · ${t.pitEntryDistM}m` : 'Pit In';
   }
@@ -494,7 +494,7 @@ export function RaceHUD({
                 type="button"
                 onClick={onOpenSetup}
                 className="rounded-sm border border-white/10 p-1.5 text-zinc-200 hover:border-white/40"
-                title="Setup & P1/P2 Controls"
+                title="Settings & P1/P2 Controls"
               >
                 <Settings2 className="h-3.5 w-3.5" />
               </button>
@@ -724,7 +724,7 @@ export function RaceHUD({
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
                   <span className="text-[9px] font-bold uppercase tracking-[0.16em] text-sky-300">
-                    Delta
+                    vs. Best
                   </span>
                   {telemetry.ghostDeltaMs !== null && telemetry.ghostDeltaMs !== undefined ? (
                     <span
@@ -737,7 +737,7 @@ export function RaceHUD({
                     </span>
                   ) : (
                     <span className="font-mono-num text-[10px] font-semibold text-zinc-400">
-                      {telemetry.ghostAvailable ? formatLapMs(telemetry.ghostBestMs ?? 0) : 'Set First Time'}
+                      {telemetry.ghostAvailable ? formatLapMs(telemetry.ghostBestMs ?? 0) : 'Complete a lap first'}
                     </span>
                   )}
                 </div>
@@ -892,7 +892,7 @@ export function RaceHUD({
               <div className="mt-0.5 text-[11px] font-semibold text-zinc-200">
                 {telemetry.blackFlagBanner
                   ? `${telemetry.blackFlagBanner.isPlayer ? 'YOU' : telemetry.blackFlagBanner.culpritCode} (${telemetry.blackFlagBanner.teamShort}) · ${telemetry.blackFlagBanner.reason}`
-                  : `Removed from classification · ${telemetry.dsqReason ?? 'Repeated FIA infractions'}`}
+                  : `Removed from race · ${telemetry.dsqReason ?? 'Repeated rule violations'}`}
               </div>
             </div>
           )}
@@ -971,27 +971,6 @@ export function RaceHUD({
 
         {/* Top-Right Quick Actions */}
         <div className="pointer-events-auto flex items-center gap-1.5">
-          {settings.showFps && (
-            <div
-              className="flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-sm border border-white/15 bg-[#0b0e14]/90 px-2 py-1.5 font-mono-num text-[10px] font-bold"
-              title="Live frame rate & frame time"
-            >
-              <span
-                className={
-                  telemetry.fps >= 52
-                    ? 'text-emerald-300'
-                    : telemetry.fps >= 38
-                      ? 'text-amber-300'
-                      : 'text-red-400'
-                }
-              >
-                {telemetry.fps} FPS
-              </span>
-              {telemetry.frameTimeMs !== undefined && (
-                <span className="text-zinc-400">{telemetry.frameTimeMs.toFixed(1)}ms</span>
-              )}
-            </div>
-          )}
           <button
             type="button"
             onClick={onCycleCamera}
@@ -1033,7 +1012,7 @@ export function RaceHUD({
             type="button"
             onClick={onOpenSetup}
             className="rounded-sm border border-white/15 bg-[#0b0e14]/90 p-1.5 text-zinc-200 transition hover:border-white/35"
-            title="Setup"
+            title="Settings"
           >
             <Settings2 className="h-3.5 w-3.5" />
           </button>
@@ -1142,7 +1121,7 @@ export function RaceHUD({
                     : 'border-white/12 text-zinc-300 hover:border-white/30'
                 }`}
               >
-                {telemetry.pitLimiter ? '80 km/h On' : 'Limiter'}
+                {telemetry.pitLimiter ? '80 km/h Limit' : 'Pit Limit'}
               </button>
             </div>
 

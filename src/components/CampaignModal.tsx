@@ -59,10 +59,14 @@ export function CampaignModal({
   if (!campaign) {
     const pickedTeam = F1_TEAMS.find((t) => t.id === newTeamId) ?? F1_TEAMS[0];
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/72 p-4">
-        <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-sm border border-white/15 bg-[#0b0e14] text-zinc-100 shadow-2xl">
+      <div
+        data-ui-scope="true"
+        data-ui-priority="55"
+        className="fixed inset-0 z-50 flex items-center justify-center bg-black/72 p-4"
+      >
+        <div className="ui-enter-left flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-sm border border-white/15 bg-[#0b0e14] text-zinc-100 shadow-2xl">
           <div className="flex items-center justify-between border-b border-white/10 px-6 py-4">
-            <div>
+            <div className="ui-enter-left ui-stagger-0">
               <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#e10600]">
                 2026 World Championship · {CAMPAIGN_CALENDAR.length} Rounds
               </div>
@@ -72,8 +76,9 @@ export function CampaignModal({
             </div>
             <button
               type="button"
+              data-ui-back="true"
               onClick={onClose}
-              className="rounded-sm border border-white/12 p-1.5 text-zinc-400 hover:border-white/35 hover:text-white"
+              className="ui-enter-right ui-stagger-1 rounded-sm border border-white/12 p-1.5 text-zinc-400 hover:border-white/35 hover:text-white"
               aria-label="Close campaign"
             >
               <X className="h-4 w-4" />
@@ -84,10 +89,10 @@ export function CampaignModal({
             <div>
               <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
                 <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-400">
-                  Select Constructor ({F1_TEAMS.length} Teams · 11 Active Grid)
+                  Select Constructor ({F1_TEAMS.length} Teams · 10 Active Grid / 20 Cars)
                 </div>
                 <div className="text-[10px] font-semibold uppercase tracking-[0.12em] text-amber-300/90">
-                  Bottom 3 drop after Race 5 · Replaced by reserve teams
+                  Bottom 3 drop every 5 races · Replaced by 3 other teams
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -117,7 +122,7 @@ export function CampaignModal({
                         </span>
                       </div>
                       <div className="font-mono-num mt-0.5 text-[10px] text-zinc-500">
-                        PWR {Math.round(t.enginePower * 100)} · AERO {Math.round(t.aeroGrip * 100)}
+                        Speed {Math.round(t.enginePower * 100)} · Grip {Math.round(t.aeroGrip * 100)}
                       </div>
                     </button>
                   );
@@ -197,7 +202,7 @@ export function CampaignModal({
             </div>
           </div>
 
-          <div className="flex items-center justify-end gap-2 border-t border-white/10 bg-black/35 px-6 py-4">
+          <div className="ui-enter-right ui-stagger-2 flex items-center justify-end gap-2 border-t border-white/10 bg-black/35 px-6 py-4">
             <button
               type="button"
               onClick={onClose}
@@ -207,6 +212,7 @@ export function CampaignModal({
             </button>
             <button
               type="button"
+              data-ui-autofocus="true"
               onClick={() => onStartNewCampaign(newTeamId, newDriverIdx, newDiff, newLaps)}
               className="flex items-center gap-2 rounded-sm bg-[#e10600] px-5 py-2 text-xs font-bold uppercase tracking-[0.16em] text-white transition hover:bg-[#ff1e14]"
             >
@@ -231,7 +237,11 @@ export function CampaignModal({
   const champion = campaign.driverStandings[0];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/72 p-4">
+    <div
+      data-ui-scope="true"
+      data-ui-priority="55"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/72 p-4"
+    >
       <div className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-sm border border-white/15 bg-[#0b0e14] text-zinc-100 shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-white/10 px-6 py-4">
@@ -258,8 +268,9 @@ export function CampaignModal({
             )}
             <button
               type="button"
+              data-ui-back="true"
               onClick={onClose}
-              className="rounded-sm border border-white/12 p-1.5 text-zinc-400 hover:border-white/35 hover:text-white"
+              className="ui-enter-right ui-stagger-1 rounded-sm border border-white/12 p-1.5 text-zinc-400 hover:border-white/35 hover:text-white"
               aria-label="Close campaign"
             >
               <X className="h-4 w-4" />
@@ -274,7 +285,7 @@ export function CampaignModal({
             { id: 'calendar' as const, label: 'Calendar', icon: Calendar },
             { id: 'drivers' as const, label: 'Drivers', icon: Users },
             { id: 'constructors' as const, label: 'Constructors', icon: Trophy },
-          ].map((item) => {
+          ].map((item, tabIdx) => {
             const Icon = item.icon;
             const active = tab === item.id;
             return (
@@ -282,7 +293,7 @@ export function CampaignModal({
                 key={item.id}
                 type="button"
                 onClick={() => setTab(item.id)}
-                className={`flex items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-[0.12em] transition ${
+                className={`ui-enter-left ui-stagger-${tabIdx + 1} flex items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-[0.12em] transition ${
                   active
                     ? 'border-[#e10600] text-white'
                     : 'border-transparent text-zinc-400 hover:text-zinc-200'
@@ -361,7 +372,7 @@ export function CampaignModal({
               {/* 3-Stage F1 Weekend Progression */}
               <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
                 {/* Practice */}
-                <div className="flex flex-col justify-between rounded-sm border border-white/10 bg-white/[0.02] p-4">
+                <div className="ui-enter-left ui-stagger-1 flex flex-col justify-between rounded-sm border border-white/10 bg-white/[0.02] p-4">
                   <div>
                     <div className="flex items-center justify-between">
                       <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-zinc-400">
@@ -373,7 +384,7 @@ export function CampaignModal({
                       Practice
                     </h3>
                     <p className="mt-1 text-xs text-zinc-400">
-                      Free running with full DRS to learn braking zones and tire balance.
+                      Practice laps with full rear wing control to learn braking zones and tire feel.
                     </p>
                   </div>
                   <button
@@ -389,7 +400,7 @@ export function CampaignModal({
 
                 {/* Qualifying */}
                 <div
-                  className={`flex flex-col justify-between rounded-sm border p-4 ${
+                  className={`ui-enter-left ui-stagger-2 flex flex-col justify-between rounded-sm border p-4 ${
                     !campaign.qualifyingDone && !currentRoundResult
                       ? 'border-amber-400/45 bg-amber-500/[0.06]'
                       : 'border-white/10 bg-white/[0.02]'
@@ -427,7 +438,7 @@ export function CampaignModal({
 
                 {/* Grand Prix */}
                 <div
-                  className={`flex flex-col justify-between rounded-sm border p-4 ${
+                  className={`ui-enter-left ui-stagger-3 flex flex-col justify-between rounded-sm border p-4 ${
                     !currentRoundResult && !campaign.seasonComplete
                       ? 'border-[#e10600]/60 bg-[#e10600]/[0.08]'
                       : 'border-white/10 bg-white/[0.02]'
@@ -444,7 +455,7 @@ export function CampaignModal({
                       Grand Prix
                     </h3>
                     <p className="mt-1 text-xs text-zinc-400">
-                      {campaign.raceLaps}-lap championship race with FIA rules, pits, and points.
+                      {campaign.raceLaps}-lap championship race with rules, pit stops, and points.
                     </p>
                   </div>
                   {currentRoundResult && !campaign.seasonComplete ? (
@@ -459,6 +470,7 @@ export function CampaignModal({
                   ) : (
                     <button
                       type="button"
+                      data-ui-autofocus="true"
                       onClick={() => onLaunchSession('race')}
                       disabled={campaign.seasonComplete}
                       className="mt-4 flex items-center justify-center gap-1.5 rounded-sm bg-[#e10600] py-2 text-[11px] font-bold uppercase tracking-[0.14em] text-white transition hover:bg-[#ff1e14] disabled:opacity-40"
@@ -560,7 +572,7 @@ export function CampaignModal({
             <div className="space-y-3">
               <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-sm border border-white/10 bg-black/30 px-3 py-2 text-[10px]">
                 <span className="font-bold uppercase tracking-[0.14em] text-zinc-400">
-                  FIA Points:
+                  Points:
                 </span>
                 {F1_POINTS_TABLE.map((pts, i) => (
                   <span key={i} className="font-mono-num text-zinc-200">
@@ -569,7 +581,7 @@ export function CampaignModal({
                   </span>
                 ))}
                 <span className="font-mono-num text-purple-300 font-semibold">
-                  FL: +1 (Top 10)
+                  Fastest Lap: +1 (Top 10)
                 </span>
               </div>
               <div className="overflow-x-auto rounded-sm border border-white/10 bg-black/20">
@@ -584,9 +596,9 @@ export function CampaignModal({
                           R{rnd.round}
                         </th>
                       ))}
-                      <th className="px-1.5 py-2 text-center">W</th>
-                      <th className="px-1.5 py-2 text-center">Pod</th>
-                      <th className="px-1.5 py-2 text-center">FL</th>
+                      <th className="px-1.5 py-2 text-center">Wins</th>
+                      <th className="px-1.5 py-2 text-center">Podiums</th>
+                      <th className="px-1.5 py-2 text-center">Fast</th>
                       <th className="px-1.5 py-2 text-right">Gap</th>
                       <th className="py-2 pr-2.5 text-right">Pts</th>
                     </tr>
@@ -663,14 +675,20 @@ export function CampaignModal({
                     20-Team Championship
                   </span>
                   <span>
-                    {campaign.activeTeamIds?.length ?? 11} Active (22 cars) · Bottom 3 drop after Race 5
+                    {campaign.activeTeamIds?.length ?? 10} Active ({(campaign.activeTeamIds?.length ?? 10) * 2} cars) · Bottom 3 replaced every 5 GP
                   </span>
                 </div>
-                {campaign.roundResults.length < 5 && (
-                  <span className="font-bold uppercase tracking-[0.14em] text-red-300">
-                    Cut in {5 - campaign.roundResults.length} {5 - campaign.roundResults.length === 1 ? 'race' : 'races'}
-                  </span>
-                )}
+                {campaign.roundResults.length < CAMPAIGN_CALENDAR.length - 1 && (() => {
+                  const completed = campaign.roundResults.length;
+                  const nextCutRound = (Math.floor(completed / 5) + 1) * 5;
+                  const remaining = nextCutRound - completed;
+                  if (nextCutRound >= CAMPAIGN_CALENDAR.length) return null;
+                  return (
+                    <span className="font-bold uppercase tracking-[0.14em] text-red-300">
+                      Team swap after R{nextCutRound} ({remaining} {remaining === 1 ? 'race' : 'races'})
+                    </span>
+                  );
+                })()}
               </div>
 
               {campaign.relegationHistory && campaign.relegationHistory.length > 0 && (() => {
@@ -756,7 +774,7 @@ export function CampaignModal({
                             <td className="px-2 py-2.5 text-center font-sans">
                               {isDropped ? (
                                 <span className="rounded-sm bg-red-500/20 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-red-300">
-                                  Out R{c.droppedAfterRound ?? 5}
+                                  Out (R{c.droppedAfterRound ?? 5})
                                 </span>
                               ) : isReserve ? (
                                 <span className="rounded-sm bg-zinc-700/40 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-zinc-400">
@@ -764,11 +782,11 @@ export function CampaignModal({
                                 </span>
                               ) : isDropZone ? (
                                 <span className="rounded-sm bg-red-500/25 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-red-200">
-                                  Drop
+                                  At Risk
                                 </span>
                               ) : isNew ? (
                                 <span className="rounded-sm bg-emerald-500/20 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-emerald-300">
-                                  In R{c.joinedRound}
+                                  New (R{c.joinedRound})
                                 </span>
                               ) : (
                                 <span className="rounded-sm bg-white/8 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-zinc-300">
@@ -831,7 +849,7 @@ export function CampaignModal({
           <div className="flex items-center gap-2">
             {Object.keys(campaign.qualifyingBestLaps).length > 0 && playerStanding && (
               <span className="font-mono-num mr-2 hidden text-[11px] text-emerald-300 sm:inline">
-                Quali Best: {formatLapMs(campaign.qualifyingBestLaps[playerStanding.id] ?? 0)}
+                Best Qualifying: {formatLapMs(campaign.qualifyingBestLaps[playerStanding.id] ?? 0)}
               </span>
             )}
             <button

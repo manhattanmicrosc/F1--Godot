@@ -1,7 +1,7 @@
 import {
   computeSimDigest,
   PHYSICS_SPEC,
-  sanitizePlayerInput,
+  unpackSanitizedInputInto,
   type SanitizedInputPacket,
 } from './antiCheat';
 import {
@@ -80,8 +80,12 @@ export type PhysicsWorkerCommand =
       phaseCode: number; // 0=opening, 1=countdown, 2=racing, 3=testing, 4=paused, 5=finished
       raceElapsed: number;
       drsEnabledByRace: boolean;
-      inputP1: Partial<SanitizedInputPacket>;
-      inputP2?: Partial<SanitizedInputPacket>;
+      inputP1Flags: number;
+      inputP1Mouse: number | null;
+      inputP2Flags?: number;
+      inputP2Mouse?: number | null;
+      /** Returned transferable ArrayBuffer from main thread (avoids per-tick slice/alloc) */
+      returnBuffer?: ArrayBuffer;
     }
   | { type: 'settings'; settings: ControlSettings }
   | { type: 'weather'; preset: WeatherPreset }
@@ -165,6 +169,28 @@ let cars: CarState[] = [];
 let weatherState: WeatherState = createWeatherState('golden');
 let simTick = 0;
 let accumulator = 0;
+const _p1In: SanitizedInputPacket = {
+  throttleHeld: false,
+  brakeHeld: false,
+  reverseHeld: false,
+  leftHeld: false,
+  rightHeld: false,
+  drsHeld: false,
+  ersHeld: false,
+  lookBackHeld: false,
+  mouseSteer: null,
+};
+const _p2In: SanitizedInputPacket = {
+  throttleHeld: false,
+  brakeHeld: false,
+  reverseHeld: false,
+  leftHeld: false,
+  rightHeld: false,
+  drsHeld: false,
+  ersHeld: false,
+  lookBackHeld: false,
+  mouseSteer: null,
+};
 let aeroTick = 0;
 let evolutionTick = 0;
 const incidentsTmp: CollisionIncident[] = [];
@@ -431,10 +457,13 @@ self.onmessage = (event: MessageEvent<PhysicsWorkerCommand>) => {
     const FIXED_DT = PHYSICS_SPEC.FIXED_DT;
     accumulator = Math.min(0.05, accumulator + dt);
 
+    if (msg.returnBuffer && !views.isShared) {
+      views = attachSharedTelemetryViews(msg.returnBuffer, false);
+    }
     const isCountingDown = msg.phaseCode === 1;
     const isActive = msg.phaseCode === 1 || msg.phaseCode === 2 || msg.phaseCode === 3;
-    const p1In = sanitizePlayerInput(msg.inputP1);
-    const p2In = sanitizePlayerInput(msg.inputP2);
+    const p1In = unpackSanitizedInputInto(_p1In, msg.inputP1Flags, msg.inputP1Mouse);
+    const p2In = unpackSanitizedInputInto(_p2In, msg.inputP2Flags ?? 0, msg.inputP2Mouse ?? null);
 
     let hitWallMax = 0;
     let hitWallX = 0;
@@ -586,8 +615,13 @@ self.onmessage = (event: MessageEvent<PhysicsWorkerCommand>) => {
         : undefined,
     };
     if (!views.isShared) {
-      ev.fallbackBuffer = (views.buffer as ArrayBuffer).slice(0);
-      self.postMessage(ev, { transfer: [ev.fallbackBuffer] });
+      const outBuf = msg.returnBuffer ?? (views.buffer as ArrayBuffer).slice(0);
+      ev.fallbackBuffer = outBuf;
+      self.postMessage(ev, { transfer: [outBuf] });
+      if (outBuf === views.buffer) {
+        // Re-create backing view only when buffer ownership was transferred out
+        views = attachSharedTelemetryViews(new ArrayBuffer(outBuf.byteLength), false);
+      }
     } else {
       self.postMessage(ev);
     }

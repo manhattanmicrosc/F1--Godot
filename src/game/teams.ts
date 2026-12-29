@@ -14,8 +14,12 @@ export function resolveTeamInfo(id: string, customLivery?: CustomLiveryConfig): 
   };
 }
 
-export const RACE_GRID_TEAMS = 11;
+export const RACE_GRID_TEAMS = 10;
 export const RACE_GRID_SIZE = RACE_GRID_TEAMS * 2;
+export const QUICK_RACE_MIN_CARS = 14;
+export const QUICK_RACE_MAX_CARS = 16;
+export const CAMPAIGN_GRID_CARS = 20;
+export const MULTIPLAYER_GRID_CARS = 4;
 
 export const F1_TEAMS: TeamInfo[] = [
   {
