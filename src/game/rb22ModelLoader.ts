@@ -301,6 +301,166 @@ const physicalBaseCache = new WeakMap<THREE.Material, THREE.MeshStandardMaterial
 // Cache ultra-fast MeshLambertMaterial for AI cars (shared across all opponents)
 const aiSimpleBaseCache = new WeakMap<THREE.Material, THREE.MeshLambertMaterial>();
 const aiTeamColorCache = new Map<string, THREE.MeshLambertMaterial>();
+const teamLiveryTexCache = new Map<string, THREE.CanvasTexture>();
+
+/**
+ * Generates a crisp, cached procedural motorsport livery texture per team so rival cars
+ * have real multi-tone aero stripes, racing chevrons, louvers, and panel seams instead of flat color.
+ */
+function getTeamRB22LiveryTexture(team: TeamInfo): THREE.CanvasTexture {
+  const cacheKey = `${team.id}:${team.primaryColor}:${team.secondaryColor}:${team.accentColor}:${team.chassisStyle}`;
+  const cached = teamLiveryTexCache.get(cacheKey);
+  if (cached) return cached;
+
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  // Base automotive coat
+  ctx.fillStyle = team.primaryColor;
+  ctx.fillRect(0, 0, size, size);
+
+  // Subtle satin/metallic sheen gradient across chassis length
+  const sheen = ctx.createLinearGradient(0, 0, size, size);
+  sheen.addColorStop(0, 'rgba(255,255,255,0.12)');
+  sheen.addColorStop(0.45, 'rgba(255,255,255,0.0)');
+  sheen.addColorStop(1, 'rgba(0,0,0,0.22)');
+  ctx.fillStyle = sheen;
+  ctx.fillRect(0, 0, size, size);
+
+  // Choose distinct geometric livery motif per team ID
+  const id = team.id;
+  if (id === 'bmw') {
+    // Classic M Motorsport tri-color angled stripes
+    const stripes = ['#0066b1', '#1c3d8a', '#e10600'];
+    stripes.forEach((col, i) => {
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.moveTo(150 + i * 38, 0);
+      ctx.lineTo(186 + i * 38, 0);
+      ctx.lineTo(66 + i * 38, size);
+      ctx.lineTo(30 + i * 38, size);
+      ctx.closePath();
+      ctx.fill();
+    });
+  } else if (id === 'lotus' || id === 'ford' || id === 'porsche') {
+    // Heritage twin racing center stripes with razor pinstripe borders
+    ctx.fillStyle = team.secondaryColor;
+    ctx.fillRect(198, 0, 50, size);
+    ctx.fillRect(264, 0, 50, size);
+    ctx.fillStyle = team.accentColor;
+    ctx.fillRect(188, 0, 6, size);
+    ctx.fillRect(318, 0, 6, size);
+  } else if (id === 'mclaren' || id === 'alpine' || id === 'sauber') {
+    // Aggressive wedge aero slash + neon accent blade
+    ctx.fillStyle = team.secondaryColor;
+    ctx.beginPath();
+    ctx.moveTo(0, size * 0.62);
+    ctx.lineTo(size, size * 0.14);
+    ctx.lineTo(size, size * 0.56);
+    ctx.lineTo(0, size);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = team.accentColor;
+    ctx.beginPath();
+    ctx.moveTo(0, size * 0.55);
+    ctx.lineTo(size, size * 0.08);
+    ctx.lineTo(size, size * 0.14);
+    ctx.lineTo(0, size * 0.62);
+    ctx.closePath();
+    ctx.fill();
+  } else if (id === 'audi' || id === 'toyota' || id === 'haas' || id === 'honda') {
+    // Bold geometric angled speed blocks
+    ctx.fillStyle = team.secondaryColor;
+    ctx.beginPath();
+    ctx.moveTo(size * 0.42, 0);
+    ctx.lineTo(size, 0);
+    ctx.lineTo(size, size);
+    ctx.lineTo(size * 0.18, size);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = team.accentColor;
+    ctx.beginPath();
+    ctx.moveTo(size * 0.36, 0);
+    ctx.lineTo(size * 0.44, 0);
+    ctx.lineTo(size * 0.2, size);
+    ctx.lineTo(size * 0.12, size);
+    ctx.closePath();
+    ctx.fill();
+  } else {
+    // Sculpted modern Grand Prix sweep (Ferrari, Mercedes, Aston Martin, Williams, RB, Cadillac, Alfa, Andretti)
+    ctx.fillStyle = team.secondaryColor;
+    ctx.beginPath();
+    ctx.moveTo(0, size * 0.72);
+    ctx.quadraticCurveTo(size * 0.48, size * 0.48, size, size * 0.18);
+    ctx.lineTo(size, size * 0.34);
+    ctx.quadraticCurveTo(size * 0.52, size * 0.66, 0, size * 0.88);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = team.accentColor;
+    ctx.beginPath();
+    ctx.moveTo(0, size * 0.69);
+    ctx.quadraticCurveTo(size * 0.48, size * 0.45, size, size * 0.15);
+    ctx.lineTo(size, size * 0.19);
+    ctx.quadraticCurveTo(size * 0.48, size * 0.49, 0, size * 0.73);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Subtle exposed carbon weave band along bottom/edge for real F1 contrast
+  ctx.fillStyle = 'rgba(14, 16, 20, 0.32)';
+  ctx.fillRect(0, size * 0.84, size, size * 0.16);
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
+  ctx.lineWidth = 2;
+  for (let i = -size; i < size * 2; i += 14) {
+    ctx.beginPath();
+    ctx.moveTo(i, size * 0.84);
+    ctx.lineTo(i + size * 0.16, size);
+    ctx.stroke();
+  }
+
+  // Crisp cooling louver slits + bodywork panel seams
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.28)';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(size * 0.28, 0);
+  ctx.lineTo(size * 0.24, size);
+  ctx.moveTo(size * 0.72, 0);
+  ctx.lineTo(size * 0.74, size);
+  ctx.stroke();
+
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+  for (let i = 0; i < 6; i++) {
+    ctx.save();
+    ctx.translate(110 + i * 26, 78);
+    ctx.rotate(-0.35);
+    ctx.fillRect(0, 0, 8, 34);
+    ctx.restore();
+  }
+
+  // Crisp white/metallic micro-highlight pinstripe
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(0, size * 0.5);
+  ctx.lineTo(size, size * 0.5);
+  ctx.stroke();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 2);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  teamLiveryTexCache.set(cacheKey, tex);
+  return tex;
+}
 
 /** Returns true for hero interior/cockpit objects hidden when driving in TPP mode. */
 function isHeroInteriorMesh(meshName: string, matKind: MaterialKind): boolean {
@@ -313,12 +473,13 @@ function isHeroInteriorMesh(meshName: string, matKind: MaterialKind): boolean {
 function makeAISimpleMaterial(
   orig: THREE.MeshStandardMaterial,
   overrideColor?: THREE.Color,
-  clearMap = false
+  clearMap = false,
+  overrideMap?: THREE.Texture | null
 ): THREE.MeshLambertMaterial {
   const m = new THREE.MeshLambertMaterial({
     name: orig.name,
     color: overrideColor ? overrideColor.clone() : orig.color.clone(),
-    map: clearMap ? null : orig.map,
+    map: overrideMap !== undefined ? overrideMap : clearMap ? null : orig.map,
     side: orig.side,
     transparent: orig.transparent,
     opacity: orig.opacity,
@@ -377,6 +538,7 @@ function upgradeToPhysicalMaterial(
   orig: THREE.MeshStandardMaterial,
   opts?: {
     overrideColor?: THREE.Color;
+    overrideMap?: THREE.Texture | null;
     clearMap?: boolean;
     roughness?: number;
     metalness?: number;
@@ -392,7 +554,7 @@ function upgradeToPhysicalMaterial(
   const m = new THREE.MeshStandardMaterial({
     name: orig.name,
     color: opts?.overrideColor ? opts.overrideColor.clone() : orig.color.clone(),
-    map: opts?.clearMap ? null : orig.map,
+    map: opts?.overrideMap !== undefined ? opts.overrideMap : opts?.clearMap ? null : orig.map,
     normalMap: null,
     roughnessMap: null,
     roughness: opts?.roughness ?? Math.max(0.28, orig.roughness),
@@ -409,7 +571,7 @@ function upgradeToPhysicalMaterial(
     side: opts?.side ?? orig.side,
     depthWrite: opts?.depthWrite ?? orig.depthWrite,
     vertexColors: orig.vertexColors,
-    envMapIntensity: 0.3,
+    envMapIntensity: 0.35,
   });
   if (m.map) m.map.colorSpace = THREE.SRGBColorSpace;
   if (m.emissiveMap) m.emissiveMap.colorSpace = THREE.SRGBColorSpace;
@@ -1336,7 +1498,6 @@ export function preloadRB22Model(): Promise<BuiltRB22Template | null> {
     if (!gltf) return null;
         try {
       const template = buildRiggedTemplateFromGltf(gltf);
-      // buildMovableDRSFlap(template.scene);
       cachedTemplate = template;
       return template;
     }
@@ -1373,7 +1534,6 @@ export function createRB22InstanceFromGltf(
   const model = template.scene.clone(true);
   root.add(model);
 
-  const primaryColor = new THREE.Color(team.primaryColor);
   const secondaryColor = new THREE.Color(team.secondaryColor);
   const accentColor = new THREE.Color(team.accentColor);
   const useAuthenticRedBull = team.id === 'redbull' && !team.isCustomLivery;
@@ -1507,17 +1667,17 @@ export function createRB22InstanceFromGltf(
           return cached;
         }
         if (kind === 'paint' || kind === 'secondary' || kind === 'detail') {
-          const colorHex =
+          const liveryTex = kind === 'paint' ? getTeamRB22LiveryTexture(team) : null;
+          const color =
             kind === 'paint'
-              ? primaryColor.getHexString()
+              ? new THREE.Color(0xffffff)
               : kind === 'secondary'
-                ? accentColor.getHexString()
-                : primaryColor.clone().lerp(secondaryColor, 0.58).getHexString();
-          const key = `${kind}:${colorHex}`;
+                ? secondaryColor
+                : accentColor;
+          const key = `${team.id}:${kind}:${color.getHexString()}`;
           let cached = aiTeamColorCache.get(key);
           if (!cached) {
-            const col = new THREE.Color(`#${colorHex}`);
-            cached = makeAISimpleMaterial(orig, col, true);
+            cached = makeAISimpleMaterial(orig, color, true, liveryTex);
             aiTeamColorCache.set(key, cached);
           }
           matCache.set(orig, cached);
@@ -1582,13 +1742,13 @@ export function createRB22InstanceFromGltf(
         return sharedPhys;
       }
 
-      // Rival team or Player Custom Livery (zero clearcoat, zero normalMap, envMapIntensity 0.3)
+      // Rival team or Player Custom Livery (multi-tone textured livery + crisp secondary & accent trim)
       if (kind === 'paint') {
         const cloned = upgradeToPhysicalMaterial(orig, {
-          overrideColor: primaryColor,
-          clearMap: true,
-          roughness: isMatte ? 0.56 : isMetallic ? 0.30 : 0.28,
-          metalness: isMetallic ? 0.52 : 0.14,
+          overrideColor: new THREE.Color(0xffffff),
+          overrideMap: getTeamRB22LiveryTexture(team),
+          roughness: isMatte ? 0.50 : isMetallic ? 0.24 : 0.22,
+          metalness: isMetallic ? 0.58 : isMatte ? 0.14 : 0.20,
         });
         clonedMaterials.push(cloned);
         matCache.set(orig, cloned);
@@ -1597,10 +1757,10 @@ export function createRB22InstanceFromGltf(
 
       if (kind === 'secondary') {
         const cloned = upgradeToPhysicalMaterial(orig, {
-          overrideColor: accentColor,
+          overrideColor: secondaryColor,
           clearMap: true,
-          roughness: isMatte ? 0.50 : 0.30,
-          metalness: isMetallic ? 0.44 : 0.14,
+          roughness: isMatte ? 0.46 : 0.24,
+          metalness: isMetallic ? 0.50 : 0.20,
         });
         clonedMaterials.push(cloned);
         matCache.set(orig, cloned);
@@ -1609,10 +1769,10 @@ export function createRB22InstanceFromGltf(
 
       if (kind === 'detail') {
         const cloned = upgradeToPhysicalMaterial(orig, {
-          overrideColor: primaryColor.clone().lerp(secondaryColor, 0.58),
+          overrideColor: accentColor,
           clearMap: true,
-          roughness: isMatte ? 0.52 : 0.32,
-          metalness: isMetallic ? 0.38 : 0.14,
+          roughness: isMatte ? 0.42 : 0.24,
+          metalness: isMetallic ? 0.46 : 0.22,
         });
         clonedMaterials.push(cloned);
         matCache.set(orig, cloned);

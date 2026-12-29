@@ -23,7 +23,7 @@ export interface FastTelemetry {
   drsActive: boolean;
 }
 
-export type CameraMode = 'fpp' | 'halo' | 'tcam' | 'tpp near' | 'tpp far' | 'showroom';
+export type CameraMode = 'fpp' | 'halo' | 'tcam' | 'tpp_near' | 'tpp_far' | 'showroom';
 
 export type TireCompound = 'soft' | 'medium' | 'hard' | 'inter' | 'wet';
 
@@ -165,7 +165,6 @@ export interface ControlSettings {
   brakeAttackRate: number; // 2.0 - 9.0
   brakeBias: number; // 50 - 65 (% front)
   tractionControl: TractionControlMode;
-  abs: boolean;
   gearbox: 'auto' | 'manual';
   defaultCamera: CameraMode;
   fovBase: number; // 58 - 80
@@ -276,13 +275,24 @@ export interface CampaignRelegationEvent {
   playerReassignedToTeamId?: string;
 }
 
+export interface CampaignCalendarRound {
+  round: number;
+  trackId: string;
+  gpName: string;
+  country: string;
+  defaultWeather: WeatherPreset;
+}
+
 export interface CampaignState {
   seasonYear: number;
   teamId: string;
   driverIndex: 0 | 1;
   aiDifficulty: AIDifficulty;
   raceLaps: RaceLengthOption;
+  calendar: CampaignCalendarRound[];
   currentRound: number;
+  practiceDaysCompleted: number; // 0..5 compulsory 5-lap practice days
+  weekendDay: number; // 1..5 = Practice, 6 = Qualifying, 7 = Grand Prix
   practiceDone: boolean;
   qualifyingDone: boolean;
   qualifyingGrid: string[]; // driver ids ordered P1..P22
@@ -327,6 +337,21 @@ export interface DrSZoneDef {
   detectionS: number; // 0..1 normalized arc length
   startS: number;
   endS: number;
+}
+
+export interface BoostPadDef {
+  s: number; // normalized spline center
+  lengthS: number; // normalized length along track
+  lateral: number; // meters from centerline
+  width: number; // meters wide
+  boostMs: number; // target impulse / speed bonus (m/s)
+  color?: string;
+}
+
+export interface LaunchGateDef {
+  s: number; // normalized spline position
+  label: string;
+  color: string;
 }
 
 export interface TrackDefinition {
@@ -374,6 +399,8 @@ export interface TrackDefinition {
   bestLapRef: number; // seconds reference for difficulty scaling
   grid?: TrackGridConfig;
   aiPack?: TrackAIPackConfig;
+  boostPads?: BoostPadDef[];
+  launchGates?: LaunchGateDef[];
 }
 
 export interface TrackGridConfig {
@@ -457,6 +484,10 @@ export interface TelemetrySnapshot {
   tireCompound: TireCompound;
   tireWear: number; // 0..1 (1 = fresh)
   tireTemp: number; // celsius
+  brakeHealth?: number; // 0..1 (1 = fresh, 0 = failed — active in Campaign & Time Trial)
+  brakesFailed?: boolean;
+  showBrakeHealth?: boolean;
+  drsOpenFrac?: number; // 0..1 smoothed DRS flap/effect blend
   fuelKg: number;
   inPitLane: boolean;
   pitLimiter: boolean;
@@ -635,7 +666,6 @@ export const DEFAULT_CONTROL_SETTINGS: ControlSettings = {
   brakeAttackRate: 4.9,
   brakeBias: 56,
   tractionControl: 'medium',
-  abs: true,
   gearbox: 'auto',
   defaultCamera: 'tcam',
   fovBase: 64,

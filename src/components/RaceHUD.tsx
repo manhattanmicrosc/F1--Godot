@@ -1079,8 +1079,44 @@ export function RaceHUD({
               </span>
             </div>
 
+            {telemetry.showBrakeHealth && (() => {
+              const bh = Math.max(0, Math.min(1, telemetry.brakeHealth ?? 1));
+              const bhPct = Math.round(bh * 100);
+              const failed = Boolean(telemetry.brakesFailed) || bh <= 0;
+              const barColor = failed
+                ? 'bg-red-500 animate-pulse'
+                : bh < 0.2
+                  ? 'bg-red-500'
+                  : bh < 0.45
+                    ? 'bg-amber-400'
+                    : 'bg-emerald-400';
+              return (
+                <div className="flex flex-col gap-0.5">
+                  <div className="flex items-center justify-between gap-2 text-[9px] font-bold uppercase tracking-[0.12em]">
+                    <span className={failed ? 'text-red-400 animate-pulse' : 'text-zinc-400'}>
+                      {failed ? 'BRK FAILED · PIT NOW' : 'BRAKES'}
+                    </span>
+                    <span
+                      className={`font-mono-num ${
+                        failed ? 'text-red-400' : bh < 0.2 ? 'text-red-400' : bh < 0.45 ? 'text-amber-300' : 'text-zinc-200'
+                      }`}
+                    >
+                      {bhPct}%
+                    </span>
+                  </div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-[2px] bg-white/10">
+                    <div
+                      className={`h-full transition-[width] duration-150 ${barColor}`}
+                      style={{ width: `${bhPct}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })()}
+
             <div className="flex items-center gap-1">
-              {(['soft', 'medium', 'hard', 'inter', 'wet'] as TireCompound[]).map((c) => {
+              {(['soft', 'medium', 'hard', 'inter', 'wet'] as TireCompound[]).map((c, idx) => {
+                const keyNum = idx + 1;
                 const active = telemetry.pitNextTire === c;
                 const wet = telemetry.wetness ?? (activeWeather === 'rain' ? 0.85 : activeWeather === 'overcast' ? 0.25 : 0);
                 const recommended =
@@ -1092,7 +1128,11 @@ export function RaceHUD({
                     key={c}
                     type="button"
                     onClick={() => onSelectNextTire(c)}
-                    title={recommended ? `${TIRE_SPECS[c].label} (Recommended)` : TIRE_SPECS[c].label}
+                    title={
+                      recommended
+                        ? `${TIRE_SPECS[c].label} (Key ${keyNum} · Recommended)`
+                        : `${TIRE_SPECS[c].label} (Key ${keyNum})`
+                    }
                     style={
                       active
                         ? { borderColor: TIRE_SPECS[c].color, backgroundColor: `${TIRE_SPECS[c].color}26` }
@@ -1100,7 +1140,7 @@ export function RaceHUD({
                           ? { borderColor: TIRE_SPECS[c].color }
                           : undefined
                     }
-                    className={`whitespace-nowrap shrink-0 rounded-sm border px-1.5 py-0.5 text-[10px] font-bold transition ${
+                    className={`flex items-center gap-0.5 whitespace-nowrap shrink-0 rounded-sm border px-1.5 py-0.5 text-[10px] font-bold transition ${
                       active
                         ? 'text-white'
                         : recommended
@@ -1108,7 +1148,8 @@ export function RaceHUD({
                           : 'border-white/10 text-zinc-400 hover:border-white/30'
                     }`}
                   >
-                    {TIRE_SPECS[c].short}
+                    <span className="font-mono-num text-[8px] text-zinc-500">{keyNum}</span>
+                    <span>{TIRE_SPECS[c].short}</span>
                   </button>
                 );
               })}

@@ -15,6 +15,8 @@ export interface EnvironmentRig {
   applyWeather?: (atmosphere: WeatherAtmosphere) => void;
   updateSunDirection?: (elevDeg: number, azDeg: number) => void;
   updateSky?: (dt: number) => void;
+  updateChunks?: (camX: number, camZ: number, cullRadius: number) => void;
+  drivableMeshes?: THREE.Object3D[];
   dispose: () => void;
 }
 
@@ -1399,36 +1401,48 @@ export function buildCircuitEnvironment(
       placed++;
     }
 
-    // Strictly 1 THREE.InstancedMesh draw call for ALL trackside X-trees (zero LOD wrappers, zero shadows)
-    const allTrees: TreeEntry[] = [];
+    // Spatial cell chunking: one frustum-culled InstancedMesh per cell so off-screen/distant
+    // trackside forests are skipped cleanly on both CPU and GPU with zero popping.
+    const chunkList: Array<{
+      cx: number;
+      cz: number;
+      radius: number;
+      mesh: THREE.InstancedMesh;
+    }> = [];
+    const cellHalfDiag = cellSize * 0.72;
     cells.forEach((cell) => {
-      for (let i = 0; i < cell.trees.length; i++) {
-        allTrees.push(cell.trees[i]);
-      }
-    });
-
-    if (allTrees.length > 0) {
-      const treeInst = new THREE.InstancedMesh(billboardGeo, billboardMat, allTrees.length);
-      treeInst.castShadow = false;
-      treeInst.receiveShadow = false;
-      treeInst.frustumCulled = false;
-      for (let i = 0; i < allTrees.length; i++) {
-        const t = allTrees[i];
+      const count = cell.trees.length;
+      if (count === 0) return;
+      const chunkMesh = new THREE.InstancedMesh(billboardGeo, billboardMat, count);
+      chunkMesh.castShadow = false;
+      chunkMesh.receiveShadow = false;
+      chunkMesh.frustumCulled = true;
+      chunkMesh.matrixAutoUpdate = false;
+      for (let i = 0; i < count; i++) {
+        const t = cell.trees[i];
         dummy.position.set(t.x, t.y - 0.15, t.z);
         dummy.rotation.set(t.lean * 0.25, t.rotY, -t.lean * 0.25);
         dummy.scale.set(t.scale * 1.05, t.scale, t.scale * 1.05);
         dummy.updateMatrix();
-        treeInst.setMatrixAt(i, dummy.matrix);
+        chunkMesh.setMatrixAt(i, dummy.matrix);
 
         colorTmp.setHex(t.colorHex);
         colorTmp.offsetHSL(t.hueJitter * 0.2, 0.02, t.hueJitter * 0.65);
-        treeInst.setColorAt(i, colorTmp);
+        chunkMesh.setColorAt(i, colorTmp);
       }
-      treeInst.instanceMatrix.needsUpdate = true;
-      if (treeInst.instanceColor) treeInst.instanceColor.needsUpdate = true;
-      treeInst.computeBoundingSphere();
-      group.add(treeInst);
-    }
+      chunkMesh.instanceMatrix.needsUpdate = true;
+      if (chunkMesh.instanceColor) chunkMesh.instanceColor.needsUpdate = true;
+      chunkMesh.computeBoundingSphere();
+      chunkMesh.updateMatrix();
+      group.add(chunkMesh);
+      chunkList.push({
+        cx: cell.cx,
+        cz: cell.cz,
+        radius: cellHalfDiag,
+        mesh: chunkMesh,
+      });
+    });
+    (group.userData as { _treeChunks?: typeof chunkList })._treeChunks = chunkList;
 
     // Tier 3 — Far Horizon (150m+): low-cost perimeter forest backdrop ring
     let maxTrackR = 450;
@@ -1698,6 +1712,48 @@ export function buildCircuitEnvironment(
     trackResult.updateRain?.(dt);
   };
 
+  // Freeze static world matrices once so Three.js skips thousands of redundant matrix updates every frame
+  group.updateMatrixWorld(true);
+  const dynamicKeep = ferrisWheel;
+  group.traverse((obj) => {
+    if (dynamicKeep) {
+      let cur: THREE.Object3D | null = obj;
+      while (cur) {
+        if (cur === dynamicKeep) return;
+        cur = cur.parent;
+      }
+    }
+    obj.matrixAutoUpdate = false;
+  });
+
+  const treeChunks =
+    (group.userData as {
+      _treeChunks?: Array<{
+        cx: number;
+        cz: number;
+        radius: number;
+        mesh: THREE.InstancedMesh;
+      }>;
+    })._treeChunks ?? [];
+  let lastChunkX = Infinity;
+  let lastChunkZ = Infinity;
+  const updateChunks = (camX: number, camZ: number, cullRadius: number) => {
+    if (treeChunks.length === 0) return;
+    const dxMove = camX - lastChunkX;
+    const dzMove = camZ - lastChunkZ;
+    // Update chunk visibility only after meaningful camera movement (36m hysteresis)
+    if (dxMove * dxMove + dzMove * dzMove < 36 * 36) return;
+    lastChunkX = camX;
+    lastChunkZ = camZ;
+    for (let i = 0; i < treeChunks.length; i++) {
+      const ch = treeChunks[i];
+      const maxD = cullRadius + ch.radius;
+      const dx = ch.cx - camX;
+      const dz = ch.cz - camZ;
+      ch.mesh.visible = dx * dx + dz * dz <= maxD * maxD;
+    }
+  };
+
   return {
     group,
     startLights,
@@ -1705,6 +1761,8 @@ export function buildCircuitEnvironment(
     applyWeather,
     updateSunDirection,
     updateSky,
+    updateChunks,
+    drivableMeshes: trackResult.drivableMeshes,
     dispose: () => {
       disposables.forEach((d) => d.dispose());
     },

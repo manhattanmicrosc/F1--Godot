@@ -21,6 +21,20 @@ export interface TrackSample {
   dist: number;
 }
 
+export interface AnalyticalSurfaceHit {
+  y: number;
+  splineY: number;
+  nx: number;
+  ny: number;
+  nz: number;
+  s: number;
+  ribbonLat: number;
+  bank: number;
+  nearEdge: boolean;
+  offTrack: boolean;
+  onRampOrCrest: boolean;
+}
+
 /**
  * Shared vertical offsets (meters) relative to spline centerline Y.
  * Both track mesh generation (trackBuilder.ts) and physics grounding (physics.ts)
@@ -494,8 +508,227 @@ export class TrackData {
   }
 
   /**
+   * Evaluates the exact continuous banking angle (radians) directly from TrackDefinition.bankingPoints
+   * so banked bowls (like the 21.5° Hyper-Bowl) have zero segment-chord kinks.
+   */
+  evaluateAnalyticalBank(s: number): number {
+    const def = this.def;
+    const bps = def.bankingPoints;
+    if (!bps || bps.length === 0) return 0;
+    const defaultSpan = def.bankingSpan ?? 0.048;
+    let b = 0;
+    for (let i = 0; i < bps.length; i++) {
+      const bp = bps[i];
+      const d = wrapDiff(s, bp.s);
+      const spanB = bp.span ?? defaultSpan;
+      if (d > -spanB && d < spanB) {
+        const w = Math.cos((d / spanB) * Math.PI * 0.5);
+        b += bp.angle * w * w;
+      }
+    }
+    return b < -0.55 ? -0.55 : b > 0.55 ? 0.55 : b;
+  }
+
+  /**
+   * Zero-allocation primary analytical ground query:
+   * Computes exact curve elevation + banking formula (ribbonLat * sin(bank)) + surface normal,
+   * compensated for cos(bank) vertex placement used by trackBuilder.ts.
+   * On main asphalt, also takes max(analyticalSplineY, ribbonTriangleY) so neither convex crests
+   * nor concave banked bowls can ever sink or tunnel at segment seams.
+   */
+  queryAnalyticalSurface(
+    wx: number,
+    wz: number,
+    hintS: number,
+    out: AnalyticalSurfaceHit
+  ): AnalyticalSurfaceHit {
+    const n = this.sampleCount;
+    const halfW = this.def.width * 0.5;
+    const center = this.sampleIndex(hintS);
+
+    // 1. Tight local search around hintS (widens only when far off-spline)
+    let bestIdx = center;
+    let bestDistSq = Infinity;
+    const tightRadius = 12;
+    for (let k = -tightRadius; k <= tightRadius; k++) {
+      const idx = (center + k + n) % n;
+      const dx = wx - this.posX[idx];
+      const dz = wz - this.posZ[idx];
+      const d2 = dx * dx + dz * dz;
+      if (d2 < bestDistSq) {
+        bestDistSq = d2;
+        bestIdx = idx;
+      }
+    }
+    if (bestDistSq > 1600) {
+      const searchRadius = Math.max(28, Math.round(n * 0.05));
+      for (let k = -searchRadius; k <= searchRadius; k++) {
+        const idx = (center + k + n) % n;
+        const dx = wx - this.posX[idx];
+        const dz = wz - this.posZ[idx];
+        const d2 = dx * dx + dz * dz;
+        if (d2 < bestDistSq) {
+          bestDistSq = d2;
+          bestIdx = idx;
+        }
+      }
+    }
+    if (bestDistSq > 6400) {
+      for (let i = 0; i < n; i++) {
+        const dx = wx - this.posX[i];
+        const dz = wz - this.posZ[i];
+        const d2 = dx * dx + dz * dz;
+        if (d2 < bestDistSq) {
+          bestDistSq = d2;
+          bestIdx = i;
+        }
+      }
+    }
+
+    // 2. Continuous spline parameter s & exact analytical curve elevation/tangent
+    const rdx = wx - this.posX[bestIdx];
+    const rdz = wz - this.posZ[bestIdx];
+    const along = rdx * this.tanX[bestIdx] + rdz * this.tanZ[bestIdx];
+    const tRaw = along / this.stepMeters;
+    const i0 = tRaw >= 0 ? bestIdx : (bestIdx - 1 + n) % n;
+    const i1 = (i0 + 1) % n;
+    const alpha = Math.max(0, Math.min(1, tRaw >= 0 ? tRaw : 1 + tRaw));
+    const sExact = this.wrapS((i0 + alpha) / n);
+
+    this.curve.getPointAt(sExact, this._tempPt);
+    this.curve.getTangentAt(sExact, this._tempTan).normalize();
+
+    const tx = this._tempTan.x;
+    const ty = this._tempTan.y;
+    const tz = this._tempTan.z;
+    const rawRx = -tz;
+    const rawRz = tx;
+    const rLen = Math.hypot(rawRx, rawRz) || 1;
+    const fnx = rawRx / rLen;
+    const fnz = rawRz / rLen;
+
+    const bank = this.evaluateAnalyticalBank(sExact);
+    const cosB = Math.cos(bank) || 1;
+    const sinB = Math.sin(bank);
+
+    // Banking-compensated lateral offset matching buildSplineRibbon's (norm = flatNorm * cos(bank))
+    const flatLat = (wx - this._tempPt.x) * fnx + (wz - this._tempPt.z) * fnz;
+    const ribbonLat = flatLat / cosB;
+
+    const off0 = this.getSurfaceOffsetAtIndex(i0, ribbonLat);
+    const off1 = this.getSurfaceOffsetAtIndex(i1, ribbonLat);
+    const surfOff = off0 + (off1 - off0) * alpha;
+
+    // Exact analytical height: curve Y + ribbonLat * sin(bank) + surface offset
+    const splineY = this._tempPt.y + ribbonLat * sinB + surfOff;
+
+    // Exact analytical surface normal via L x T (banked lateral axis x forward tangent)
+    const lx = fnx * cosB;
+    const ly = sinB;
+    const lz = fnz * cosB;
+    let snx = ty * lz - tz * ly;
+    let sny = tz * lx - tx * lz;
+    let snz = tx * ly - ty * lx;
+    if (sny < 0) {
+      snx = -snx;
+      sny = -sny;
+      snz = -snz;
+    }
+    const snLen = Math.hypot(snx, sny, snz) || 1;
+
+    // 3. Linear ribbon chord / barycentric asphalt check (guarantees zero seam sinking on concave bowls/troughs)
+    let bestY = splineY;
+    const absLat = Math.abs(ribbonLat);
+    const kerbW = this.getKerbWidth();
+    if (absLat <= halfW + 0.25) {
+      const eps = -0.006;
+      for (let segOff = -1; segOff <= 1; segOff++) {
+        const s0 = (bestIdx + segOff + n) % n;
+        const s1 = (s0 + 1) % n;
+        const b0 = this.bank[s0];
+        const b1 = this.bank[s1];
+        const sb0 = Math.sin(b0);
+        const sb1 = Math.sin(b1);
+        const n0x = this.normX[s0];
+        const n0z = this.normZ[s0];
+        const n1x = this.normX[s1];
+        const n1z = this.normZ[s1];
+
+        const p0x = this.posX[s0];
+        const p0y = this.posY[s0] + TRACK_SURFACE_Y.asphalt;
+        const p0z = this.posZ[s0];
+        const p1x = this.posX[s1];
+        const p1y = this.posY[s1] + TRACK_SURFACE_Y.asphalt;
+        const p1z = this.posZ[s1];
+
+        const ax = p0x - n0x * halfW;
+        const ay = p0y - sb0 * halfW;
+        const az = p0z - n0z * halfW;
+        const bx = p0x + n0x * halfW;
+        const by = p0y + sb0 * halfW;
+        const bz = p0z + n0z * halfW;
+        const cx = p1x - n1x * halfW;
+        const cy = p1y - sb1 * halfW;
+        const cz = p1z - n1z * halfW;
+        const dx = p1x + n1x * halfW;
+        const dy = p1y + sb1 * halfW;
+        const dz = p1z + n1z * halfW;
+
+        const den1 = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+        if (den1 > 1e-6 || den1 < -1e-6) {
+          const inv1 = 1 / den1;
+          const u1 = ((bz - cz) * (wx - cx) + (cx - bx) * (wz - cz)) * inv1;
+          const v1 = ((cz - az) * (wx - cx) + (ax - cx) * (wz - cz)) * inv1;
+          const w1 = 1 - u1 - v1;
+          if (u1 >= eps && v1 >= eps && w1 >= eps) {
+            const triY = u1 * ay + v1 * by + w1 * cy;
+            if (triY > bestY) bestY = triY;
+            break;
+          }
+        }
+        const den2 = (dz - cz) * (bx - cx) + (cx - dx) * (bz - cz);
+        if (den2 > 1e-6 || den2 < -1e-6) {
+          const inv2 = 1 / den2;
+          const u2 = ((dz - cz) * (wx - cx) + (cx - dx) * (wz - cz)) * inv2;
+          const v2 = ((cz - bz) * (wx - cx) + (bx - cx) * (wz - cz)) * inv2;
+          const w2 = 1 - u2 - v2;
+          if (u2 >= eps && v2 >= eps && w2 >= eps) {
+            const triY = u2 * by + v2 * dy + w2 * cy;
+            if (triY > bestY) bestY = triY;
+            break;
+          }
+        }
+      }
+    } else {
+      // Smoothly match linear ribbon chord outside asphalt too
+      const chordY = this.posY[i0] + (this.posY[i1] - this.posY[i0]) * alpha;
+      const chordBank = this.bank[i0] + (this.bank[i1] - this.bank[i0]) * alpha;
+      const chordSurfY = chordY + Math.sin(chordBank) * ribbonLat + surfOff;
+      if (chordSurfY > bestY) bestY = chordSurfY;
+    }
+
+    const gradeDelta = Math.abs(this.tanY[i1] - this.tanY[i0]);
+    const inPit =
+      this.isPitActive[i0] === 1 && Math.abs(ribbonLat - this.pitOffset[i0]) <= 5.2;
+
+    out.y = bestY;
+    out.splineY = splineY;
+    out.nx = snx / snLen;
+    out.ny = sny / snLen;
+    out.nz = snz / snLen;
+    out.s = sExact;
+    out.ribbonLat = ribbonLat;
+    out.bank = bank;
+    out.nearEdge = !inPit && absLat > halfW - 1.15;
+    out.offTrack = !inPit && (absLat > halfW + kerbW + 0.1 || bestDistSq > 1600);
+    out.onRampOrCrest = Math.abs(ty) > 0.11 || gradeDelta > 0.012;
+    return out;
+  }
+
+  /**
    * Exact world Y height of the drivable surface at spline coordinate s and lateral offset.
-   * Ensures wheels sit flush with zero sinking or floating on hills, banking, kerbs, or gravel.
+   * Uses max(analyticalCurveY, linearRibbonY) so wheels sit flush with zero sinking on hills,
+   * camelback crests, jump ramps, banked bowls, kerbs, or gravel.
    */
   getSurfaceHeightAt(s: number, lateral: number): number {
     const ws = this.wrapS(s);
@@ -504,10 +737,168 @@ export class TrackData {
     const i1 = (i0 + 1) % this.sampleCount;
     const a = f - Math.floor(f);
 
-    const baseY = this.posY[i0] + (this.posY[i1] - this.posY[i0]) * a;
-    const bank = this.bank[i0] + (this.bank[i1] - this.bank[i0]) * a;
-    const surfOff = this.getSurfaceOffsetAtIndex(i0, lateral);
-    return baseY + Math.sin(bank) * lateral + surfOff;
+    const off0 = this.getSurfaceOffsetAtIndex(i0, lateral);
+    const off1 = this.getSurfaceOffsetAtIndex(i1, lateral);
+    const surfOff = off0 + (off1 - off0) * a;
+
+    const chordY = this.posY[i0] + (this.posY[i1] - this.posY[i0]) * a;
+    const chordBank = this.bank[i0] + (this.bank[i1] - this.bank[i0]) * a;
+    const linearY = chordY + Math.sin(chordBank) * lateral + surfOff;
+
+    this.curve.getPointAt(ws, this._tempPt);
+    const exactBank = this.evaluateAnalyticalBank(ws);
+    const curveY = this._tempPt.y + Math.sin(exactBank) * lateral + surfOff;
+
+    return curveY > linearY ? curveY : linearY;
+  }
+
+  /**
+   * Exact world-space height of the visual track ribbon triangles built by trackBuilder.ts.
+   * Performs 2D barycentric interpolation on the exact (a, b, c) and (b, d, c) asphalt triangles
+   * and smoothly interpolates both s and lateral across kerbs, verge, gravel, and pit lane.
+   * Zero allocations — safe for 90 Hz multi-car physics and Web Workers.
+   */
+  getExactMeshHeightAtWorldXZ(wx: number, wz: number, hintS: number): number {
+    const n = this.sampleCount;
+    const halfW = this.def.width * 0.5;
+    const center = this.sampleIndex(hintS);
+
+    // 1. Tight local search around hintS (widens only if car is far from hintS)
+    let bestIdx = center;
+    let bestDistSq = Infinity;
+    const tightRadius = 12;
+    for (let k = -tightRadius; k <= tightRadius; k++) {
+      const idx = (center + k + n) % n;
+      const dx = wx - this.posX[idx];
+      const dz = wz - this.posZ[idx];
+      const d2 = dx * dx + dz * dz;
+      if (d2 < bestDistSq) {
+        bestDistSq = d2;
+        bestIdx = idx;
+      }
+    }
+    if (bestDistSq > 1600) {
+      const searchRadius = Math.max(28, Math.round(n * 0.05));
+      for (let k = -searchRadius; k <= searchRadius; k++) {
+        const idx = (center + k + n) % n;
+        const dx = wx - this.posX[idx];
+        const dz = wz - this.posZ[idx];
+        const d2 = dx * dx + dz * dz;
+        if (d2 < bestDistSq) {
+          bestDistSq = d2;
+          bestIdx = idx;
+        }
+      }
+    }
+    if (bestDistSq > 6400) {
+      for (let i = 0; i < n; i++) {
+        const dx = wx - this.posX[i];
+        const dz = wz - this.posZ[i];
+        const d2 = dx * dx + dz * dz;
+        if (d2 < bestDistSq) {
+          bestDistSq = d2;
+          bestIdx = i;
+        }
+      }
+    }
+
+    // 2. Test exact rendered asphalt ribbon triangles on segments [bestIdx-1, bestIdx, bestIdx+1]
+    //    Matches trackBuilder.ts buildSplineRibbon: a=(i,-halfW), b=(i,+halfW), c=(i+1,-halfW), d=(i+1,+halfW)
+    //    Indices: (a, b, c) and (b, d, c)
+    const eps = -0.004;
+    for (let segOff = -1; segOff <= 1; segOff++) {
+      const i0 = (bestIdx + segOff + n) % n;
+      const i1 = (i0 + 1) % n;
+
+      const b0 = this.bank[i0];
+      const b1 = this.bank[i1];
+      const sinB0 = Math.sin(b0);
+      const sinB1 = Math.sin(b1);
+
+      const nx0 = this.normX[i0];
+      const nz0 = this.normZ[i0];
+      const nx1 = this.normX[i1];
+      const nz1 = this.normZ[i1];
+
+      const p0x = this.posX[i0];
+      const p0y = this.posY[i0] + TRACK_SURFACE_Y.asphalt;
+      const p0z = this.posZ[i0];
+      const p1x = this.posX[i1];
+      const p1y = this.posY[i1] + TRACK_SURFACE_Y.asphalt;
+      const p1z = this.posZ[i1];
+
+      // Vertex a: (i0, -halfW)
+      const ax = p0x - nx0 * halfW;
+      const ay = p0y - sinB0 * halfW;
+      const az = p0z - nz0 * halfW;
+      // Vertex b: (i0, +halfW)
+      const bx = p0x + nx0 * halfW;
+      const by = p0y + sinB0 * halfW;
+      const bz = p0z + nz0 * halfW;
+      // Vertex c: (i1, -halfW)
+      const cx = p1x - nx1 * halfW;
+      const cy = p1y - sinB1 * halfW;
+      const cz = p1z - nz1 * halfW;
+      // Vertex d: (i1, +halfW)
+      const dx = p1x + nx1 * halfW;
+      const dy = p1y + sinB1 * halfW;
+      const dz = p1z + nz1 * halfW;
+
+      // Triangle 1: (a, b, c)
+      const den1 = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+      if (den1 > 1e-6 || den1 < -1e-6) {
+        const inv1 = 1 / den1;
+        const u1 = ((bz - cz) * (wx - cx) + (cx - bx) * (wz - cz)) * inv1;
+        const v1 = ((cz - az) * (wx - cx) + (ax - cx) * (wz - cz)) * inv1;
+        const w1 = 1 - u1 - v1;
+        if (u1 >= eps && v1 >= eps && w1 >= eps) {
+          return u1 * ay + v1 * by + w1 * cy;
+        }
+      }
+
+      // Triangle 2: (b, d, c)
+      const den2 = (dz - cz) * (bx - cx) + (cx - dx) * (bz - cz);
+      if (den2 > 1e-6 || den2 < -1e-6) {
+        const inv2 = 1 / den2;
+        const u2 = ((dz - cz) * (wx - cx) + (cx - dx) * (wz - cz)) * inv2;
+        const v2 = ((cz - bz) * (wx - cx) + (bx - cx) * (wz - cz)) * inv2;
+        const w2 = 1 - u2 - v2;
+        if (u2 >= eps && v2 >= eps && w2 >= eps) {
+          return u2 * by + v2 * dy + w2 * cy;
+        }
+      }
+    }
+
+    // 3. Outside main asphalt (kerb / verge / gravel / pit lane):
+    //    Project onto exact banked quad segment smoothly interpolating both s and lateral.
+    const rdx = wx - this.posX[bestIdx];
+    const rdz = wz - this.posZ[bestIdx];
+    const along = rdx * this.tanX[bestIdx] + rdz * this.tanZ[bestIdx];
+    const tRaw = along / this.stepMeters;
+    const i0 = tRaw >= 0 ? bestIdx : (bestIdx - 1 + n) % n;
+    const i1 = (i0 + 1) % n;
+    const alpha = Math.max(0, Math.min(1, tRaw >= 0 ? tRaw : 1 + tRaw));
+
+    const b0 = this.bank[i0];
+    const b1 = this.bank[i1];
+    const bank = b0 + (b1 - b0) * alpha;
+    const cosB = Math.cos(bank) || 1;
+
+    const cpx = this.posX[i0] + (this.posX[i1] - this.posX[i0]) * alpha;
+    const cpy = this.posY[i0] + (this.posY[i1] - this.posY[i0]) * alpha;
+    const cpz = this.posZ[i0] + (this.posZ[i1] - this.posZ[i0]) * alpha;
+
+    const fnx = this.flatNormX[i0] + (this.flatNormX[i1] - this.flatNormX[i0]) * alpha;
+    const fnz = this.flatNormZ[i0] + (this.flatNormZ[i1] - this.flatNormZ[i0]) * alpha;
+    const fnLen = Math.hypot(fnx, fnz) || 1;
+    // Invert ribbon lateral scaling (positions use norm = flatNorm * cos(bank))
+    const flatLat = ((wx - cpx) * fnx + (wz - cpz) * fnz) / fnLen;
+    const ribbonLat = flatLat / cosB;
+
+    const off0 = this.getSurfaceOffsetAtIndex(i0, ribbonLat);
+    const off1 = this.getSurfaceOffsetAtIndex(i1, ribbonLat);
+    const surfOff = off0 + (off1 - off0) * alpha;
+    return cpy + Math.sin(bank) * ribbonLat + surfOff;
   }
 
   wrapS(s: number): number {
@@ -600,11 +991,6 @@ export class TrackData {
     out.distSq = bestDistSq;
   }
 
-  getGroundHeightNear(x: number, z: number, hintS: number): number {
-    const res = { s: hintS, lateral: 0, idx: 0, distSq: 0 };
-    this.findClosest(x, z, hintS, res);
-    return this.getSurfaceHeightAt(res.s, res.lateral);
-  }
 
   getGridConfig(): {
     startOffsetM: number;

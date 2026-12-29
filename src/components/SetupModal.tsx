@@ -561,7 +561,7 @@ export function SetupModal({
         </div>
 
         {/* Navigation Tabs */}
-        <div className="flex items-center gap-1 overflow-x-auto border-b border-white/10 bg-black/25 px-4">
+        <div className="f1-scroll flex items-center gap-1 overflow-x-auto border-b border-white/10 bg-black/25 px-4">
           {[
             { id: 'controls' as const, label: 'P1 Controls', icon: Keyboard },
             { id: 'controlsP2' as const, label: 'P2 Controls', icon: Keyboard },
@@ -1024,7 +1024,7 @@ export function SetupModal({
                 />
               </div>
 
-              <div className="ui-enter-left ui-stagger-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="ui-enter-left ui-stagger-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="rounded-sm border border-white/10 bg-white/[0.02] p-3">
                   <div className="mb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
                     Traction Control
@@ -1047,23 +1047,6 @@ export function SetupModal({
                       </button>
                     ))}
                   </div>
-                </div>
-
-                <div className="rounded-sm border border-white/10 bg-white/[0.02] p-3">
-                  <div className="mb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
-                    Anti-Lock Brakes (ABS)
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setDraft((p) => ({ ...p, abs: !p.abs }))}
-                    className={`w-full rounded-sm border py-1.5 text-[11px] font-semibold uppercase transition ${
-                      draft.abs
-                        ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-200'
-                        : 'border-white/10 text-zinc-400'
-                    }`}
-                  >
-                    {draft.abs ? 'Enabled' : 'Disabled'}
-                  </button>
                 </div>
 
                 <div className="rounded-sm border border-white/10 bg-white/[0.02] p-3">
@@ -1470,7 +1453,7 @@ export function SetupModal({
                     onBlur={() => onListeningChange(false)}
                     onKeyDown={(e) => {
                       e.stopPropagation();
-                      if (e.key === 'Enter') {
+                      if (e.key === 'Enter' || e.code === 'NumpadEnter') {
                         e.preventDefault();
                         handleApplyCheatCode();
                       }

@@ -1,4 +1,5 @@
 import {
+  AnalyticalSurfaceHit,
   TrackData,
   TrackSample,
   forwardWrapDist,
@@ -95,7 +96,13 @@ export interface CarState {
   throttleRaw: number; // 0..1 ramp
   brakeRaw: number; // 0..1 ramp
   throttleActual: number; // after curve & TC
-  brakeActual: number; // after curve & ABS
+  brakeActual: number; // after curve (no ABS)
+  frontWheelLock?: boolean;
+  boostTimer?: number;
+  wallScrapeIntensity?: number;
+  wallScrapeX?: number;
+  wallScrapeY?: number;
+  wallScrapeZ?: number;
 
   // Drivetrain & ERS
   gear: number; // -1 R, 0 N, 1..8
@@ -109,16 +116,19 @@ export interface CarState {
   drsZone: boolean;
   drsAvailable: boolean;
   drsActive: boolean;
+  drsOpenFrac?: number; // 0..1 smoothed aerodynamic transition
   aeroState: AeroState;
   slipstreamFactor: number; // 0..1 drag reduction
   turbulenceFactor: number; // 0..1 downforce loss & buffeting
   buffetPhase: number;
   slipMag: number; // 0..1+ for audio/smoke
 
-  // Tires, fuel & pit stops
+  // Tires, brakes, fuel & pit stops
   tire: TireCompound;
   tireWear: number; // 1 = fresh -> 0.15 = worn
   tireTemp: number; // C
+  brakeHealth?: number; // 1 = fresh -> 0 = failed (Campaign & Time Trial)
+  brakesFailed?: boolean;
   fuelKg: number;
   inPitLane: boolean;
   pitLimiter: boolean;
@@ -174,6 +184,18 @@ export interface CarState {
   _frontTireX?: number;
   _frontTireY?: number;
   _frontTireZ?: number;
+  _prevX?: number;
+  _prevZ?: number;
+  _prevYFL?: number;
+  _prevYFR?: number;
+  _prevYRL?: number;
+  _prevYRR?: number;
+  _prevYFW?: number;
+  _prevYRD?: number;
+  _suspPitchVel?: number;
+  _suspRollVel?: number;
+  _suspHeaveVel?: number;
+  _suspY?: number;
   inWindTunnel?: boolean;
   windTunnelDragN?: number;
 
@@ -228,7 +250,7 @@ const TRACK_AI_SETUPS: Record<string, TrackAISetup> = {
   nurburgring: { label: 'High-DF GP', dragMul: 1.04, gripMul: 1.05, paceCornerMul: 1.03, ersStraightBias: 0.12 },
   silverstone: { label: 'Balanced Fast Aero', dragMul: 0.97, gripMul: 1.03, paceCornerMul: 1.03, ersStraightBias: 0.10 },
   nordschleife: { label: 'Endurance Balanced', dragMul: 0.96, gripMul: 1.04, paceCornerMul: 1.02, ersStraightBias: 0.14 },
-salt_flats_jump: { label: 'Salt Flats Low-Drag', dragMul: 0.90, gripMul: 1.02, paceCornerMul: 1.02, ersStraightBias: 0.05 },
+  salt_flats_jump: { label: 'Apex Skyworks Hyper', dragMul: 0.89, gripMul: 1.04, paceCornerMul: 1.04, ersStraightBias: 0.05 },
 
 };
 
@@ -266,6 +288,30 @@ const _sampleAhead: TrackSample = {
   curvature: 0, bank: 0, width: 14, s: 0, dist: 0,
 };
 const _closestOut = { s: 0, lateral: 0, idx: 0, distSq: 0 };
+
+const makeSurfaceHit = (): AnalyticalSurfaceHit => ({
+  y: 0,
+  splineY: 0,
+  nx: 0,
+  ny: 1,
+  nz: 0,
+  s: 0,
+  ribbonLat: 0,
+  bank: 0,
+  nearEdge: false,
+  offTrack: false,
+  onRampOrCrest: false,
+});
+
+// Preallocated zero-GC scratch hits for 6-point hybrid analytical + swept ground solver
+const _surfC = makeSurfaceHit();
+const _surfFL = makeSurfaceHit();
+const _surfFR = makeSurfaceHit();
+const _surfRL = makeSurfaceHit();
+const _surfRR = makeSurfaceHit();
+const _surfFW = makeSurfaceHit();
+const _surfRD = makeSurfaceHit();
+const _surfSweep = makeSurfaceHit();
 
 function pacejkaLateral(slipAngleRad: number, peakMu: number): number {
   const B = 8.4;
@@ -586,10 +632,23 @@ export function updateAIControls(
   );
 
   const spd = Math.abs(car.speed);
-  const lineLookSamples = Math.max(5, Math.min(12, Math.round(5 + spd * 0.065)));
+  const lineLookSamples = Math.max(5, Math.min(13, Math.round(5 + spd * 0.072)));
   const lineIdx = (idx + lineLookSamples) % n;
   const baseLine = Math.max(-safeMaxOff, Math.min(safeMaxOff, track.aiLineOffset[lineIdx] + car.aiMistakeOffset));
-  const desiredOffset = Math.max(-safeMaxOff, Math.min(safeMaxOff, baseLine));
+  let desiredOffset = Math.max(-safeMaxOff, Math.min(safeMaxOff, baseLine));
+
+  // Target upcoming turbo boost pads on circuits that feature them
+  const pads = track.def.boostPads;
+  if (pads && pads.length > 0 && !car.pitRequested) {
+    for (let pIdx = 0; pIdx < pads.length; pIdx++) {
+      const pad = pads[pIdx];
+      const distS = forwardWrapDist(car.s, pad.s);
+      if (distS > 0 && distS < 0.028) {
+        desiredOffset = Math.max(-safeMaxOff, Math.min(safeMaxOff, pad.lateral));
+        break;
+      }
+    }
+  }
 
   let attackingClose = false;
   let defendingClose = false;
@@ -680,11 +739,11 @@ export function updateAIControls(
       }
 
       // Goal 1 (Win) & Goal 2 (Better Position): Clean slipstream tow & decisive overtake
-      if (ahead > 8.2 && ahead < 70 && ahead < closestThreatDist && Math.abs(latGap) < 6.4) {
+      if (ahead > 7.5 && ahead < 78 && ahead < closestThreatDist && Math.abs(latGap) < 6.8) {
         const closingRate = car.speed - other.speed;
         closestThreatDist = ahead;
         attackingClose = true;
-        if (ahead > 21 && absCurv < 0.0042 && closingRate < (goalWin ? 10.5 : 8.5)) {
+        if (ahead > 24 && absCurv < 0.0046 && closingRate < (goalWin ? 8.2 : 6.8)) {
           // Sit cleanly in slipstream tow to build speed for a pass
           drsTrainTow = true;
           car.aiTargetOffset = Math.max(-safeMaxOff, Math.min(safeMaxOff, other.lateral));
@@ -821,22 +880,25 @@ export function updateAIControls(
   car.steerAngle = car.steerRaw * aiMaxLock;
 
   // Multi-point forward speed horizon adjusted for wet weather & RL braking confidence
-  const brakeLookExtra = isRain ? 3 : 0;
+  const brakeLookExtra = isRain ? 4 : 0;
   const speedIdxNow = (idx + 2) % n;
   const speedIdxMid = (idx + 6 + brakeLookExtra) % n;
   const speedIdxFar = (idx + 11 + brakeLookExtra) % n;
-  const speedIdxVeryFar = (idx + 16 + brakeLookExtra) % n;
+  const speedIdxVeryFar = (idx + 17 + brakeLookExtra) % n;
   let targetSpeed =
     Math.min(
       track.aiSpeedProfile[speedIdxNow],
       track.aiSpeedProfile[speedIdxMid],
-      track.aiSpeedProfile[speedIdxFar] * 1.04,
-      track.aiSpeedProfile[speedIdxVeryFar] * 1.12
+      track.aiSpeedProfile[speedIdxFar] * 1.05,
+      track.aiSpeedProfile[speedIdxVeryFar] * 1.14
     ) * paceMul;
 
-  if (car.drsActive) targetSpeed *= 1.045;
-  if (car.slipstreamFactor > 0.08 || drsTrainTow) targetSpeed *= 1.028;
-  if (attackingClose && !isCorner && collisionAvoidSpeedCap === Infinity) targetSpeed *= 1.01;
+  if (car.drsActive || (car.drsOpenFrac ?? 0) > 0.05) {
+    targetSpeed *= 1 + 0.05 * (car.drsOpenFrac ?? (car.drsActive ? 1 : 0));
+  }
+  if ((car.boostTimer ?? 0) > 0) targetSpeed *= 1.16;
+  if (car.slipstreamFactor > 0.07 || drsTrainTow) targetSpeed *= 1.036;
+  if (attackingClose && !isCorner && collisionAvoidSpeedCap === Infinity) targetSpeed *= 1.018;
   if (yieldingBlueFlag) targetSpeed *= 0.84;
   if (isOffTrack) targetSpeed = Math.min(targetSpeed, 34);
   if (collisionAvoidSpeedCap < targetSpeed) targetSpeed = collisionAvoidSpeedCap;
@@ -849,21 +911,23 @@ export function updateAIControls(
   const speedErr = targetSpeed - car.speed;
   if (speedErr >= -0.25 || spd < 12) {
     const exitCap =
-      Math.abs(car.steerRaw) > 0.65 && spd > 22
+      Math.abs(car.steerRaw) > 0.62 && spd > 22
         ? isRain
-          ? 0.78
-          : 0.86
+          ? 0.74
+          : 0.90
         : 1.0;
-    car.throttleActual += (exitCap - car.throttleActual) * Math.min(1, dt * 14);
+    car.throttleActual += (exitCap - car.throttleActual) * Math.min(1, dt * 16);
     car.brakeActual = 0;
   } else if (speedErr > -2.4) {
-    const partial = Math.max(0.35, 0.9 + speedErr * 0.25);
-    car.throttleActual += (partial - car.throttleActual) * Math.min(1, dt * 14);
+    const partial = Math.max(0.32, 0.92 + speedErr * 0.25);
+    car.throttleActual += (partial - car.throttleActual) * Math.min(1, dt * 15);
     car.brakeActual = 0;
   } else {
     car.throttleActual = 0;
-    const brakeWant = Math.min(1.0, (-speedErr) * (isRain ? 0.36 : 0.42));
-    car.brakeActual += (brakeWant - car.brakeActual) * Math.min(1, dt * 20);
+    // Trail-brake cleanly without ABS lockup
+    const steerBrakeScale = Math.abs(car.steerRaw) > 0.45 ? 0.82 : 1.0;
+    const brakeWant = Math.min(isRain ? 0.86 : 0.94, (-speedErr) * (isRain ? 0.34 : 0.44) * steerBrakeScale);
+    car.brakeActual += (brakeWant - car.brakeActual) * Math.min(1, dt * 22);
   }
   car.throttleRaw = car.throttleActual;
   car.brakeRaw = car.brakeActual;
@@ -876,22 +940,21 @@ export function updateAIControls(
     car.throttleActual > 0.55 &&
     Math.abs(car.steerRaw) < (isRain ? 0.24 : 0.38);
 
-  // Tactical ERS deployment aligned to AI goals:
-  //   Win / Fighting for better position -> aggressive deployment on straights
-  //   Clear track -> conserve slightly to finish strong with battery reserve
+  // Tactical ERS deployment: strong corner-exit punch & straight-line overtakes
+  const exitBoostZone = !isCorner && spd > 28 && spd < 74;
   const ersThreshold = isQualifying
     ? 0.02
-    : goalWin && (attackingClose || defendingClose)
+    : goalWin && (attackingClose || defendingClose || exitBoostZone)
       ? 0.02
       : attackingClose || defendingClose || goalBetterPos
-        ? 0.05
-        : Math.max(0.08, Math.min(0.42, setup.ersStraightBias + (car.rlErsSave ?? 0) + (isRain ? 0.08 : 0)));
+        ? 0.04
+        : Math.max(0.06, Math.min(0.36, setup.ersStraightBias + (car.rlErsSave ?? 0) + (isRain ? 0.08 : 0)));
   car.ersActive =
     car.ersCharge > ersThreshold &&
     !yieldingBlueFlag &&
     collisionAvoidSpeedCap === Infinity &&
-    car.throttleActual > 0.72 &&
-    Math.abs(car.steerRaw) < 0.24;
+    car.throttleActual > 0.68 &&
+    Math.abs(car.steerRaw) < 0.28;
 }
 
 export function evaluateAerodynamics(cars: CarState[], track: TrackData, dt: number): void {
@@ -968,6 +1031,11 @@ export function stepCarPhysics(
   hitWallY?: number;
   hitWallZ?: number;
   hitWallSpeed?: number;
+  scrapeIntensity: number;
+  scrapeX?: number;
+  scrapeY?: number;
+  scrapeZ?: number;
+  boostTriggered?: boolean;
 } {
   const result: {
     hitWall: number;
@@ -976,7 +1044,14 @@ export function stepCarPhysics(
     hitWallY?: number;
     hitWallZ?: number;
     hitWallSpeed?: number;
-  } = { hitWall: 0, crossedLine: false };
+    scrapeIntensity: number;
+    scrapeX?: number;
+    scrapeY?: number;
+    scrapeZ?: number;
+    boostTriggered?: boolean;
+  } = { hitWall: 0, crossedLine: false, scrapeIntensity: 0 };
+  car.wallScrapeIntensity = 0;
+  car.frontWheelLock = false;
 
   if (car.pitStopped) {
     car.vx = 0;
@@ -995,6 +1070,8 @@ export function stepCarPhysics(
       car.tire = car.pitNextTire;
       car.tireWear = 1.0;
       car.tireTemp = TIRE_SPECS[car.tire].optimalTemp - 6;
+      car.brakeHealth = 1.0;
+      car.brakesFailed = false;
       car.pitStopCount++;
       car.mandatoryStopDone = true;
       car.pitRequested = false;
@@ -1015,6 +1092,18 @@ export function stepCarPhysics(
     car.measuredSpeedMs = 0;
     car.airborne = false;
     car._frontTireX = undefined;
+    car._prevX = undefined;
+    car._prevZ = undefined;
+    car._prevYFL = undefined;
+    car._prevYFR = undefined;
+    car._prevYRL = undefined;
+    car._prevYRR = undefined;
+    car._prevYFW = undefined;
+    car._prevYRD = undefined;
+    car._suspPitchVel = 0;
+    car._suspRollVel = 0;
+    car._suspHeaveVel = 0;
+    car._suspY = undefined;
     car.rpm = IDLE_RPM + car.throttleActual * 6800;
     car.gear = 1;
     return result;
@@ -1172,8 +1261,15 @@ export function stepCarPhysics(
   if (car.stewardCooldown && car.stewardCooldown > 0) {
     car.stewardCooldown = Math.max(0, car.stewardCooldown - dt);
   }
+  // Smooth aerodynamic DRS ramp (gentle progressive open & brisk smooth close)
+  const drsTargetFrac = car.drsActive ? 1.0 : 0.0;
+  const drsRate = car.drsActive ? 4.2 : 6.4;
+  const prevDrsFrac = car.drsOpenFrac ?? 0;
+  const nextDrsFrac = prevDrsFrac + (drsTargetFrac - prevDrsFrac) * (1 - Math.exp(-drsRate * dt));
+  car.drsOpenFrac = nextDrsFrac < 0.002 ? 0 : nextDrsFrac > 0.998 ? 1 : nextDrsFrac;
+
   const vSq = vLong * vLong;
-  const drsDragMul = car.drsActive ? 0.72 : 1.0;
+  const drsDragMul = 1.0 - 0.28 * car.drsOpenFrac;
   const slipDragMul = 1.0 - car.slipstreamFactor * 0.21;
   // Equal-spec parity: EVERY car (player & AI) uses the EXACT same circuit aero setup & spec constants
   const trackAero = getTrackAISetup(track.def.id);
@@ -1191,7 +1287,7 @@ export function stepCarPhysics(
     3.35 *
     setupGrip *
     PHYSICS_SPEC.SPEC_AERO_GRIP *
-    (car.drsActive ? 0.79 : 1.0) *
+    (1.0 - 0.21 * car.drsOpenFrac) *
     (1 - car.turbulenceFactor * 0.25);
   const aeroDownforce = 0.5 * PHYSICS_SPEC.AIR_DENSITY * downforceCoeff * vSq;
 
@@ -1253,28 +1349,52 @@ export function stepCarPhysics(
   );
   car.rpm += (targetRpm - car.rpm) * Math.min(1, dt * 26);
 
-  // Authentic F1 hybrid power curve (ICE ~640 kW + MGU-K 120 kW ERS boost)
+  // Upgraded F1 V6 Hybrid Turbo power curve (punchy mid-range + crisp top-end + turbo boost pads)
   const rpmNorm = car.rpm / MAX_RPM;
   const torqueFactor =
-    rpmNorm < 0.35
-      ? 0.72 + (rpmNorm / 0.35) * 0.22
-      : 0.94 + 0.12 * Math.sin(Math.min(1, (rpmNorm - 0.35) / 0.65) * Math.PI);
+    rpmNorm < 0.32
+      ? 0.78 + (rpmNorm / 0.32) * 0.24
+      : 1.02 + 0.14 * Math.sin(Math.min(1, (rpmNorm - 0.32) / 0.68) * Math.PI);
 
-  const ersDeploying = car.ersActive && car.throttleActual > 0.18 && car.gear !== -1 && car.ersCharge > 0.02;
-  if (ersDeploying) {
+  if ((car.boostTimer ?? 0) > 0) {
+    car.boostTimer = Math.max(0, (car.boostTimer ?? 0) - dt);
+  }
+
+  // Evaluate interactive track boost pads (real turbo speed impulse!)
+  const boostPads = track.def.boostPads;
+  if (boostPads && boostPads.length > 0 && !car.airborne && car.speed > 4) {
+    for (let bp = 0; bp < boostPads.length; bp++) {
+      const pad = boostPads[bp];
+      const halfLen = pad.lengthS * 0.55;
+      const dS = Math.abs(forwardWrapDist(pad.s - halfLen, car.s) - halfLen);
+      const halfPadW = pad.width * 0.5 + 0.75;
+      if (dS <= halfLen && Math.abs(car.lateral - pad.lateral) <= halfPadW) {
+        if ((car.boostTimer ?? 0) < 0.45) {
+          result.boostTriggered = true;
+        }
+        car.boostTimer = 1.25;
+        car.ersCharge = Math.min(1, car.ersCharge + dt * 0.55);
+        break;
+      }
+    }
+  }
+  const boostActive = (car.boostTimer ?? 0) > 0;
+
+  const ersDeploying = (car.ersActive || boostActive) && car.throttleActual > 0.18 && car.gear !== -1 && (car.ersCharge > 0.02 || boostActive);
+  if (car.ersActive && !boostActive && car.throttleActual > 0.18 && car.gear !== -1 && car.ersCharge > 0.02) {
     car.ersCharge = Math.max(0, car.ersCharge - PHYSICS_SPEC.ERS_DRAIN_PER_SEC * dt);
   } else if (car.brakeActual > 0.15 && vLong > 12) {
-    car.ersCharge = Math.min(1, car.ersCharge + PHYSICS_SPEC.ERS_BRAKE_REGEN_PER_SEC * car.brakeActual * dt);
+    car.ersCharge = Math.min(1, car.ersCharge + PHYSICS_SPEC.ERS_BRAKE_REGEN_PER_SEC * 1.15 * car.brakeActual * dt);
   } else {
-    car.ersCharge = Math.min(1, car.ersCharge + PHYSICS_SPEC.ERS_PASSIVE_REGEN_PER_SEC * dt);
+    car.ersCharge = Math.min(1, car.ersCharge + PHYSICS_SPEC.ERS_PASSIVE_REGEN_PER_SEC * 1.1 * dt);
   }
 
   let driveThrottle = car.throttleActual;
   const isManualNoTC = isHuman && settings.tractionControl === 'off';
-  const shiftDip = car.shiftCooldown > 0.02 ? 0.80 : 1.0;
+  const shiftDip = car.shiftCooldown > 0.02 ? 0.86 : 1.0;
 
   // Authentic per-gear rev limiter: prevents exceeding a gear's physical redline speed
-  const gearMaxSpdMs = getGearMaxSpeedMs(car.gear);
+  const gearMaxSpdMs = getGearMaxSpeedMs(car.gear) * (boostActive ? 1.14 : 1.0);
   const revRatio = gearMaxSpdMs > 0 ? Math.abs(vLong) / gearMaxSpdMs : 0;
   const revLimiterCut =
     car.gear === -1
@@ -1288,21 +1408,27 @@ export function stepCarPhysics(
   let rawDriveForce = 0;
   if (car.gear === -1) {
     if (vLong > PHYSICS_SPEC.MAX_REVERSE_MS) {
-      rawDriveForce = -driveThrottle * 6200 * Math.max(0.1, 1 - Math.abs(vLong) / 18);
+      rawDriveForce = -driveThrottle * 6600 * Math.max(0.1, 1 - Math.abs(vLong) / 18);
     }
   } else {
     const icePowerW =
       PHYSICS_SPEC.ICE_POWER_W *
+      1.045 *
       PHYSICS_SPEC.SPEC_ENGINE_POWER *
       torqueFactor *
       driveThrottle *
       shiftDip *
       revLimiterCut;
-    const ersPowerW = ersDeploying ? PHYSICS_SPEC.ERS_POWER_W * driveThrottle * revLimiterCut : 0;
+    const ersPowerW = ersDeploying ? PHYSICS_SPEC.ERS_POWER_W * (boostActive ? 1.55 : 1.08) * Math.max(boostActive ? 0.75 : 0, driveThrottle) * revLimiterCut : 0;
+    const boostPadForce = boostActive ? 6800 : 0;
     const totalPowerW = icePowerW + ersPowerW;
     // Smooth low-speed torque cap matching real 1st-gear drivetrain torque
-    const speedDenom = Math.max(10.5, Math.abs(vLong));
-    rawDriveForce = Math.min(18200 * driveThrottle * revLimiterCut, totalPowerW / speedDenom);
+    const speedDenom = Math.max(10.0, Math.abs(vLong));
+    rawDriveForce = Math.min((boostActive ? 22800 : 19200) * Math.max(boostActive ? 0.75 : 0, driveThrottle) * revLimiterCut, totalPowerW / speedDenom) + boostPadForce;
+    // Crisp lift-off engine braking in mid/high RPM
+    if (driveThrottle < 0.04 && Math.abs(vLong) > 8 && car.gear >= 1) {
+      rawDriveForce -= (420 + rpmNorm * 1150) * Math.sign(vLong);
+    }
     if (car.pitLimiter && vLong > PHYSICS_SPEC.PIT_LIMITER_TARGET_MS - 0.1) {
       rawDriveForce *= Math.max(0, 1 - (vLong - (PHYSICS_SPEC.PIT_LIMITER_TARGET_MS - 0.1)) * 1.45);
     }
@@ -1311,35 +1437,83 @@ export function stepCarPhysics(
   // Real road grade gravity (positive ty = uphill -> pulls backward)
   const gradeGravityForce = -mass * 9.81 * _sample.ty;
 
-  // Longitudinal braking with downforce-boosted F1 peak G and ABS modulation
-  const maxBrakeForce = normalLoad * Math.min(2.65, totalGrip * 1.62);
-  const absMul = isHuman && !settings.abs && car.brakeActual > 0.88 ? 0.86 : 1.0;
-  const brakeForce = car.brakeActual * maxBrakeForce * absMul;
+  // Brake health & wear (active for players in Campaign and Time Trial — only pit stop restores failed brakes!)
+  const brakeHealthActive =
+    isHuman &&
+    !isTestTrack &&
+    (typeof raceConfig.campaignRoundIndex === 'number' || raceConfig.sessionMode === 'time_trial');
+  if (car.brakeHealth === undefined) car.brakeHealth = 1.0;
+
+  // Longitudinal braking — ZERO ABS: exceeding peak grip triggers genuine front wheel lockup!
+  const maxBrakeForce = normalLoad * Math.min(2.68, totalGrip * 1.62);
+  const biasRatio = (settings.brakeBias ?? 56) * 0.01;
+  const requestedBrake = car.brakeActual * maxBrakeForce;
+  const estFrontBrakeShare = requestedBrake * biasRatio;
+  const frontGripPeak = normalLoad * 0.49 * totalGrip * 1.52;
+  const frontWheelLock =
+    !car.brakesFailed && vLong > 8 && car.brakeActual > 0.72 && estFrontBrakeShare > frontGripPeak;
+  car.frontWheelLock = frontWheelLock;
+
+  if (brakeHealthActive && !car.airborne && car.brakeActual > 0.08 && Math.abs(vLong) > 3.5) {
+    if (!car.brakesFailed) {
+      const hardScale = Math.pow(car.brakeActual, 2.2);
+      const speedScale = 0.45 + Math.min(1.65, Math.abs(vLong) / 65);
+      const lockMul = frontWheelLock ? 1.45 : 1.0;
+      const wearDelta = (0.0022 + hardScale * 0.0125) * speedScale * lockMul * dt;
+      car.brakeHealth = Math.max(0, car.brakeHealth - wearDelta);
+      if (car.brakeHealth <= 0.0005) {
+        car.brakeHealth = 0;
+        car.brakesFailed = true;
+      }
+    }
+  }
+
+  // Failed brakes lose almost all hydraulic stopping power and emit metal-on-metal scraping until repaired in pits
+  const failedBrakeMul = car.brakesFailed ? 0.14 : 1.0;
+  if (car.brakesFailed && car.brakeActual > 0.12 && Math.abs(vLong) > 3.5) {
+    const scrapePow = Math.min(1, 0.45 + Math.abs(vLong) / 52) * Math.min(1, car.brakeActual + 0.25);
+    const fxScrape = Math.sin(car.yaw);
+    const fzScrape = Math.cos(car.yaw);
+    const scrapeX = car.x + fxScrape * 1.65;
+    const scrapeZ = car.z + fzScrape * 1.65;
+    if (scrapePow > result.scrapeIntensity) {
+      result.scrapeIntensity = scrapePow;
+      result.scrapeX = scrapeX;
+      result.scrapeY = car.y + 0.28;
+      result.scrapeZ = scrapeZ;
+    }
+    car.wallScrapeIntensity = Math.max(car.wallScrapeIntensity ?? 0, scrapePow);
+    car.wallScrapeX = scrapeX;
+    car.wallScrapeY = car.y + 0.28;
+    car.wallScrapeZ = scrapeZ;
+  }
+
+  const lockEfficiency = frontWheelLock ? 0.80 : 1.0;
+  const brakeForce = requestedBrake * lockEfficiency * failedBrakeMul;
   const longBrake = vLong > 0.25 ? -brakeForce : vLong < -0.25 ? brakeForce : 0;
 
-  // Estimate longitudinal accel for realistic dynamic weight transfer
+  // Estimate longitudinal accel for crisp dynamic weight transfer (stronger nose bite under trail-braking)
   const estLongForce = rawDriveForce + longBrake + gradeGravityForce - aeroDrag;
   const longAccelEst = estLongForce / mass;
-  const frontWeight = Math.max(0.36, Math.min(0.57, 0.455 - longAccelEst * 0.0031));
+  const frontWeight = Math.max(0.35, Math.min(0.60, 0.458 - longAccelEst * 0.0038));
   const rearWeight = 1 - frontWeight;
   const frontLoad = normalLoad * frontWeight;
   const rearLoad = normalLoad * rearWeight;
 
   // Rear traction limit (TC smoothly modulates excess throttle; TC Off lets tires spin/slide!)
-  // Keep a fair low-speed breakaway floor so cars in gravel can always accelerate forward from 0 km/h
   const lowSpdBreakaway = car.surface === 'gravel' ? 2800 : 2200;
-  const maxRearLongGrip = Math.max(lowSpdBreakaway, rearLoad * totalGrip * 1.32);
+  const maxRearLongGrip = Math.max(lowSpdBreakaway, rearLoad * totalGrip * 1.34);
   let driveForce = rawDriveForce;
   let rearSpinRatio = 0;
-  if (Math.abs(rawDriveForce) > maxRearLongGrip && car.gear !== -1) {
+  if (Math.abs(rawDriveForce) > maxRearLongGrip && car.gear !== -1 && !boostActive) {
     if (!isManualNoTC) {
-      const tcAllow = settings.tractionControl === 'full' ? 1.04 : 1.15;
+      const tcAllow = settings.tractionControl === 'full' ? 1.05 : 1.16;
       driveForce = Math.sign(rawDriveForce) * maxRearLongGrip * tcAllow;
       rearSpinRatio = 0.20;
     } else {
       const excess = Math.abs(rawDriveForce) - maxRearLongGrip;
-      driveForce = Math.sign(rawDriveForce) * (maxRearLongGrip + excess * 0.28);
-      rearSpinRatio = Math.min(0.65, excess / maxRearLongGrip);
+      driveForce = Math.sign(rawDriveForce) * (maxRearLongGrip + excess * 0.32);
+      rearSpinRatio = Math.min(0.68, excess / maxRearLongGrip);
     }
   }
 
@@ -1349,32 +1523,36 @@ export function stepCarPhysics(
   const rollingRes = rollingResMag * (Math.abs(vLong) > 0.05 ? Math.sign(vLong) : 0);
   const netLongForce = driveForce + longBrake + gradeGravityForce - aeroDrag - rollingRes;
 
-  // Friction circle: trail-braking rotates the nose cleanly while staying controllable on keyboard
-  const brakeLoadFrac = Math.min(0.86, Math.abs(longBrake) / Math.max(1200, normalLoad * totalGrip * 1.65));
-  const driveLoadFrac = Math.min(0.80, Math.abs(driveForce) / Math.max(1200, rearLoad * totalGrip * 1.35));
-  const frontLatBudget = Math.sqrt(Math.max(0.38, 1 - brakeLoadFrac * brakeLoadFrac * 0.50));
+  // Friction circle: trail-braking loads & rotates the nose smoothly; locked front wheels lose turning authority!
+  const brakeLoadFrac = Math.min(0.92, Math.abs(longBrake) / Math.max(1200, normalLoad * totalGrip * 1.62));
+  const driveLoadFrac = Math.min(0.80, Math.abs(driveForce) / Math.max(1200, rearLoad * totalGrip * 1.38));
+  const frontLatBudget = frontWheelLock
+    ? 0.34
+    : Math.sqrt(Math.max(0.42, 1 - brakeLoadFrac * brakeLoadFrac * 0.46));
+  // Subtle on-throttle differential stability keeps corner exits planted and progressive
+  const diffLockBonus = driveLoadFrac > 0.15 && Math.abs(vLong) > 12 ? 0.055 : 0;
   const rearLatBudget = Math.sqrt(
-    Math.max(0.36, 1 - Math.max(brakeLoadFrac * 0.62, driveLoadFrac) ** 2 * 0.52 - rearSpinRatio * 0.26)
-  );
+    Math.max(0.40, 1 - Math.max(brakeLoadFrac * 0.56, driveLoadFrac) ** 2 * 0.46 - rearSpinRatio * 0.24)
+  ) + diffLockBonus;
 
-  // Balanced F1 slip-angle & planted high-speed rear stability (prevents snap-spinouts while staying crisp on turn-in)
-  const vLongSafe = Math.max(2.8, Math.abs(vLong));
+  // Balanced F1 slip-angle dynamics: crisp front turn-in with planted high-speed rear stability
+  const vLongSafe = Math.max(2.6, Math.abs(vLong));
   const steerDir = car.steerAngle * (vLong >= -0.2 ? 1 : -1);
-  const frontSlipAngle = Math.atan2(vLat + car.angularVel * 1.62, vLongSafe) - steerDir;
+  const frontSlipAngle = Math.atan2(vLat + car.angularVel * 1.64, vLongSafe) - steerDir;
   const rearSlipAngle = Math.atan2(vLat - car.angularVel * 1.56, vLongSafe);
 
   const turbBuffet =
     car.turbulenceFactor > 0.1
-      ? Math.sin(car.buffetPhase) * car.turbulenceFactor * 340
+      ? Math.sin(car.buffetPhase) * car.turbulenceFactor * 300
       : 0;
 
-  const frontLatForce = -pacejkaLateral(frontSlipAngle, totalGrip * 1.06 * frontLatBudget) * frontLoad * 1.04;
-  const rearLatForce = -pacejkaLateral(rearSlipAngle, totalGrip * 1.26 * rearLatBudget) * rearLoad * 1.14;
+  const frontLatForce = -pacejkaLateral(frontSlipAngle, totalGrip * 1.09 * frontLatBudget) * frontLoad * 1.09;
+  const rearLatForce = -pacejkaLateral(rearSlipAngle, totalGrip * 1.28 * rearLatBudget) * rearLoad * 1.18;
 
-  const speedBlend = Math.min(1, Math.abs(vLong) / 3.6);
+  const speedBlend = Math.min(1, Math.abs(vLong) / 3.2);
   const netLatForce = (frontLatForce + rearLatForce) * speedBlend + turbBuffet;
-  const yawTorque = (frontLatForce * 1.62 - rearLatForce * 1.56) * speedBlend;
-  const yawInertia = 2120;
+  const yawTorque = (frontLatForce * 1.64 - rearLatForce * 1.56) * speedBlend;
+  const yawInertia = 2080;
 
   // Zero tire drive/brake/steering forces while airborne — only real air drag + permanent gravity!
   if (car.airborne) {
@@ -1392,10 +1570,10 @@ export function stepCarPhysics(
     vLat += (netLatForce / mass) * dt;
     car.angularVel += (yawTorque / yawInertia) * dt;
 
-    // Aero + self-aligning yaw damping tuned for crisp turn-in & calm high-speed cornering
-    car.angularVel *= Math.exp(-dt * (2.85 + Math.abs(vLong) * 0.026));
+    // Aero + self-aligning yaw damping tuned for crisp turn-in & calm chicane exits
+    car.angularVel *= Math.exp(-dt * (3.05 + Math.abs(vLong) * 0.024));
     if (Math.abs(car.steerRaw) < 0.03 && Math.abs(vLong) > 8) {
-      vLat *= Math.exp(-dt * 2.6);
+      vLat *= Math.exp(-dt * 2.9);
     }
     if (Math.abs(vLong) < 0.35 && car.throttleActual < 0.02 && (car.brakeActual > 0.12 || Math.abs(vLong) < 0.08)) {
       vLong = 0;
@@ -1408,7 +1586,10 @@ export function stepCarPhysics(
   if (vLong < PHYSICS_SPEC.MAX_REVERSE_MS) vLong = PHYSICS_SPEC.MAX_REVERSE_MS;
 
   const slip = Math.max(Math.abs(frontSlipAngle), Math.abs(rearSlipAngle));
-  car.slipMag = Math.abs(vLong) > 6 ? Math.min(1.6, slip * 2.9 + rearSpinRatio * 0.65) : rearSpinRatio * 0.5;
+  car.slipMag =
+    Math.abs(vLong) > 6
+      ? Math.min(1.8, slip * 2.9 + rearSpinRatio * 0.65 + (car.frontWheelLock ? 0.52 : 0))
+      : rearSpinRatio * 0.5;
 
   const distStep = Math.abs(vLong) * dt;
   car.tireWear = Math.max(
@@ -1417,9 +1598,9 @@ export function stepCarPhysics(
       tSpec.wearPerMeter *
         material.wearMultiplier *
         distStep *
-        (1 + car.slipMag * 0.85 + car.turbulenceFactor * 0.20)
+        (1 + car.slipMag * 0.85 + car.turbulenceFactor * 0.20 + (car.frontWheelLock ? 1.1 : 0))
   );
-  const heatGain = (Math.abs(vLat) * 0.16 + car.brakeActual * 0.9 + car.slipMag * 1.45) * tSpec.heatRate;
+  const heatGain = (Math.abs(vLat) * 0.16 + car.brakeActual * 0.95 + car.slipMag * 1.45 + (car.frontWheelLock ? 1.6 : 0)) * tSpec.heatRate;
   const ambientCoolingTemp = 28 - wetness * 10;
   const coolLoss = (car.tireTemp - ambientCoolingTemp) * 0.025 * (0.4 + Math.min(1, Math.abs(vLong) / 80));
   car.tireTemp = Math.max(45, Math.min(142, car.tireTemp + (heatGain - coolLoss) * dt));
@@ -1445,7 +1626,7 @@ export function stepCarPhysics(
   car.speed = vLong;
   car.wheelSpin += (vLong / WHEEL_RADIUS) * dt;
 
-  // --- 4-Corner FIA Barrier Collision (per-track barrier offset & height) ---
+  // --- World-Space 6-Point + Front-Wing Sideways Wall Containment & Scraping Solver ---
   track.findClosest(car.x, car.z, car.s, _closestOut);
   track.sampleAtS(_closestOut.s, _sample);
 
@@ -1470,11 +1651,10 @@ export function stepCarPhysics(
       }
     }
 
-    const halfCarW = 0.96;
-    const frontLen = 2.78;
-    const rearLen = -2.28;
-    const cornerLocalX = [-halfCarW, halfCarW, -halfCarW, halfCarW];
-    const cornerLocalZ = [frontLen, frontLen, rearLen, rearLen];
+    // 6 real extreme contact points (FL, FR, RL, RR tires + Front Wing Tip + Rear Diffuser)
+    // plus wide front-wing outer endplate corners so wing tips never clip sideways into walls.
+    const wallPtLocalX = [0.92, -0.92, 0.92, -0.92, 0.0, 0.0, 0.98, -0.98];
+    const wallPtLocalZ = [1.72, 1.72, -1.72, -1.72, 2.85, -2.45, 2.65, 2.65];
 
     const wallTx = _sample.tx;
     const wallTz = _sample.tz;
@@ -1482,10 +1662,26 @@ export function stepCarPhysics(
     const tnx = wallTx / tLenXZ;
     const tnz = wallTz / tLenXZ;
 
+    const recordScrape = (penetration: number, contactX: number, contactZ: number) => {
+      const slideSpd = Math.abs(car.vx * tnx + car.vz * tnz);
+      if (slideSpd > 2.0) {
+        const sInt = Math.min(1, (slideSpd / 46) * (0.55 + Math.min(0.45, penetration * 4.5)));
+        if (sInt > result.scrapeIntensity) {
+          result.scrapeIntensity = sInt;
+          result.scrapeX = contactX;
+          result.scrapeY = car.y + 0.34;
+          result.scrapeZ = contactZ;
+          car.wallScrapeIntensity = sInt;
+          car.wallScrapeX = contactX;
+          car.wallScrapeY = car.y + 0.34;
+          car.wallScrapeZ = contactZ;
+        }
+      }
+    };
+
     const applyWallCollision = (
       penetration: number,
       hitSign: number,
-      _hitLeverZ: number,
       contactX: number,
       contactZ: number,
       isSoftBarrier: boolean
@@ -1493,15 +1689,16 @@ export function stepCarPhysics(
       // Push cleanly out of the barrier along the true wall normal (plus slight slop)
       const outNx = -wallNx * hitSign;
       const outNz = -wallNz * hitSign;
-      car.x += outNx * (penetration + 0.008);
-      car.z += outNz * (penetration + 0.008);
+      car.x += outNx * (penetration + 0.012);
+      car.z += outNz * (penetration + 0.012);
+
+      recordScrape(penetration, contactX, contactZ);
 
       const invM = 1 / mass;
       const invI = 1 / 2120;
       const rxC = contactX - car.x;
       const rzC = contactZ - car.z;
 
-      // Exact contact-point velocity (v + omega x r) in this XZ coordinate frame
       const vcpX = car.vx + car.angularVel * rzC;
       const vcpZ = car.vz - car.angularVel * rxC;
 
@@ -1517,8 +1714,7 @@ export function stepCarPhysics(
           result.hitWallSpeed = impactSpeed;
         }
 
-        // Pure rigid-body restitution & Coulomb barrier friction — ZERO auto-glide or track alignment!
-        const restitution = isSoftBarrier ? (impactSpeed > 14 ? 0.14 : 0.2) : 0.28;
+        const restitution = isSoftBarrier ? (impactSpeed > 14 ? 0.14 : 0.2) : 0.26;
         const rCrossN = rzC * outNx - rxC * outNz;
         const effInvMassN = invM + rCrossN * rCrossN * invI;
         const jN = (-(1 + restitution) * vn) / effInvMassN;
@@ -1527,39 +1723,38 @@ export function stepCarPhysics(
         car.vz += outNz * jN * invM;
         car.angularVel += rCrossN * jN * invI;
 
-        // Tangential Coulomb friction impulse from scraping the barrier surface
         const vt = vcpX * tnx + vcpZ * tnz;
         const rCrossT = rzC * tnx - rxC * tnz;
         const effInvMassT = invM + rCrossT * rCrossT * invI;
         const rawJT = -vt / effInvMassT;
-        const mu = isSoftBarrier ? 0.42 : 0.26;
+        const mu = isSoftBarrier ? 0.38 : 0.24;
         const jT = Math.max(-mu * jN, Math.min(mu * jN, rawJT));
 
         car.vx += tnx * jT * invM;
         car.vz += tnz * jT * invM;
         car.angularVel += rCrossT * jT * invI;
 
-        // Clamp unrealistic pinball spin from extreme corner spikes
         car.angularVel = Math.max(-5.5, Math.min(5.5, car.angularVel));
-      } else if (penetration > 0.01) {
-        // Resting contact friction against the wall without redirecting heading
+      } else if (penetration > 0.004) {
         const vt = car.vx * tnx + car.vz * tnz;
-        const damp = Math.min(1, 0.08 + penetration * 0.15);
-        car.vx -= tnx * vt * damp * 0.15;
-        car.vz -= tnz * vt * damp * 0.15;
+        const damp = Math.min(1, 0.08 + penetration * 0.16);
+        car.vx -= tnx * vt * damp * 0.12;
+        car.vz -= tnz * vt * damp * 0.12;
         car.angularVel *= 0.9;
       }
     };
 
     let maxPenetration = 0;
     let hitSign = 0;
-    let hitLeverZ = 0;
     let hitWX = car.x;
     let hitWZ = car.z;
+    let nearScrapePen = 0;
+    let nearWX = car.x;
+    let nearWZ = car.z;
 
-    for (let c = 0; c < 4; c++) {
-      const lx = cornerLocalX[c];
-      const lz = cornerLocalZ[c];
+    for (let c = 0; c < wallPtLocalX.length; c++) {
+      const lx = wallPtLocalX[c];
+      const lz = wallPtLocalZ[c];
       const wx = car.x + lz * nfx + lx * nrx;
       const wz = car.z + lz * nfz + lx * nrz;
       const cornerLat = (wx - _sample.x) * wallNx + (wz - _sample.z) * wallNz;
@@ -1569,7 +1764,6 @@ export function stepCarPhysics(
         if (pen > maxPenetration) {
           maxPenetration = pen;
           hitSign = 1;
-          hitLeverZ = lz;
           hitWX = wx;
           hitWZ = wz;
         }
@@ -1578,9 +1772,22 @@ export function stepCarPhysics(
         if (pen > maxPenetration) {
           maxPenetration = pen;
           hitSign = -1;
-          hitLeverZ = lz;
           hitWX = wx;
           hitWZ = wz;
+        }
+      } else if (rightWallLat - cornerLat < 0.09) {
+        const gap = 0.09 - (rightWallLat - cornerLat);
+        if (gap > nearScrapePen) {
+          nearScrapePen = gap;
+          nearWX = wx;
+          nearWZ = wz;
+        }
+      } else if (cornerLat - leftWallLat < 0.09) {
+        const gap = 0.09 - (cornerLat - leftWallLat);
+        if (gap > nearScrapePen) {
+          nearScrapePen = gap;
+          nearWX = wx;
+          nearWZ = wz;
         }
       }
     }
@@ -1589,24 +1796,33 @@ export function stepCarPhysics(
       applyWallCollision(
         maxPenetration,
         hitSign,
-        hitLeverZ,
         hitWX,
         hitWZ,
         track.def.environmentType !== 'harbour'
       );
-      // Hard anti-tunneling safety clamp: prevents any car from passing through barriers at high speeds / hairpins
-      const centerLat = (car.x - _sample.x) * wallNx + (car.z - _sample.z) * wallNz;
-      const safeLeft = leftWallLat + halfCarW * 0.92;
-      const safeRight = rightWallLat - halfCarW * 0.92;
-      if (centerLat < safeLeft) {
-        const push = safeLeft - centerLat;
+      // Hard anti-tunneling safety clamp ensuring no part of any car can pass through barriers
+      let minClampedLat = Infinity;
+      let maxClampedLat = -Infinity;
+      for (let c = 0; c < wallPtLocalX.length; c++) {
+        const lx = wallPtLocalX[c];
+        const lz = wallPtLocalZ[c];
+        const wx = car.x + lz * nfx + lx * nrx;
+        const wz = car.z + lz * nfz + lx * nrz;
+        const lat = (wx - _sample.x) * wallNx + (wz - _sample.z) * wallNz;
+        if (lat < minClampedLat) minClampedLat = lat;
+        if (lat > maxClampedLat) maxClampedLat = lat;
+      }
+      if (minClampedLat < leftWallLat) {
+        const push = leftWallLat - minClampedLat;
         car.x += wallNx * push;
         car.z += wallNz * push;
-      } else if (centerLat > safeRight) {
-        const push = centerLat - safeRight;
+      } else if (maxClampedLat > rightWallLat) {
+        const push = maxClampedLat - rightWallLat;
         car.x -= wallNx * push;
         car.z -= wallNz * push;
       }
+    } else if (nearScrapePen > 0) {
+      recordScrape(nearScrapePen * 0.5, nearWX, nearWZ);
     }
 
     // Solid concrete pit wall separating the main straight from the working pit lane
@@ -1620,13 +1836,12 @@ export function stepCarPhysics(
 
         let pitPen = 0;
         let pitHitSign = 0;
-        let pitLeverZ = 0;
         let pHitWX = car.x;
         let pHitWZ = car.z;
 
-        for (let c = 0; c < 4; c++) {
-          const lx = cornerLocalX[c];
-          const lz = cornerLocalZ[c];
+        for (let c = 0; c < wallPtLocalX.length; c++) {
+          const lx = wallPtLocalX[c];
+          const lz = wallPtLocalZ[c];
           const wx = car.x + lz * nfx + lx * nrx;
           const wz = car.z + lz * nfz + lx * nrz;
           const cornerLat = (wx - _sample.x) * wallNx + (wz - _sample.z) * wallNz;
@@ -1637,7 +1852,6 @@ export function stepCarPhysics(
             if (pen > pitPen) {
               pitPen = pen;
               pitHitSign = pitSide;
-              pitLeverZ = lz;
               pHitWX = wx;
               pHitWZ = wz;
             }
@@ -1647,7 +1861,6 @@ export function stepCarPhysics(
             if (pen > pitPen) {
               pitPen = pen;
               pitHitSign = -pitSide;
-              pitLeverZ = lz;
               pHitWX = wx;
               pHitWZ = wz;
             }
@@ -1655,78 +1868,250 @@ export function stepCarPhysics(
         }
 
         if (pitPen > 0 && pitHitSign !== 0) {
-          applyWallCollision(pitPen, pitHitSign, pitLeverZ, pHitWX, pHitWZ, false);
+          applyWallCollision(pitPen, pitHitSign, pHitWX, pHitWZ, false);
         }
       }
     }
 
-       track.sampleAtS(car.s, _sample);
+    track.sampleAtS(car.s, _sample);
     const dirDot = nfx * _sample.tx + nfz * _sample.tz;
     const headingSign = dirDot >= 0 ? 1 : -1;
 
-    // Sample road surface height at all 4 wheel contact patches so banked curves & crests never sink tires/wings
-    const invLen = 1 / Math.max(10, track.totalLength);
-    const halfWheelbase = 1.72 * headingSign;
-    const halfTrack = 0.85 * headingSign;
-    const sFront = track.wrapS(car.s + halfWheelbase * invLen);
-    const sRear = track.wrapS(car.s - halfWheelbase * invLen);
-    const latLeft = car.lateral - halfTrack;
-    const latRight = car.lateral + halfTrack;
+    // --- Hybrid Ground-Collision Solver (Primary Analytical + 6-Point Swept Fallback) ---
+    // Local car coords: +X = (nrx, nrz), +Z = forward (nfx, nfz).
+    // 6 real extreme world-space points: FL, FR, RL, RR tires + Front Wing Tip + Rear Diffuser.
+    const wxFL = car.x + nrx * 0.92 + nfx * 1.72;
+    const wzFL = car.z + nrz * 0.92 + nfz * 1.72;
+    const wxFR = car.x - nrx * 0.92 + nfx * 1.72;
+    const wzFR = car.z - nrz * 0.92 + nfz * 1.72;
+    const wxRL = car.x + nrx * 0.92 - nfx * 1.72;
+    const wzRL = car.z + nrz * 0.92 - nfz * 1.72;
+    const wxRR = car.x - nrx * 0.92 - nfx * 1.72;
+    const wzRR = car.z - nrz * 0.92 - nfz * 1.72;
+    const wxFW = car.x + nfx * 2.85;
+    const wzFW = car.z + nfz * 2.85;
+    const wxRD = car.x - nfx * 2.45;
+    const wzRD = car.z - nfz * 2.45;
 
-    const yFL = track.getSurfaceHeightAt(sFront, latLeft);
-    const yFR = track.getSurfaceHeightAt(sFront, latRight);
-    const yRL = track.getSurfaceHeightAt(sRear, latLeft);
-    const yRR = track.getSurfaceHeightAt(sRear, latRight);
+    // 1. Primary Analytical Surface Query (Zero-Raycast Fast Path)
+    track.queryAnalyticalSurface(car.x, car.z, car.s, _surfC);
+    track.queryAnalyticalSurface(wxFL, wzFL, _surfC.s, _surfFL);
+    track.queryAnalyticalSurface(wxFR, wzFR, _surfC.s, _surfFR);
+    track.queryAnalyticalSurface(wxRL, wzRL, _surfC.s, _surfRL);
+    track.queryAnalyticalSurface(wxRR, wzRR, _surfC.s, _surfRR);
+    track.queryAnalyticalSurface(wxFW, wzFW, _surfC.s, _surfFW);
+    track.queryAnalyticalSurface(wxRD, wzRD, _surfC.s, _surfRD);
 
-    const yCenter = track.getSurfaceHeightAt(car.s, car.lateral);
-    const yQuadAvg = (yFL + yFR + yRL + yRR) * 0.25;
-    // Use the higher of center or 4-wheel average (+8mm clearance) so crests & banked transitions never clip
-    const roadY = Math.max(yCenter, yQuadAvg) + 0.008;
+    let yFL = _surfFL.y;
+    let yFR = _surfFR.y;
+    let yRL = _surfRL.y;
+    let yRR = _surfRR.y;
+    let yFW = _surfFW.y;
+    let yRD = _surfRD.y;
 
-    // True road slope pitch & bank roll across the 4 wheel patches
-    const roadSlopePitch = -Math.atan2((yFL + yFR) * 0.5 - (yRL + yRR) * 0.5, 3.44);
-    const roadBankRoll = Math.atan2((yFR + yRR) * 0.5 - (yFL + yRL) * 0.5, 1.70);
+    // 2. Swept Analytical Fallback (only when airborne/landing, steep ramp/crest, near edge, or off-spline)
+    const needsSweptFallback =
+      Boolean(car.airborne) ||
+      (car.vy ?? 0) < -2.0 ||
+      _surfC.nearEdge ||
+      _surfC.offTrack ||
+      _surfC.onRampOrCrest ||
+      _surfFL.nearEdge ||
+      _surfFR.nearEdge ||
+      _surfRL.nearEdge ||
+      _surfRR.nearEdge;
 
-    const roadSlopeVy = car.speed * _sample.ty * headingSign;
-    const nextY = car.y + (car.vy ?? 0) * dt;
-
-    if (nextY > roadY + 0.045) {
-      car.airborne = true;
-      car.y = nextY;
-    } else {
-      const descentDiff = roadSlopeVy - (car.vy ?? 0);
-      if (car.airborne && descentDiff > 2.2) {
-        result.hitWall = Math.max(result.hitWall, Math.min(0.85, descentDiff / 16));
-        result.hitWallX = car.x;
-        result.hitWallY = roadY;
-        result.hitWallZ = car.z;
-        result.hitWallSpeed = descentDiff;
-        car.vy = roadSlopeVy + descentDiff * 0.14;
-      } else {
-        car.vy = Math.max(car.vy ?? 0, roadSlopeVy);
+    if (needsSweptFallback && car._prevX !== undefined && car._prevZ !== undefined) {
+      const prevDx = car.x - car._prevX;
+      const prevDz = car.z - car._prevZ;
+      const stepDistSq = prevDx * prevDx + prevDz * prevDz;
+      // Only sweep intermediate positions when the car moved meaningfully this tick
+      if (stepDistSq > 0.04) {
+        const subMid1 = 0.35;
+        const subMid2 = 0.7;
+        for (let pass = 0; pass < 2; pass++) {
+          const frac = pass === 0 ? subMid1 : subMid2;
+          const offBackX = prevDx * (1 - frac);
+          const offBackZ = prevDz * (1 - frac);
+          track.queryAnalyticalSurface(wxFL - offBackX, wzFL - offBackZ, _surfC.s, _surfSweep);
+          if (_surfSweep.y > yFL && Math.abs(_surfSweep.y - yFL) < 1.8) yFL = _surfSweep.y;
+          track.queryAnalyticalSurface(wxFR - offBackX, wzFR - offBackZ, _surfC.s, _surfSweep);
+          if (_surfSweep.y > yFR && Math.abs(_surfSweep.y - yFR) < 1.8) yFR = _surfSweep.y;
+          track.queryAnalyticalSurface(wxRL - offBackX, wzRL - offBackZ, _surfC.s, _surfSweep);
+          if (_surfSweep.y > yRL && Math.abs(_surfSweep.y - yRL) < 1.8) yRL = _surfSweep.y;
+          track.queryAnalyticalSurface(wxRR - offBackX, wzRR - offBackZ, _surfC.s, _surfSweep);
+          if (_surfSweep.y > yRR && Math.abs(_surfSweep.y - yRR) < 1.8) yRR = _surfSweep.y;
+          track.queryAnalyticalSurface(wxFW - offBackX, wzFW - offBackZ, _surfC.s, _surfSweep);
+          if (_surfSweep.y > yFW && Math.abs(_surfSweep.y - yFW) < 1.8) yFW = _surfSweep.y;
+          track.queryAnalyticalSurface(wxRD - offBackX, wzRD - offBackZ, _surfC.s, _surfSweep);
+          if (_surfSweep.y > yRD && Math.abs(_surfSweep.y - yRD) < 1.8) yRD = _surfSweep.y;
+        }
       }
-      car.y = roadY;
-      car.airborne = false;
-      car.fallOffset = 0;
     }
 
-    // Keep speedometer strictly coupled to drivetrain longitudinal wheel speed (100% matched with gear & RPM)
+    // Guard extreme cliff/launch-lip drop-offs (>2.5m below highest contact) so jump lips don't pitch nose straight down
+    let maxH = yFL;
+    if (yFR > maxH) maxH = yFR;
+    if (yRL > maxH) maxH = yRL;
+    if (yRR > maxH) maxH = yRR;
+    if (yFW > maxH) maxH = yFW;
+    if (yRD > maxH) maxH = yRD;
+    const minValidH = maxH - 2.5;
+    const cFL = yFL > minValidH ? yFL : minValidH;
+    const cFR = yFR > minValidH ? yFR : minValidH;
+    const cRL = yRL > minValidH ? yRL : minValidH;
+    const cRR = yRR > minValidH ? yRR : minValidH;
+    const cFW = yFW > minValidH ? yFW : minValidH;
+    const cRD = yRD > minValidH ? yRD : minValidH;
+
+    // 3. Closed-form 6-point plane fit blended smoothly with analytical surface normal
+    const slopeX = (0.92 * (cFL - cFR + cRL - cRR)) / 3.3856;
+    const sumH = cFL + cFR + cRL + cRR + cFW + cRD;
+    const sumZH = 1.72 * (cFL + cFR - cRL - cRR) + 2.85 * cFW - 2.45 * cRD;
+    const planeY0 = (25.9586 * sumH - 0.4 * sumZH) / 155.5916;
+    const slopeZ = (6 * sumZH - 0.4 * sumH) / 155.5916;
+
+    // Local projections of the analytical surface normal into car axes (+X = right, +Z = forward)
+    const nDotR = _surfC.nx * nrx + _surfC.nz * nrz;
+    const nDotF = _surfC.nx * nfx + _surfC.nz * nfz;
+    const nySafe = Math.max(0.35, _surfC.ny);
+    const normPitch = Math.atan2(nDotF, nySafe);
+    const normRoll = -Math.atan2(nDotR, nySafe);
+
+    const planePitch = -Math.atan(slopeZ);
+    const planeRoll = Math.atan(slopeX);
+
+    // Blend smoothly toward analytical normal on banked bowls / fast transitions while keeping 6-point crease tracking
+    const normWeight = Math.abs(_surfC.bank) > 0.08 ? 0.35 : 0.18;
+    const roadSlopePitch = Math.max(-0.58, Math.min(0.58, planePitch * (1 - normWeight) + normPitch * normWeight));
+    const roadBankRoll = Math.max(-0.68, Math.min(0.68, planeRoll * (1 - normWeight) + normRoll * normWeight));
+
+    // Keep speedometer strictly coupled to drivetrain longitudinal wheel speed
     const ftStep = Math.abs(car.speed) * dt;
     car.odometerMeters += Number.isFinite(ftStep) ? ftStep : 0;
     const absSpeedMs = Math.abs(car.speed);
     car.measuredSpeedMs =
       absSpeedMs < 0.08 && car.throttleActual < 0.02 ? 0 : absSpeedMs;
 
-    const dynPitch = Math.max(-0.007, Math.min(0.032, -longAccelEst * (longAccelEst > 0 ? 0.0005 : 0.0010)));
+    const dynPitch = Math.max(-0.007, Math.min(0.028, -longAccelEst * (longAccelEst > 0 ? 0.00045 : 0.00088)));
     const targetPitch = roadSlopePitch + dynPitch;
     const latAccelEst = car.angularVel * vLong;
-    const dynRoll = Math.max(-0.025, Math.min(0.025, latAccelEst * 0.0007));
+    const dynRoll = Math.max(-0.022, Math.min(0.022, latAccelEst * 0.00062));
     const targetRoll = roadBankRoll - dynRoll;
-    car.pitch += (targetPitch - car.pitch) * Math.min(1, dt * 14);
+
+    // Critically-damped 2nd-order suspension spring-damper for pitch & roll to absorb micro-rattling
+    // on kerbs, triangle seams, and high-frequency ripples without losing responsiveness on hills/banking.
+    const suspOmegaP = 10.5;
+    const suspZetaP = 0.96;
+    const pErr = targetPitch - car.pitch;
+    // Soft micro-deadzone filters sub-milliradian surface chatter
+    const filteredPErr = Math.abs(pErr) < 0.0012 ? pErr * 0.25 : pErr;
+    let pVel = car._suspPitchVel ?? 0;
+    pVel += (suspOmegaP * suspOmegaP * filteredPErr - 2 * suspZetaP * suspOmegaP * pVel) * dt;
+    const maxPitchVel = 3.2;
+    if (pVel > maxPitchVel) pVel = maxPitchVel;
+    else if (pVel < -maxPitchVel) pVel = -maxPitchVel;
+    car._suspPitchVel = pVel;
+    car.pitch += pVel * dt;
+
     let rollDiff = targetRoll - car.roll;
     while (rollDiff > Math.PI) rollDiff -= Math.PI * 2;
     while (rollDiff < -Math.PI) rollDiff += Math.PI * 2;
-    car.roll += rollDiff * Math.min(1, dt * 16);
+    const suspOmegaR = 11.2;
+    const suspZetaR = 0.97;
+    const filteredRErr = Math.abs(rollDiff) < 0.0014 ? rollDiff * 0.25 : rollDiff;
+    let rVel = car._suspRollVel ?? 0;
+    rVel += (suspOmegaR * suspOmegaR * filteredRErr - 2 * suspZetaR * suspOmegaR * rVel) * dt;
+    const maxRollVel = 3.6;
+    if (rVel > maxRollVel) rVel = maxRollVel;
+    else if (rVel < -maxRollVel) rVel = -maxRollVel;
+    car._suspRollVel = rVel;
+    car.roll += rVel * dt;
+
+    // Exact non-penetration floor height under current damped YXZ orientation (pitch, roll) + rest clearance:
+    // Guarantees zero of the 6 extreme points (4 tires, front wing tip, rear diffuser) or belly can sink!
+    const sinP = Math.sin(car.pitch);
+    const cosP = Math.cos(car.pitch);
+    const sinRcosP = Math.sin(car.roll) * cosP;
+    let roadY = planeY0;
+    if (_surfC.y > roadY) roadY = _surfC.y;
+    const reqFL = cFL - (0.92 * sinRcosP - 1.72 * sinP);
+    const reqFR = cFR - (-0.92 * sinRcosP - 1.72 * sinP);
+    const reqRL = cRL - (0.92 * sinRcosP + 1.72 * sinP);
+    const reqRR = cRR - (-0.92 * sinRcosP + 1.72 * sinP);
+    const reqFW = cFW + 2.85 * sinP;
+    const reqRD = cRD - 2.45 * sinP;
+    if (reqFL > roadY) roadY = reqFL;
+    if (reqFR > roadY) roadY = reqFR;
+    if (reqRL > roadY) roadY = reqRL;
+    if (reqRR > roadY) roadY = reqRR;
+    if (reqFW > roadY) roadY = reqFW;
+    if (reqRD > roadY) roadY = reqRD;
+    roadY += 0.006;
+
+    const roadSlopeVy = car.speed * _sample.ty * headingSign;
+    const nextY = car.y + (car.vy ?? 0) * dt;
+
+    // Swept vertical landing check: prevents fast descents from ever tunneling past roadY
+    const prevCarY = car.y;
+    const sweptDownLanding = prevCarY >= roadY - 0.15 && nextY <= roadY + 0.045;
+
+    if (nextY > roadY + 0.045 && !sweptDownLanding) {
+      car.airborne = true;
+      car.y = nextY;
+      car._suspY = nextY;
+      car._suspHeaveVel = car.vy ?? 0;
+    } else {
+      const descentDiff = roadSlopeVy - (car.vy ?? 0);
+      if (car.airborne && descentDiff > 2.4) {
+        result.hitWall = Math.max(result.hitWall, Math.min(0.85, descentDiff / 16));
+        result.hitWallX = car.x;
+        result.hitWallY = roadY;
+        result.hitWallZ = car.z;
+        result.hitWallSpeed = descentDiff;
+        car.vy = roadSlopeVy + descentDiff * 0.06;
+      } else {
+        car.vy = Math.max(car.vy ?? 0, roadSlopeVy);
+      }
+      // Lightweight heave suspension cushion: absorbs tiny downward/crest jitters while enforcing hard roadY floor
+      const prevSuspY = car._suspY !== undefined ? car._suspY : roadY;
+      let hVel = car._suspHeaveVel ?? 0;
+      const heaveErr = roadY - prevSuspY;
+      if (Math.abs(heaveErr) > 0.45) {
+        car._suspY = roadY;
+        car._suspHeaveVel = 0;
+        car.y = roadY;
+      } else {
+        const heaveOmega = 14.0;
+        const heaveZeta = 0.98;
+        hVel += (heaveOmega * heaveOmega * heaveErr - 2 * heaveZeta * heaveOmega * hVel) * dt;
+        const nextSuspY = prevSuspY + hVel * dt;
+        if (nextSuspY < roadY) {
+          // Enforce strict non-penetration floor while killing downward oscillation
+          car._suspY = roadY;
+          car._suspHeaveVel = Math.max(0, hVel * 0.2);
+          car.y = roadY;
+        } else {
+          // Cap upward suspension cushion slightly so car stays planted on road crests
+          const clampedSuspY = Math.min(nextSuspY, roadY + 0.055);
+          car._suspY = clampedSuspY;
+          car._suspHeaveVel = clampedSuspY < nextSuspY ? 0 : hVel;
+          car.y = clampedSuspY;
+        }
+      }
+      car.airborne = false;
+      car.fallOffset = 0;
+    }
+
+    // Store current frame coordinates for next tick's swept ground check (zero allocations)
+    car._prevX = car.x;
+    car._prevZ = car.z;
+    car._prevYFL = car.y + 0.92 * sinRcosP - 1.72 * sinP;
+    car._prevYFR = car.y - 0.92 * sinRcosP - 1.72 * sinP;
+    car._prevYRL = car.y + 0.92 * sinRcosP + 1.72 * sinP;
+    car._prevYRR = car.y - 0.92 * sinRcosP + 1.72 * sinP;
+    car._prevYFW = car.y - 2.85 * sinP;
+    car._prevYRD = car.y + 2.45 * sinP;
   }
 
   const dotForward = nfx * _sample.tx + nfz * _sample.tz;

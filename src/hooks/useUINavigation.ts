@@ -333,7 +333,7 @@ export function useUINavigation({
           return;
         }
 
-        if (code === 'Enter' || code === 'Space') {
+        if (code === 'Enter' || code === 'NumpadEnter' || code === 'KeyF' || code === 'Space') {
           const scope = getTopmostScope();
           if (!scope) return;
           const items = getFocusableItems(scope);

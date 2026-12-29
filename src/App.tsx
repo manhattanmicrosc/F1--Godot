@@ -31,14 +31,18 @@ const TouchControls = lazy(() =>
 import {
   advanceCampaignRound,
   applyRaceResultToCampaign,
-  CAMPAIGN_CALENDAR,
   clearCampaignState,
+  completeCampaignPracticeDay,
+  completeCampaignQualifying,
   createDefaultCampaignState,
+  getCurrentCampaignStage,
   loadBestLaps,
   loadCampaignState,
   loadControlSettings,
   loadRaceConfig,
   loadTrainingLabUnlocked,
+  PRACTICE_DAYS_PER_WEEKEND,
+  PRACTICE_LAPS_PER_DAY,
   saveCampaignState,
   saveControlSettings,
   saveRaceConfig,
@@ -179,7 +183,7 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Automatically record finished Practice, Qualifying & Grand Prix results into Campaign state
+  // Automatically record finished Practice (5 laps compulsory x 5 days), Qualifying & Grand Prix results
   useEffect(() => {
     if (!telemetry || telemetry.phase !== 'finished') {
       lastProcessedFinishRef.current = null;
@@ -190,32 +194,31 @@ export default function App() {
     if (!camp || typeof cfg.campaignRoundIndex !== 'number') return;
 
     const mode = telemetry.sessionMode ?? cfg.sessionMode ?? 'race';
-    const key = `${cfg.campaignRoundIndex}-${mode}-${telemetry.standings.length}`;
+    const expectedStage = getCurrentCampaignStage(camp);
+    if (expectedStage === 'complete' || mode !== expectedStage) return;
+
+    const pDays = camp.practiceDaysCompleted ?? 0;
+    const key = `${cfg.campaignRoundIndex}-${mode}-d${pDays}-${telemetry.standings.length}`;
     if (lastProcessedFinishRef.current === key) return;
-    lastProcessedFinishRef.current = key;
 
     if (mode === 'practice') {
-      const updated: CampaignState = { ...camp, practiceDone: true };
-      saveCampaignState(updated);
+      const pEntry = telemetry.standings.find((s) => s.isPlayer);
+      const completedAllLaps =
+        Boolean(pEntry?.finished) || telemetry.lap >= PRACTICE_LAPS_PER_DAY;
+      if (!completedAllLaps) return;
+      lastProcessedFinishRef.current = key;
+      const updated = completeCampaignPracticeDay(camp);
+      campaignRef.current = updated;
       setCampaign(updated);
     } else if (mode === 'qualifying') {
-      const gridIds = telemetry.standings.map((s) => s.id);
-      const bestMap: Record<string, number> = {};
-      telemetry.standings.forEach((s) => {
-        if (s.bestLap > 0) bestMap[s.id] = s.bestLap;
-      });
-      const pEntry = telemetry.standings.find((s) => s.isPlayer);
-      const updated: CampaignState = {
-        ...camp,
-        qualifyingDone: true,
-        qualifyingGrid: gridIds,
-        qualifyingBestLaps: bestMap,
-        playerGridPos: pEntry ? pEntry.position : null,
-      };
-      saveCampaignState(updated);
+      lastProcessedFinishRef.current = key;
+      const updated = completeCampaignQualifying(camp, telemetry.standings);
+      campaignRef.current = updated;
       setCampaign(updated);
     } else if (mode === 'race') {
+      lastProcessedFinishRef.current = key;
       const updated = applyRaceResultToCampaign(camp, telemetry.standings);
+      campaignRef.current = updated;
       setCampaign(updated);
     }
   }, [telemetry]);
@@ -359,13 +362,21 @@ export default function App() {
 
 
   const handleStartCampaignSession = useCallback(
-    async (sessionMode: SessionMode, overrideCampaign?: CampaignState) => {
+    async (requestedMode?: SessionMode, overrideCampaign?: CampaignState) => {
       const camp = overrideCampaign ?? campaignRef.current;
       if (!camp) return;
+      const legalStage = getCurrentCampaignStage(camp);
+      if (legalStage === 'complete') return;
+      // Ignore any attempt to jump out of the mandatory 7-day sequence
+      if (
+        requestedMode &&
+        requestedMode !== legalStage &&
+        (requestedMode === 'practice' || requestedMode === 'qualifying' || requestedMode === 'race')
+      ) {
+        return;
+      }
       const { prepareCampaignLaunch } = await import('./game/campaignMode');
-      const campMode =
-        sessionMode === 'practice' || sessionMode === 'qualifying' ? sessionMode : 'race';
-      const nextCfg = prepareCampaignLaunch(raceConfigRef.current, camp, campMode);
+      const nextCfg = prepareCampaignLaunch(raceConfigRef.current, camp, legalStage);
       if (!nextCfg) return;
 
       setSetupOpen(false);
@@ -558,24 +569,28 @@ export default function App() {
   let onProceedNext: (() => void) | undefined;
   if (phase === 'finished' && telemetry) {
     if (isCampaignSession && campaign) {
+      const nextStage = getCurrentCampaignStage(campaign);
       if (activeSessionMode === 'practice') {
-        proceedLabel = 'Start Qualifying';
-        onProceedNext = () => handleStartCampaignSession('qualifying', campaign);
+        const doneDays = campaign.practiceDaysCompleted ?? 0;
+        if (nextStage === 'practice' && doneDays < PRACTICE_DAYS_PER_WEEKEND) {
+          const nextDay = doneDays + 1;
+          proceedLabel = `Practice Day ${nextDay} (${PRACTICE_LAPS_PER_DAY} Laps)`;
+          onProceedNext = () => handleStartCampaignSession('practice', campaign);
+        } else {
+          proceedLabel = 'Start Qualifying (Day 6)';
+          onProceedNext = () => handleStartCampaignSession('qualifying', campaign);
+        }
       } else if (activeSessionMode === 'qualifying') {
         const pEntry = telemetry.standings.find((s) => s.isPlayer);
-        proceedLabel = `Start Grand Prix (P${pEntry?.position ?? 12})`;
+        proceedLabel = `Start Grand Prix (Day 7 · P${pEntry?.position ?? 12})`;
         onProceedNext = () => {
-          const gridIds = telemetry.standings.map((s) => s.id);
-          const nextCamp: CampaignState = {
-            ...campaign,
-            qualifyingDone: true,
-            qualifyingGrid: gridIds,
-            playerGridPos: pEntry?.position ?? null,
-          };
-          saveCampaignState(nextCamp);
-          setCampaign(nextCamp);
-          campaignRef.current = nextCamp;
-          handleStartCampaignSession('race', nextCamp);
+          const latestCamp = campaignRef.current ?? campaign;
+          const ensured = latestCamp.qualifyingDone
+            ? latestCamp
+            : completeCampaignQualifying(latestCamp, telemetry.standings);
+          campaignRef.current = ensured;
+          setCampaign(ensured);
+          handleStartCampaignSession('race', ensured);
         };
       } else if (!campaign.seasonComplete) {
         proceedLabel = 'Next Round';
@@ -740,6 +755,7 @@ export default function App() {
               handleChangeConfig({ ...raceConfigRef.current, fiaRules: enabled })
             }
             onResetTimeTrialLap={handleResetTimeTrialLap}
+            isCampaignSession={isCampaignSession}
           />
         )}
 

@@ -51,6 +51,7 @@ interface PauseMenuProps {
   onToggleCarCollisions?: (enabled: boolean) => void;
   onToggleFiaRules?: (enabled: boolean) => void;
   onResetTimeTrialLap?: () => void;
+  isCampaignSession?: boolean;
 }
 
 export function PauseMenu({
@@ -73,6 +74,7 @@ export function PauseMenu({
   onToggleCarCollisions,
   onToggleFiaRules,
   onResetTimeTrialLap,
+  isCampaignSession = false,
 }: PauseMenuProps) {
   const [tab, setTab] = useState<PauseTab>('map');
 
@@ -125,7 +127,8 @@ export function PauseMenu({
   const weatherMeta =
     WEATHER_OPTIONS.find((w) => w.id === activeWeather) ?? WEATHER_OPTIONS[0];
   const tireSpec = telemetry ? TIRE_SPECS[telemetry.tireCompound] : null;
-  const canFinishEarly = sessionMode === 'practice' || sessionMode === 'qualifying';
+  const canFinishEarly =
+    !isCampaignSession && (sessionMode === 'practice' || sessionMode === 'qualifying');
 
   return (
     <div
@@ -194,7 +197,7 @@ export function PauseMenu({
           </div>
 
           {/* Horizontal GTA Navigation Tabs */}
-          <div className="flex items-center gap-1 overflow-x-auto">
+          <div className="f1-scroll flex items-center gap-1 overflow-x-auto">
             {PAUSE_TABS.map(({ id, label, icon: Icon }, tabIdx) => {
               const active = tab === id;
               return (

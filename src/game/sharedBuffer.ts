@@ -154,13 +154,22 @@ export function attachSharedTelemetryViews(
   buffer: ArrayBufferLike,
   isShared: boolean
 ): SharedTelemetryViews {
+  const safeShared = isShared && canUseSharedArrayBuffer();
+  const safeBuffer: ArrayBufferLike =
+    buffer && buffer.byteLength >= TOTAL_SHARED_BYTES
+      ? buffer
+      : safeShared
+        ? new SharedArrayBuffer(TOTAL_SHARED_BYTES)
+        : new ArrayBuffer(TOTAL_SHARED_BYTES);
+  const actualShared =
+    typeof SharedArrayBuffer !== 'undefined' && safeBuffer instanceof SharedArrayBuffer;
   return {
-    buffer,
-    isShared,
-    headerI32: new Int32Array(buffer, 0, HEADER_BYTES / 4),
-    headerF32: new Float32Array(buffer, 0, HEADER_BYTES / 4),
-    headerView: new DataView(buffer, 0, HEADER_BYTES),
-    carsF32: new Float32Array(buffer, HEADER_BYTES, MAX_SHARED_CARS * FLOATS_PER_CAR),
+    buffer: safeBuffer,
+    isShared: actualShared,
+    headerI32: new Int32Array(safeBuffer, 0, HEADER_BYTES / 4),
+    headerF32: new Float32Array(safeBuffer, 0, HEADER_BYTES / 4),
+    headerView: new DataView(safeBuffer, 0, HEADER_BYTES),
+    carsF32: new Float32Array(safeBuffer, HEADER_BYTES, MAX_SHARED_CARS * FLOATS_PER_CAR),
   };
 }
 

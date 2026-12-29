@@ -1,4 +1,8 @@
-import { CAMPAIGN_CALENDAR } from './storage';
+import {
+  CAMPAIGN_CALENDAR,
+  getCurrentCampaignStage,
+  PRACTICE_LAPS_PER_DAY,
+} from './storage';
 import type { CampaignState, RaceConfig } from './types';
 
 /**
@@ -7,10 +11,11 @@ import type { CampaignState, RaceConfig } from './types';
  */
 export function getCampaignRoundInfo(campaign: CampaignState | null) {
   if (!campaign) return null;
-  const round = CAMPAIGN_CALENDAR[campaign.currentRound] ?? CAMPAIGN_CALENDAR[0];
+  const calendar = campaign.calendar?.length ? campaign.calendar : CAMPAIGN_CALENDAR;
+  const round = calendar[campaign.currentRound] ?? calendar[0];
   return {
     roundIndex: campaign.currentRound,
-    totalRounds: CAMPAIGN_CALENDAR.length,
+    totalRounds: calendar.length,
     trackId: round.trackId,
     country: round.country,
   };
@@ -19,16 +24,32 @@ export function getCampaignRoundInfo(campaign: CampaignState | null) {
 export function prepareCampaignLaunch(
   base: RaceConfig,
   campaign: CampaignState,
-  sessionMode: 'practice' | 'qualifying' | 'race'
-): RaceConfig {
-  const round = CAMPAIGN_CALENDAR[campaign.currentRound] ?? CAMPAIGN_CALENDAR[0];
+  _requestedMode?: 'practice' | 'qualifying' | 'race'
+): RaceConfig | null {
+  const stage = getCurrentCampaignStage(campaign);
+  if (stage === 'complete') return null;
+
+  const calendar = campaign.calendar?.length ? campaign.calendar : CAMPAIGN_CALENDAR;
+  const round = calendar[campaign.currentRound] ?? calendar[0];
+
+  // Strictly enforce real 7-day weekend order regardless of caller request:
+  // Days 1-5: Practice (5 laps compulsory each) -> Day 6: Qualifying -> Day 7: Grand Prix
+  const sessionMode: 'practice' | 'qualifying' | 'race' = stage;
+  const laps =
+    sessionMode === 'practice'
+      ? PRACTICE_LAPS_PER_DAY
+      : sessionMode === 'race'
+        ? campaign.raceLaps
+        : 0;
+
   return {
     ...base,
     teamId: campaign.teamId,
     driverIndex: campaign.driverIndex,
     aiDifficulty: campaign.aiDifficulty,
     trackId: round.trackId,
-    laps: sessionMode === 'race' ? campaign.raceLaps : 0,
+    weather: round.defaultWeather,
+    laps,
     sessionMode,
     isTestingGround: false,
     twoPlayer: false,

@@ -47,7 +47,6 @@ export interface F1CarRig {
   damageParts?: CarDamageParts;
   setTireCompound: (compound: TireCompound) => void;
   setGhostTransparency: (enabled: boolean, opacity?: number) => void;
-  setLodProxy: (useProxy: boolean) => void;
   setInteriorVisible: (visible: boolean) => void;
   updateVisuals: (
     steerAngle: number,
@@ -70,45 +69,6 @@ export interface F1CarRig {
   dispose: () => void;
 }
 
-// Shared ultra-lightweight F1 LOD proxy geometries (<450 tris total per car, reused across all AI cars)
-interface ProxyGeos {
-  nose: THREE.BoxGeometry;
-  tub: THREE.BoxGeometry;
-  sidepods: THREE.BoxGeometry;
-  floor: THREE.BoxGeometry;
-  airbox: THREE.BoxGeometry;
-  frontWing: THREE.BoxGeometry;
-  rearWing: THREE.BoxGeometry;
-  rearEndplate: THREE.BoxGeometry;
-  halo: THREE.TorusGeometry;
-  wheelF: THREE.CylinderGeometry;
-  wheelR: THREE.CylinderGeometry;
-  helmet: THREE.SphereGeometry;
-}
-let sharedProxyGeos: ProxyGeos | null = null;
-function getSharedProxyGeos(): ProxyGeos {
-  if (!sharedProxyGeos) {
-    const wheelF = new THREE.CylinderGeometry(0.35, 0.35, 0.33, 8);
-    wheelF.rotateZ(Math.PI / 2);
-    const wheelR = new THREE.CylinderGeometry(0.355, 0.355, 0.42, 8);
-    wheelR.rotateZ(Math.PI / 2);
-    sharedProxyGeos = {
-      nose: new THREE.BoxGeometry(0.42, 0.22, 1.85),
-      tub: new THREE.BoxGeometry(0.66, 0.42, 2.35),
-      sidepods: new THREE.BoxGeometry(1.42, 0.34, 2.05),
-      floor: new THREE.BoxGeometry(1.94, 0.06, 3.65),
-      airbox: new THREE.BoxGeometry(0.28, 0.38, 1.55),
-      frontWing: new THREE.BoxGeometry(1.92, 0.08, 0.46),
-      rearWing: new THREE.BoxGeometry(1.04, 0.28, 0.28),
-      rearEndplate: new THREE.BoxGeometry(0.05, 0.46, 0.44),
-      halo: new THREE.TorusGeometry(0.26, 0.032, 4, 8, Math.PI),
-      wheelF,
-      wheelR,
-      helmet: new THREE.SphereGeometry(0.145, 6, 5),
-    };
-  }
-  return sharedProxyGeos;
-}
 
 export interface SharedCarAssets {
   carbonMat: THREE.MeshStandardMaterial;
@@ -992,70 +952,6 @@ export function buildF1Car(
   shadowMesh.receiveShadow = false;
   root.add(shadowMesh);
 
-  // Build ultra-lightweight low-poly F1 LOD proxy (<450 tris) for distant AI cars (>35m)
-  let proxyGroup: THREE.Group | null = null;
-  let proxyActive = false;
-  let proxyWheelMeshes: THREE.Mesh[] = [];
-  if (!isHero) {
-    const pg = getSharedProxyGeos();
-    proxyGroup = new THREE.Group();
-    proxyGroup.name = 'f1_lod_proxy';
-    proxyGroup.visible = false;
-    const pBodyMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(team.primaryColor),
-      roughness: team.chassisStyle === 'matte' ? 0.55 : 0.34,
-      metalness: team.chassisStyle === 'metallic' ? 0.42 : 0.14,
-      envMapIntensity: 0.4,
-    });
-    const pAccentMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(team.secondaryColor),
-      roughness: 0.44,
-      metalness: 0.16,
-      envMapIntensity: 0.35,
-    });
-    const pDarkMat = new THREE.MeshStandardMaterial({
-      color: 0x16181c,
-      roughness: 0.85,
-      metalness: 0.05,
-      envMapIntensity: 0.25,
-    });
-    const pHelmetMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(driver.helmetColor),
-      roughness: 0.35,
-      metalness: 0.1,
-    });
-    disposableMaterials.push(pBodyMat, pAccentMat, pDarkMat, pHelmetMat);
-
-    const addP = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, rx = 0): THREE.Mesh => {
-      const m = new THREE.Mesh(geo, mat);
-      m.position.set(x, y, z);
-      if (rx !== 0) m.rotation.x = rx;
-      m.castShadow = false;
-      m.receiveShadow = false;
-      proxyGroup!.add(m);
-      return m;
-    };
-
-    addP(pg.floor, pDarkMat, 0, 0.09, -0.1);
-    addP(pg.nose, pBodyMat, 0, 0.29, 1.52, 0.07);
-    addP(pg.tub, pBodyMat, 0, 0.34, 0.02);
-    addP(pg.sidepods, pBodyMat, 0, 0.28, -0.35);
-    addP(pg.airbox, pAccentMat, 0, 0.62, -0.82);
-    addP(pg.frontWing, pAccentMat, 0, 0.16, 2.38);
-    addP(pg.rearWing, pAccentMat, 0, 0.78, -2.02);
-    addP(pg.rearEndplate, pBodyMat, -0.52, 0.62, -1.96);
-    addP(pg.rearEndplate, pBodyMat, 0.52, 0.62, -1.96);
-    const halo = addP(pg.halo, pDarkMat, 0, 0.56, 0.42, Math.PI / 2);
-    halo.rotation.z = 0;
-    addP(pg.helmet, pHelmetMat, 0, 0.61, 0.16);
-    proxyWheelMeshes = [
-      addP(pg.wheelF, pDarkMat, 0.82, 0.35, 1.68),
-      addP(pg.wheelF, pDarkMat, -0.82, 0.35, 1.68),
-      addP(pg.wheelR, pDarkMat, 0.82, 0.355, -1.66),
-      addP(pg.wheelR, pDarkMat, -0.82, 0.355, -1.66),
-    ];
-    root.add(proxyGroup);
-  }
 
   // Physically calibrated automotive paint (smooth clearcoat highlights without plastic glare)
   const liveryTex = createTeamLiveryTexture(team, driver.number, assets.maxAnisotropy);
@@ -2265,9 +2161,6 @@ const rearTrackX = frontDrumX + 0.01; // Locks rear tire track directly to front
     }
 
     bodyGroup.add(instance.root);
-    if (proxyGroup) {
-      proxyGroup.visible = false;
-    }
     if (ghostTransparentEnabled) {
       applyGhostTransparency(true, ghostTargetOpacity);
     }
@@ -2283,17 +2176,6 @@ const rearTrackX = frontDrumX + 0.01; // Locks rear tire track directly to front
   rlWheel.visible = false;
   rrWheel.visible = false;
   if (steeringWheelGroup) steeringWheelGroup.visible = false;
-  if (proxyGroup) proxyGroup.visible = false;
-
-  const setLodProxy = (useProxy: boolean) => {
-    // Legacy procedural LOD proxy disabled — keep real rb.glb mounted without fallback boxes
-    if (isHero) return;
-    proxyActive = useProxy;
-    if (proxyGroup) proxyGroup.visible = false;
-    if (rb22Rig) {
-      rb22Rig.root.visible = true;
-    }
-  };
 
   let ghostTransparentEnabled = false;
   let ghostTargetOpacity = 0.24;
@@ -2466,14 +2348,6 @@ const rearTrackX = frontDrumX + 0.01; // Locks rear tire track directly to front
     const rearLit =
       brakeIntensity > 0.08 || isDecelerating || ((harvestFlash || pitLimiter) && strobeOn);
 
-    if (proxyActive && proxyGroup) {
-      proxyGroup.rotation.x = pitch;
-      proxyGroup.rotation.z = roll;
-      for (let i = 0; i < proxyWheelMeshes.length; i++) {
-        proxyWheelMeshes[i].rotation.x = wheelSpin;
-      }
-      return;
-    }
 
     if (rb22Rig) {
       // Drive our procedural wheels & front steering knuckle drums rigidly together
@@ -2492,7 +2366,7 @@ const rearTrackX = frontDrumX + 0.01; // Locks rear tire track directly to front
 
       const speedRatio = Math.max(0, Math.min(1, speedKmh / 375));
       const flexTarget = speedRatio * 0.032;
-      const drsK = 1 - Math.exp(-16 * Math.min(0.05, dt));
+      const drsK = 1 - Math.exp(-6.5 * Math.min(0.05, dt));
       currentFlexRot += (flexTarget - currentFlexRot) * drsK;
 
       // Animate cached DRS_Flap_Pivot cleanly between 0 (closed) and DRS_OPEN_ANGLE_RAD (open) on ALL cars
@@ -2575,7 +2449,6 @@ const rearTrackX = frontDrumX + 0.01; // Locks rear tire track directly to front
     damageParts: damagePartsObj,
     setTireCompound,
     setGhostTransparency: applyGhostTransparency,
-    setLodProxy,
     setInteriorVisible,
     updateVisuals,
     dispose,

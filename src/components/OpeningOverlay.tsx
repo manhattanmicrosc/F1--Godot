@@ -130,8 +130,9 @@ export function OpeningOverlay({
       : 'race';
 
   const bestLapMs = bestLaps[selectedTrack.id] ?? 0;
+  const campaignCalendar = campaign?.calendar?.length ? campaign.calendar : CAMPAIGN_CALENDAR;
   const campaignRoundMeta = campaign
-    ? CAMPAIGN_CALENDAR[campaign.currentRound] ?? CAMPAIGN_CALENDAR[0]
+    ? campaignCalendar[campaign.currentRound] ?? campaignCalendar[0]
     : null;
 
   const togglePanel = (panel: 'quick' | 'multiplayer') => {
@@ -235,7 +236,7 @@ export function OpeningOverlay({
                     {campaign && campaignRoundMeta
                       ? campaign.seasonComplete
                         ? 'Season Finished'
-                        : `R${campaign.currentRound + 1}/${CAMPAIGN_CALENDAR.length} · ${campaignRoundMeta.country} · ${CAMPAIGN_GRID_CARS} Cars`
+                        : `R${campaign.currentRound + 1}/${campaignCalendar.length} · D${campaign.weekendDay ?? 1}/7 · ${campaignRoundMeta.country}`
                       : `${CAMPAIGN_GRID_CARS} Cars · 3 Teams Swap Every 5 Races`}
                   </span>
                 </span>

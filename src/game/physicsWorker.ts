@@ -28,6 +28,7 @@ import {
   HDR_I32,
   MAX_SHARED_CARS,
   type SharedTelemetryViews,
+  TOTAL_SHARED_BYTES,
 } from './sharedBuffer';
 import { getTrackById, TrackData } from './tracks';
 import type { ControlSettings, RaceConfig, WeatherPreset } from './types';
@@ -122,6 +123,13 @@ export interface PhysicsWorkerEvent {
   hitWallX: number;
   hitWallY: number;
   hitWallZ: number;
+  scrapeMax?: number;
+  scrapeX?: number;
+  scrapeY?: number;
+  scrapeZ?: number;
+  boostTriggered?: boolean;
+  brakeLock?: boolean;
+  boostActive?: boolean;
   bumpMax: number;
   crossedLinePlayer: boolean;
   crossedLinePlayer2: boolean;
@@ -158,6 +166,9 @@ export interface PhysicsWorkerEvent {
     turbulenceFactor: number;
     stewardPoints: number;
     dsqReason?: string;
+    drsOpenFrac?: number;
+    brakeHealth?: number;
+    brakesFailed?: boolean;
   }>;
 }
 
@@ -443,8 +454,11 @@ self.onmessage = (event: MessageEvent<PhysicsWorkerCommand>) => {
         target.penaltySec = 0;
         target.trackWarnings = 0;
         target.drsActive = false;
+        target.drsOpenFrac = 0;
         target.ersCharge = 1;
         target.tireWear = 1;
+        target.brakeHealth = 1;
+        target.brakesFailed = false;
       }
       target.gear = msg.gear;
       target.pitLimiter = false;
@@ -469,6 +483,13 @@ self.onmessage = (event: MessageEvent<PhysicsWorkerCommand>) => {
     let hitWallX = 0;
     let hitWallY = 0;
     let hitWallZ = 0;
+    let scrapeMax = 0;
+    let scrapeX = 0;
+    let scrapeY = 0;
+    let scrapeZ = 0;
+    let boostTriggered = false;
+    let brakeLock = false;
+    let boostActive = false;
     let bumpMax = 0;
     let crossedLinePlayer = false;
     let crossedLinePlayer2 = false;
@@ -531,6 +552,17 @@ self.onmessage = (event: MessageEvent<PhysicsWorkerCommand>) => {
             hitWallY = res.hitWallY ?? c.y + 0.34;
             hitWallZ = res.hitWallZ ?? c.z;
           }
+          if ((c.isPlayer || c.isPlayer2) && res.scrapeIntensity > scrapeMax) {
+            scrapeMax = res.scrapeIntensity;
+            scrapeX = res.scrapeX ?? c.x;
+            scrapeY = res.scrapeY ?? c.y + 0.34;
+            scrapeZ = res.scrapeZ ?? c.z;
+          }
+          if (c.isPlayer) {
+            if (res.boostTriggered) boostTriggered = true;
+            if (c.frontWheelLock) brakeLock = true;
+            if ((c.boostTimer ?? 0) > 0) boostActive = true;
+          }
           if (res.crossedLine) {
             if (c.isPlayer) crossedLinePlayer = true;
             if (c.isPlayer2) crossedLinePlayer2 = true;
@@ -590,6 +622,13 @@ self.onmessage = (event: MessageEvent<PhysicsWorkerCommand>) => {
       hitWallX,
       hitWallY,
       hitWallZ,
+      scrapeMax,
+      scrapeX,
+      scrapeY,
+      scrapeZ,
+      boostTriggered,
+      brakeLock,
+      boostActive,
       bumpMax,
       crossedLinePlayer,
       crossedLinePlayer2,
@@ -611,16 +650,23 @@ self.onmessage = (event: MessageEvent<PhysicsWorkerCommand>) => {
             turbulenceFactor: c.turbulenceFactor,
             stewardPoints: c.stewardPoints ?? 0,
             dsqReason: c.dsqReason,
+            drsOpenFrac: c.drsOpenFrac ?? (c.drsActive ? 1 : 0),
+            brakeHealth: c.brakeHealth ?? 1,
+            brakesFailed: Boolean(c.brakesFailed),
           }))
         : undefined,
     };
     if (!views.isShared) {
-      const outBuf = msg.returnBuffer ?? (views.buffer as ArrayBuffer).slice(0);
+      const outBuf =
+        msg.returnBuffer && msg.returnBuffer.byteLength >= TOTAL_SHARED_BYTES
+          ? msg.returnBuffer
+          : (views.buffer as ArrayBuffer).slice(0);
+      const wasViewsBuffer = outBuf === views.buffer;
       ev.fallbackBuffer = outBuf;
       self.postMessage(ev, { transfer: [outBuf] });
-      if (outBuf === views.buffer) {
-        // Re-create backing view only when buffer ownership was transferred out
-        views = attachSharedTelemetryViews(new ArrayBuffer(outBuf.byteLength), false);
+      if (wasViewsBuffer) {
+        // outBuf is detached after transfer (byteLength === 0), so allocate with TOTAL_SHARED_BYTES
+        views = attachSharedTelemetryViews(new ArrayBuffer(TOTAL_SHARED_BYTES), false);
       }
     } else {
       self.postMessage(ev);

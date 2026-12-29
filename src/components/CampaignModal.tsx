@@ -4,6 +4,7 @@ import {
   Check,
   ChevronRight,
   Flag,
+  Lock,
   Play,
   RotateCcw,
   Timer,
@@ -12,9 +13,15 @@ import {
   X,
 } from 'lucide-react';
 import { formatLapMs } from '../game/engine';
-import { CAMPAIGN_CALENDAR, F1_POINTS_TABLE } from '../game/storage';
+import {
+  CAMPAIGN_CALENDAR,
+  F1_POINTS_TABLE,
+  getCurrentCampaignStage,
+  PRACTICE_DAYS_PER_WEEKEND,
+  PRACTICE_LAPS_PER_DAY,
+} from '../game/storage';
 import { F1_TEAMS } from '../game/teams';
-import { getTrackById } from '../game/tracks';
+import { getTrackById, TRACKS } from '../game/tracks';
 import {
   AIDifficulty,
   CampaignState,
@@ -68,7 +75,7 @@ export function CampaignModal({
           <div className="flex items-center justify-between border-b border-white/10 px-6 py-4">
             <div className="ui-enter-left ui-stagger-0">
               <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#e10600]">
-                2026 World Championship · {CAMPAIGN_CALENDAR.length} Rounds
+                2026 World Championship · {TRACKS.length} Auto-Shuffled Rounds
               </div>
               <h2 className="font-display text-3xl font-bold uppercase tracking-wide text-white">
                 Start New Season
@@ -89,10 +96,10 @@ export function CampaignModal({
             <div>
               <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
                 <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-400">
-                  Select Constructor ({F1_TEAMS.length} Teams · 10 Active Grid / 20 Cars)
+                  Select Constructor ({F1_TEAMS.length} Teams · Locked All Season)
                 </div>
                 <div className="text-[10px] font-semibold uppercase tracking-[0.12em] text-amber-300/90">
-                  Bottom 3 drop every 5 races · Replaced by 3 other teams
+                  5×5-Lap Practice · Qualifying · Grand Prix
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -225,7 +232,8 @@ export function CampaignModal({
     );
   }
 
-  const cal = CAMPAIGN_CALENDAR[campaign.currentRound] ?? CAMPAIGN_CALENDAR[0];
+  const calendar = campaign.calendar?.length ? campaign.calendar : CAMPAIGN_CALENDAR;
+  const cal = calendar[campaign.currentRound] ?? calendar[0];
   const track = getTrackById(cal.trackId);
   const currentRoundResult = campaign.roundResults.find(
     (r) => r.roundIndex === campaign.currentRound
@@ -235,6 +243,14 @@ export function CampaignModal({
     ? campaign.driverStandings.indexOf(playerStanding) + 1
     : null;
   const champion = campaign.driverStandings[0];
+  const lockedTeam = F1_TEAMS.find((t) => t.id === campaign.teamId) ?? F1_TEAMS[0];
+  const lockedDriver = lockedTeam.drivers[campaign.driverIndex] ?? lockedTeam.drivers[0];
+  const practiceDaysDone = Math.max(
+    0,
+    Math.min(PRACTICE_DAYS_PER_WEEKEND, campaign.practiceDaysCompleted ?? 0)
+  );
+  const currentStage = getCurrentCampaignStage(campaign);
+  const activeDay = campaign.weekendDay ?? 1;
 
   return (
     <div
@@ -249,7 +265,7 @@ export function CampaignModal({
             <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#e10600]">
               {campaign.seasonComplete
                 ? `${campaign.seasonYear} Season Complete`
-                : `Round ${campaign.currentRound + 1} of ${CAMPAIGN_CALENDAR.length} · ${campaign.aiDifficulty.toUpperCase()} AI`}
+                : `Round ${campaign.currentRound + 1} of ${calendar.length} · Day ${activeDay}/7 · ${campaign.aiDifficulty.toUpperCase()} AI`}
             </div>
             <h2 className="font-display text-3xl font-bold uppercase tracking-wide text-white">
               {campaign.seasonComplete ? `${champion?.name ?? 'Champion'} Wins Title` : cal.gpName}
@@ -369,120 +385,213 @@ export function CampaignModal({
                 );
               })()}
 
-              {/* 3-Stage F1 Weekend Progression */}
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-                {/* Practice */}
-                <div className="ui-enter-left ui-stagger-1 flex flex-col justify-between rounded-sm border border-white/10 bg-white/[0.02] p-4">
-                  <div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-zinc-400">
-                        Session 01
-                      </span>
-                      {campaign.practiceDone && <Check className="h-4 w-4 text-emerald-400" />}
-                    </div>
-                    <h3 className="mt-1 font-display text-2xl font-bold uppercase text-white">
-                      Practice
-                    </h3>
-                    <p className="mt-1 text-xs text-zinc-400">
-                      Practice laps with full rear wing control to learn braking zones and tire feel.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => onLaunchSession('practice')}
-                    disabled={campaign.seasonComplete}
-                    className="mt-4 flex items-center justify-center gap-1.5 rounded-sm border border-white/20 py-2 text-[11px] font-bold uppercase tracking-[0.14em] text-white transition hover:border-white/50 hover:bg-white/10 disabled:opacity-40"
-                  >
-                    <Timer className="h-3.5 w-3.5" />
-                    <span>{campaign.practiceDone ? 'Run Again' : 'Start Practice'}</span>
-                  </button>
+              {/* Locked Season Contract Banner */}
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-sm border border-white/12 bg-white/[0.03] px-4 py-2.5">
+                <div className="flex items-center gap-2.5">
+                  <Lock className="h-3.5 w-3.5 text-amber-300" />
+                  <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-zinc-400">
+                    Locked for Season
+                  </span>
+                  <span
+                    className="h-3 w-1 rounded-[1px]"
+                    style={{
+                      backgroundColor:
+                        lockedTeam.primaryColor === '#161b18'
+                          ? lockedTeam.secondaryColor
+                          : lockedTeam.primaryColor,
+                    }}
+                  />
+                  <span className="text-xs font-semibold text-white">
+                    {lockedTeam.name} · #{lockedDriver.number} {lockedDriver.name}
+                  </span>
+                </div>
+                <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
+                  Sequential Weekend · No Skipping
+                </div>
+              </div>
+
+              {/* 7-Day Mandatory F1 Weekend Progression */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-[0.16em] text-zinc-400">
+                  <span>Mandatory 7-Day Schedule</span>
+                  <span className="font-mono-num text-zinc-300">
+                    Practice {practiceDaysDone}/{PRACTICE_DAYS_PER_WEEKEND} Days ·{' '}
+                    {PRACTICE_LAPS_PER_DAY} Laps Each
+                  </span>
                 </div>
 
-                {/* Qualifying */}
-                <div
-                  className={`ui-enter-left ui-stagger-2 flex flex-col justify-between rounded-sm border p-4 ${
-                    !campaign.qualifyingDone && !currentRoundResult
-                      ? 'border-amber-400/45 bg-amber-500/[0.06]'
-                      : 'border-white/10 bg-white/[0.02]'
-                  }`}
-                >
-                  <div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-amber-300">
-                        Session 02
-                      </span>
-                      {campaign.qualifyingDone && <Check className="h-4 w-4 text-emerald-400" />}
+                {/* Days 1-5: Compulsory Practice */}
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                  {Array.from({ length: PRACTICE_DAYS_PER_WEEKEND }, (_, idx) => {
+                    const dayNum = idx + 1;
+                    const done = practiceDaysDone >= dayNum || Boolean(currentRoundResult);
+                    const isActive =
+                      !done &&
+                      currentStage === 'practice' &&
+                      practiceDaysDone === idx;
+                    return (
+                      <div
+                        key={dayNum}
+                        className={`rounded-sm border p-3 transition ${
+                          done
+                            ? 'border-emerald-400/35 bg-emerald-500/[0.06]'
+                            : isActive
+                              ? 'border-[#e10600]/80 bg-[#e10600]/[0.12]'
+                              : 'border-white/10 bg-black/25 opacity-60'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="font-mono-num text-[10px] font-bold uppercase tracking-wider text-zinc-300">
+                            Day {dayNum}
+                          </span>
+                          {done ? (
+                            <Check className="h-3.5 w-3.5 text-emerald-400" />
+                          ) : !isActive ? (
+                            <Lock className="h-3 w-3 text-zinc-500" />
+                          ) : (
+                            <Timer className="h-3.5 w-3.5 text-[#ff4d45]" />
+                          )}
+                        </div>
+                        <div className="mt-1 font-display text-lg font-bold uppercase leading-none text-white">
+                          FP{dayNum}
+                        </div>
+                        <div className="font-mono-num mt-1 text-[10px] text-zinc-400">
+                          {PRACTICE_LAPS_PER_DAY} Laps
+                        </div>
+                        {done ? (
+                          <div className="mt-2 text-[9px] font-bold uppercase tracking-wider text-emerald-300">
+                            Completed
+                          </div>
+                        ) : isActive ? (
+                          <button
+                            type="button"
+                            data-ui-autofocus="true"
+                            onClick={() => onLaunchSession('practice')}
+                            className="mt-2.5 flex w-full items-center justify-center gap-1 rounded-sm bg-[#e10600] py-1.5 text-[10px] font-bold uppercase tracking-wider text-white transition hover:bg-[#ff1e14]"
+                          >
+                            <Play className="h-3 w-3 fill-current" />
+                            <span>Start</span>
+                          </button>
+                        ) : (
+                          <div className="mt-2 text-[9px] font-bold uppercase tracking-wider text-zinc-500">
+                            Locked
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Day 6: Qualifying & Day 7: Grand Prix */}
+                <div className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2">
+                  {/* Day 6: Qualifying */}
+                  <div
+                    className={`flex flex-col justify-between rounded-sm border p-4 ${
+                      campaign.qualifyingDone || currentRoundResult
+                        ? 'border-emerald-400/35 bg-emerald-500/[0.06]'
+                        : currentStage === 'qualifying'
+                          ? 'border-amber-400/75 bg-amber-500/[0.1]'
+                          : 'border-white/10 bg-black/25 opacity-60'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-amber-300">
+                          Day 6 · Qualifying
+                        </span>
+                        {campaign.qualifyingDone || currentRoundResult ? (
+                          <Check className="h-4 w-4 text-emerald-400" />
+                        ) : currentStage !== 'qualifying' ? (
+                          <Lock className="h-3.5 w-3.5 text-zinc-500" />
+                        ) : null}
+                      </div>
+                      <h3 className="mt-1 font-display text-2xl font-bold uppercase text-white">
+                        Qualifying Shootout
+                      </h3>
+                      <p className="mt-1 text-xs text-zinc-400">
+                        {campaign.qualifyingDone && campaign.playerGridPos
+                          ? `Grid slot locked at P${campaign.playerGridPos} for the Grand Prix.`
+                          : currentStage === 'qualifying'
+                            ? 'All 5 practice days complete. Lock your starting grid position.'
+                            : 'Complete all 5 compulsory 5-lap practice days to unlock.'}
+                      </p>
                     </div>
-                    <h3 className="mt-1 font-display text-2xl font-bold uppercase text-white">
-                      Qualifying
-                    </h3>
-                    <p className="mt-1 text-xs text-zinc-400">
-                      Timed shootout. Your fastest lap locks your exact Grand Prix grid slot.
-                    </p>
-                    {campaign.qualifyingDone && campaign.playerGridPos && (
-                      <div className="font-mono-num mt-2 text-xs font-bold text-emerald-300">
-                        Qualified P{campaign.playerGridPos}
+                    {currentStage === 'qualifying' ? (
+                      <button
+                        type="button"
+                        data-ui-autofocus="true"
+                        onClick={() => onLaunchSession('qualifying')}
+                        className="mt-4 flex items-center justify-center gap-1.5 rounded-sm bg-amber-500 py-2 text-[11px] font-bold uppercase tracking-[0.14em] text-black transition hover:bg-amber-400"
+                      >
+                        <Timer className="h-3.5 w-3.5" />
+                        <span>Start Qualifying</span>
+                      </button>
+                    ) : (
+                      <div className="mt-4 rounded-sm border border-white/10 bg-black/30 py-2 text-center text-[10px] font-bold uppercase tracking-[0.14em] text-zinc-400">
+                        {campaign.qualifyingDone || currentRoundResult
+                          ? `Locked · P${campaign.playerGridPos ?? '—'}`
+                          : 'Locked Until Day 6'}
                       </div>
                     )}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => onLaunchSession('qualifying')}
-                    disabled={campaign.seasonComplete}
-                    className="mt-4 flex items-center justify-center gap-1.5 rounded-sm border border-amber-400/60 bg-amber-500/15 py-2 text-[11px] font-bold uppercase tracking-[0.14em] text-amber-100 transition hover:bg-amber-500/25 disabled:opacity-40"
-                  >
-                    <Timer className="h-3.5 w-3.5" />
-                    <span>{campaign.qualifyingDone ? 'Re-Qualify' : 'Start Qualifying'}</span>
-                  </button>
-                </div>
 
-                {/* Grand Prix */}
-                <div
-                  className={`ui-enter-left ui-stagger-3 flex flex-col justify-between rounded-sm border p-4 ${
-                    !currentRoundResult && !campaign.seasonComplete
-                      ? 'border-[#e10600]/60 bg-[#e10600]/[0.08]'
-                      : 'border-white/10 bg-white/[0.02]'
-                  }`}
-                >
-                  <div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#ff4d45]">
-                        Session 03
-                      </span>
-                      {currentRoundResult && <Check className="h-4 w-4 text-emerald-400" />}
+                  {/* Day 7: Grand Prix */}
+                  <div
+                    className={`flex flex-col justify-between rounded-sm border p-4 ${
+                      currentRoundResult
+                        ? 'border-emerald-400/35 bg-emerald-500/[0.06]'
+                        : currentStage === 'race'
+                          ? 'border-[#e10600]/80 bg-[#e10600]/[0.12]'
+                          : 'border-white/10 bg-black/25 opacity-60'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#ff4d45]">
+                          Day 7 · Race Day
+                        </span>
+                        {currentRoundResult ? (
+                          <Check className="h-4 w-4 text-emerald-400" />
+                        ) : currentStage !== 'race' ? (
+                          <Lock className="h-3.5 w-3.5 text-zinc-500" />
+                        ) : null}
+                      </div>
+                      <h3 className="mt-1 font-display text-2xl font-bold uppercase text-white">
+                        Grand Prix
+                      </h3>
+                      <p className="mt-1 text-xs text-zinc-400">
+                        {campaign.raceLaps}-lap championship race with pit stops and points.
+                        {currentStage !== 'race' && !currentRoundResult
+                          ? ' Unlocks after Qualifying.'
+                          : ''}
+                      </p>
                     </div>
-                    <h3 className="mt-1 font-display text-2xl font-bold uppercase text-white">
-                      Grand Prix
-                    </h3>
-                    <p className="mt-1 text-xs text-zinc-400">
-                      {campaign.raceLaps}-lap championship race with rules, pit stops, and points.
-                    </p>
+                    {currentRoundResult && !campaign.seasonComplete ? (
+                      <button
+                        type="button"
+                        data-ui-autofocus="true"
+                        onClick={onAdvanceRound}
+                        className="mt-4 flex items-center justify-center gap-1.5 rounded-sm bg-emerald-600 py-2 text-[11px] font-bold uppercase tracking-[0.14em] text-white transition hover:bg-emerald-500"
+                      >
+                        <span>Next Round (Day 1)</span>
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      </button>
+                    ) : currentStage === 'race' ? (
+                      <button
+                        type="button"
+                        data-ui-autofocus="true"
+                        onClick={() => onLaunchSession('race')}
+                        className="mt-4 flex items-center justify-center gap-1.5 rounded-sm bg-[#e10600] py-2 text-[11px] font-bold uppercase tracking-[0.14em] text-white transition hover:bg-[#ff1e14]"
+                      >
+                        <Play className="h-3.5 w-3.5 fill-current" />
+                        <span>Race from P{campaign.playerGridPos ?? 12}</span>
+                      </button>
+                    ) : (
+                      <div className="mt-4 rounded-sm border border-white/10 bg-black/30 py-2 text-center text-[10px] font-bold uppercase tracking-[0.14em] text-zinc-400">
+                        {campaign.seasonComplete ? 'Season Complete' : 'Locked Until Day 7'}
+                      </div>
+                    )}
                   </div>
-                  {currentRoundResult && !campaign.seasonComplete ? (
-                    <button
-                      type="button"
-                      onClick={onAdvanceRound}
-                      className="mt-4 flex items-center justify-center gap-1.5 rounded-sm bg-emerald-600 py-2 text-[11px] font-bold uppercase tracking-[0.14em] text-white transition hover:bg-emerald-500"
-                    >
-                      <span>Next Round</span>
-                      <ChevronRight className="h-3.5 w-3.5" />
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      data-ui-autofocus="true"
-                      onClick={() => onLaunchSession('race')}
-                      disabled={campaign.seasonComplete}
-                      className="mt-4 flex items-center justify-center gap-1.5 rounded-sm bg-[#e10600] py-2 text-[11px] font-bold uppercase tracking-[0.14em] text-white transition hover:bg-[#ff1e14] disabled:opacity-40"
-                    >
-                      <Play className="h-3.5 w-3.5 fill-current" />
-                      <span>
-                        {campaign.qualifyingDone
-                          ? `Race from P${campaign.playerGridPos ?? 12}`
-                          : 'Start Grand Prix'}
-                      </span>
-                    </button>
-                  )}
                 </div>
               </div>
 
@@ -516,7 +625,7 @@ export function CampaignModal({
 
           {tab === 'calendar' && (
             <div className="space-y-2">
-              {CAMPAIGN_CALENDAR.map((round, idx) => {
+              {calendar.map((round, idx) => {
                 const tr = getTrackById(round.trackId);
                 const res = campaign.roundResults.find((r) => r.roundIndex === idx);
                 const isCur = idx === campaign.currentRound;
@@ -584,14 +693,14 @@ export function CampaignModal({
                   Fastest Lap: +1 (Top 10)
                 </span>
               </div>
-              <div className="overflow-x-auto rounded-sm border border-white/10 bg-black/20">
+              <div className="f1-scroll overflow-x-auto rounded-sm border border-white/10 bg-black/20">
                 <table className="w-full min-w-[680px] text-left text-xs">
                   <thead className="border-b border-white/10 bg-black/35 text-[9px] uppercase tracking-[0.13em] text-zinc-400">
                     <tr>
                       <th className="py-2 pl-2.5">Pos</th>
                       <th className="py-2">Driver</th>
                       <th className="py-2">Team</th>
-                      {CAMPAIGN_CALENDAR.map((rnd) => (
+                      {calendar.map((rnd) => (
                         <th key={rnd.round} className="px-1 py-2 text-center">
                           R{rnd.round}
                         </th>
@@ -627,7 +736,7 @@ export function CampaignModal({
                           <td className="whitespace-nowrap py-2 font-sans text-zinc-400">
                             {d.teamShort}
                           </td>
-                          {CAMPAIGN_CALENDAR.map((rnd, rIdx) => {
+                          {calendar.map((rnd, rIdx) => {
                             const rRes = campaign.roundResults.find(
                               (rr) => rr.roundIndex === rIdx
                             );
@@ -678,11 +787,11 @@ export function CampaignModal({
                     {campaign.activeTeamIds?.length ?? 10} Active ({(campaign.activeTeamIds?.length ?? 10) * 2} cars) · Bottom 3 replaced every 5 GP
                   </span>
                 </div>
-                {campaign.roundResults.length < CAMPAIGN_CALENDAR.length - 1 && (() => {
+                {campaign.roundResults.length < calendar.length - 1 && (() => {
                   const completed = campaign.roundResults.length;
                   const nextCutRound = (Math.floor(completed / 5) + 1) * 5;
                   const remaining = nextCutRound - completed;
-                  if (nextCutRound >= CAMPAIGN_CALENDAR.length) return null;
+                  if (nextCutRound >= calendar.length) return null;
                   return (
                     <span className="font-bold uppercase tracking-[0.14em] text-red-300">
                       Team swap after R{nextCutRound} ({remaining} {remaining === 1 ? 'race' : 'races'})
@@ -708,14 +817,14 @@ export function CampaignModal({
                 );
               })()}
 
-              <div className="overflow-x-auto rounded-sm border border-white/10 bg-black/20">
+              <div className="f1-scroll overflow-x-auto rounded-sm border border-white/10 bg-black/20">
                 <table className="w-full min-w-[680px] text-left text-xs">
                   <thead className="border-b border-white/10 bg-black/35 text-[9px] uppercase tracking-[0.13em] text-zinc-400">
                     <tr>
                       <th className="py-2 pl-2.5">Pos</th>
                       <th className="py-2">Constructor</th>
                       <th className="px-2 py-2 text-center">Status</th>
-                      {CAMPAIGN_CALENDAR.map((rnd) => (
+                      {calendar.map((rnd) => (
                         <th key={rnd.round} className="px-1 py-2 text-center">
                           R{rnd.round}
                         </th>
@@ -794,7 +903,7 @@ export function CampaignModal({
                                 </span>
                               )}
                             </td>
-                            {CAMPAIGN_CALENDAR.map((rnd, rIdx) => {
+                            {calendar.map((rnd, rIdx) => {
                               const rRes = campaign.roundResults.find(
                                 (rr) => rr.roundIndex === rIdx
                               );

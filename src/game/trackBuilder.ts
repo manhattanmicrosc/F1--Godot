@@ -33,6 +33,7 @@ export interface TrackBuildResult {
   gantryAccent: THREE.MeshStandardMaterial;
   railMat: THREE.MeshStandardMaterial;
   concreteTex: THREE.CanvasTexture;
+  drivableMeshes: THREE.Object3D[];
 }
 
 function seededRand(seed: number): number {
@@ -655,7 +656,9 @@ export function buildTrackGeometry(
       pitSide === 1
     )
   );
-  group.add(new THREE.Mesh(leftVergeGeo, vergeMat), new THREE.Mesh(rightVergeGeo, vergeMat));
+  const leftVergeMesh = new THREE.Mesh(leftVergeGeo, vergeMat);
+  const rightVergeMesh = new THREE.Mesh(rightVergeGeo, vergeMat);
+  group.add(leftVergeMesh, rightVergeMesh);
 
   const runoffMat = trackD(
     new THREE.MeshStandardMaterial({
@@ -776,7 +779,9 @@ export function buildTrackGeometry(
   );
   const leftKerbGeo = trackD(buildKerbGeometry(track, 'left', kerbW, kerbH));
   const rightKerbGeo = trackD(buildKerbGeometry(track, 'right', kerbW, kerbH));
-  group.add(new THREE.Mesh(leftKerbGeo, kerbMat), new THREE.Mesh(rightKerbGeo, kerbMat));
+  const leftKerbMesh = new THREE.Mesh(leftKerbGeo, kerbMat);
+  const rightKerbMesh = new THREE.Mesh(rightKerbGeo, kerbMat);
+  group.add(leftKerbMesh, rightKerbMesh);
 
   /* ------------------------------------------------------------------------ */
   /* 3. FIA Barriers (Per-Track Height) & Catch Fences Strictly Outside       */
@@ -1370,6 +1375,77 @@ export function buildTrackGeometry(
   }
 
   /* ------------------------------------------------------------------------ */
+  /* 7b. Illuminated Launch/Landing Gates (track strips removed)              */
+  /* ------------------------------------------------------------------------ */
+
+  if (def.launchGates && def.launchGates.length > 0) {
+    const createGateLabelTexture = (label: string, accentHex: string): THREE.CanvasTexture => {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 96;
+      const ctx = c.getContext('2d')!;
+      ctx.fillStyle = '#090d16';
+      ctx.fillRect(0, 0, 512, 96);
+      ctx.fillStyle = accentHex;
+      ctx.fillRect(0, 0, 512, 10);
+      ctx.fillRect(0, 86, 512, 10);
+      ctx.font = '800 44px "Barlow Condensed", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillText(label, 256, 50);
+      return finalizeTexture(c, maxAnisotropy, true);
+    };
+
+    const gPostGeo = trackD(new THREE.BoxGeometry(0.95, 11.2, 1.35));
+    const gFootGeo = trackD(new THREE.BoxGeometry(2.1, 0.75, 2.1));
+
+    for (const gate of def.launchGates) {
+      const gIdx = track.sampleIndex(gate.s);
+      track.sampleAtS(gate.s, sfSample);
+      const lDist = outsideBarrierLateral(track, gIdx, -1, bOffset, 2.2);
+      const rDist = outsideBarrierLateral(track, gIdx, 1, bOffset, 2.2);
+      const gSpan = lDist + rDist;
+      const midShift = (rDist - lDist) * 0.5;
+
+      const gateGroup = new THREE.Group();
+      gateGroup.position.set(
+        sfSample.x + track.flatNormX[gIdx] * midShift,
+        sfSample.y,
+        sfSample.z + track.flatNormZ[gIdx] * midShift
+      );
+      gateGroup.rotation.y = Math.atan2(sfSample.tx, sfSample.tz);
+
+      const signTex = trackD(createGateLabelTexture(gate.label, gate.color));
+      const signMat = trackD(
+        new THREE.MeshStandardMaterial({
+          map: signTex,
+          emissiveMap: signTex,
+          emissive: gate.color,
+          emissiveIntensity: 0.45,
+          roughness: 0.34,
+        })
+      );
+
+      const lp = new THREE.Mesh(gPostGeo, gantrySteel);
+      lp.position.set(-gSpan * 0.5, 5.6, 0);
+      const rp = new THREE.Mesh(gPostGeo, gantrySteel);
+      rp.position.set(gSpan * 0.5, 5.6, 0);
+      const lf = new THREE.Mesh(gFootGeo, pwConcreteMat);
+      lf.position.set(-gSpan * 0.5, 0.38, 0);
+      const rf = new THREE.Mesh(gFootGeo, pwConcreteMat);
+      rf.position.set(gSpan * 0.5, 0.38, 0);
+
+      const beamGeo = trackD(new THREE.BoxGeometry(gSpan + 1.8, 2.15, 1.25));
+      const beam = new THREE.Mesh(beamGeo, signMat);
+      beam.position.set(0, 10.2, 0);
+
+      gateGroup.add(lp, rp, lf, rf, beam);
+      group.add(gateGroup);
+    }
+  }
+
+  /* ------------------------------------------------------------------------ */
   /* 8. Brake Boards, Chevrons & Digital Flag Masts (Strictly Outside Barrier)*/
   /* ------------------------------------------------------------------------ */
   const b150 = trackD(createBrakeBoardTexture('150', maxAnisotropy));
@@ -1624,6 +1700,17 @@ export function buildTrackGeometry(
     gantryAccent,
     railMat,
     concreteTex,
+    drivableMeshes: [
+      trackMesh,
+      leftKerbMesh,
+      rightKerbMesh,
+      leftVergeMesh,
+      rightVergeMesh,
+      leftRunoff,
+      rightRunoff,
+      pitMesh,
+      apronMesh,
+    ],
   };
 }
 

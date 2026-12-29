@@ -1,7 +1,9 @@
 import { F1_TEAMS, RACE_GRID_TEAMS } from './teams';
+import { TRACKS } from './tracks';
 import {
   AIDifficulty,
   CameraMode,
+  CampaignCalendarRound,
   CampaignConstructorStanding,
   CampaignDriverStanding,
   CampaignRoundResult,
@@ -169,7 +171,6 @@ export function normalizeControlSettings(raw: unknown): ControlSettings {
     tractionControl: VALID_TC_MODES.includes(p.tractionControl as TractionControlMode)
       ? (p.tractionControl as TractionControlMode)
       : DEFAULT_CONTROL_SETTINGS.tractionControl,
-    abs: typeof p.abs === 'boolean' ? p.abs : DEFAULT_CONTROL_SETTINGS.abs,
     gearbox: p.gearbox === 'manual' || p.gearbox === 'auto' ? p.gearbox : DEFAULT_CONTROL_SETTINGS.gearbox,
     defaultCamera: VALID_CAMERAS.includes(p.defaultCamera as CameraMode)
       ? (p.defaultCamera as CameraMode)
@@ -380,35 +381,106 @@ export function saveBestLap(trackId: string, lapMs: number, minPhysicalMs = 8000
 const CAMPAIGN_KEY = 'apexgp_campaign_v1';
 
 export const F1_POINTS_TABLE = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
+export const PRACTICE_DAYS_PER_WEEKEND = 5;
+export const PRACTICE_LAPS_PER_DAY = 5;
 
-export const CAMPAIGN_CALENDAR: Array<{
-  round: number;
-  trackId: string;
-  gpName: string;
-  country: string;
-  defaultWeather: WeatherPreset;
-}> = [
-  { round: 1, trackId: 'interlagos', gpName: 'São Paulo Grand Prix', country: 'BRA', defaultWeather: 'clear' },
-  { round: 2, trackId: 'monaco', gpName: 'Monaco Grand Prix', country: 'MON', defaultWeather: 'golden' },
-  { round: 3, trackId: 'silverstone', gpName: 'British Grand Prix', country: 'GBR', defaultWeather: 'overcast' },
-  { round: 4, trackId: 'spa', gpName: 'Belgian Grand Prix', country: 'BEL', defaultWeather: 'rain' },
-  { round: 5, trackId: 'nurburgring', gpName: 'Eifel Grand Prix', country: 'GER', defaultWeather: 'overcast' },
-  { round: 6, trackId: 'monza', gpName: 'Italian Grand Prix', country: 'ITA', defaultWeather: 'golden' },
-  { round: 7, trackId: 'suzuka', gpName: 'Japanese Grand Prix', country: 'JPN', defaultWeather: 'clear' },
-  { round: 8, trackId: 'nordschleife', gpName: 'Nordschleife Grand Prix', country: 'GER', defaultWeather: 'golden' },
-  { round: 9, trackId: 'silverstone', gpName: 'Silverstone Classic', country: 'GBR', defaultWeather: 'clear' },
-  { round: 10, trackId: 'monaco', gpName: 'Riviera Grand Prix', country: 'MON', defaultWeather: 'golden' },
-  { round: 11, trackId: 'interlagos', gpName: 'Interlagos Sprint GP', country: 'BRA', defaultWeather: 'overcast' },
-  { round: 12, trackId: 'spa', gpName: 'Ardennes Grand Prix', country: 'BEL', defaultWeather: 'golden' },
-  { round: 13, trackId: 'fuji', gpName: 'Fuji Speedway Grand Prix', country: 'JPN', defaultWeather: 'clear' },
-  { round: 14, trackId: 'monza', gpName: 'Lombardy Grand Prix', country: 'ITA', defaultWeather: 'clear' },
-  { round: 15, trackId: 'nurburgring', gpName: 'Rhineland Grand Prix', country: 'GER', defaultWeather: 'clear' },
-  { round: 16, trackId: 'monaco', gpName: 'Monte Carlo Trophy', country: 'MON', defaultWeather: 'golden' },
-  { round: 17, trackId: 'silverstone', gpName: 'Apex British GP', country: 'GBR', defaultWeather: 'rain' },
-  { round: 18, trackId: 'spa', gpName: 'Spa Endurance GP', country: 'BEL', defaultWeather: 'overcast' },
-  { round: 19, trackId: 'monza', gpName: 'Monza Masters GP', country: 'ITA', defaultWeather: 'overcast' },
-  { round: 20, trackId: 'nordschleife', gpName: 'Nordschleife Finale', country: 'GER', defaultWeather: 'golden' },
-];
+const TRACK_GP_META: Record<
+  string,
+  { gpName: string; country: string; defaultWeather: WeatherPreset }
+> = {
+  proving_ground: { gpName: 'Proving Ground Grand Prix', country: 'TEST', defaultWeather: 'clear' },
+  interlagos: { gpName: 'São Paulo Grand Prix', country: 'BRA', defaultWeather: 'clear' },
+  monaco: { gpName: 'Monaco Grand Prix', country: 'MON', defaultWeather: 'golden' },
+  silverstone: { gpName: 'British Grand Prix', country: 'GBR', defaultWeather: 'overcast' },
+  spa: { gpName: 'Belgian Grand Prix', country: 'BEL', defaultWeather: 'rain' },
+  nurburgring: { gpName: 'Eifel Grand Prix', country: 'GER', defaultWeather: 'overcast' },
+  monza: { gpName: 'Italian Grand Prix', country: 'ITA', defaultWeather: 'golden' },
+  suzuka: { gpName: 'Japanese Grand Prix', country: 'JPN', defaultWeather: 'clear' },
+  nordschleife: { gpName: 'Nordschleife Grand Prix', country: 'GER', defaultWeather: 'golden' },
+  fuji: { gpName: 'Fuji Speedway Grand Prix', country: 'JPN', defaultWeather: 'clear' },
+  salt_flats_jump: { gpName: 'Hyper Canyon Grand Prix', country: 'USA', defaultWeather: 'golden' },
+};
+
+const WEATHER_CYCLE: WeatherPreset[] = ['clear', 'golden', 'overcast', 'rain'];
+
+function buildCalendarRoundEntry(
+  trackId: string,
+  fallbackName: string,
+  fallbackLocation: string,
+  round: number
+): CampaignCalendarRound {
+  const meta = TRACK_GP_META[trackId];
+  if (meta) {
+    return {
+      round,
+      trackId,
+      gpName: meta.gpName,
+      country: meta.country,
+      defaultWeather: meta.defaultWeather,
+    };
+  }
+  const cleanCountry = fallbackLocation.split(',').pop()?.trim().slice(0, 3).toUpperCase() || 'INT';
+  return {
+    round,
+    trackId,
+    gpName: `${fallbackName} Grand Prix`,
+    country: cleanCountry,
+    defaultWeather: WEATHER_CYCLE[round % WEATHER_CYCLE.length],
+  };
+}
+
+function shuffleArray<T>(items: T[]): T[] {
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const tmp = out[i];
+    out[i] = out[j];
+    out[j] = tmp;
+  }
+  return out;
+}
+
+/**
+ * Generates a freshly randomized championship calendar containing every
+ * registered track in TRACKS so newly added maps automatically join the schedule.
+ */
+export function buildRandomCampaignCalendar(): CampaignCalendarRound[] {
+  const shuffled = shuffleArray(TRACKS);
+  return shuffled.map((tr, idx) =>
+    buildCalendarRoundEntry(tr.id, tr.name, tr.location, idx + 1)
+  );
+}
+
+/**
+ * Static reference list synchronized dynamically with all registered tracks.
+ */
+export const CAMPAIGN_CALENDAR: CampaignCalendarRound[] = TRACKS.map((tr, idx) =>
+  buildCalendarRoundEntry(tr.id, tr.name, tr.location, idx + 1)
+);
+
+export function getCurrentCampaignStage(
+  state: CampaignState
+): 'practice' | 'qualifying' | 'race' | 'complete' {
+  const completedCurrent = state.roundResults.some((r) => r.roundIndex === state.currentRound);
+  if (state.seasonComplete) return 'complete';
+  if (completedCurrent) return 'complete';
+  const pDays = Math.max(0, Math.min(PRACTICE_DAYS_PER_WEEKEND, state.practiceDaysCompleted ?? 0));
+  if (pDays < PRACTICE_DAYS_PER_WEEKEND) return 'practice';
+  if (!state.qualifyingDone) return 'qualifying';
+  return 'race';
+}
+
+export function computeCampaignWeekendDay(state: {
+  practiceDaysCompleted: number;
+  qualifyingDone: boolean;
+  roundDone: boolean;
+}): number {
+  if (state.roundDone || state.qualifyingDone) return PRACTICE_DAYS_PER_WEEKEND + 2; // Day 7
+  if (state.practiceDaysCompleted >= PRACTICE_DAYS_PER_WEEKEND) {
+    return PRACTICE_DAYS_PER_WEEKEND + 1; // Day 6
+  }
+  return Math.max(1, Math.min(PRACTICE_DAYS_PER_WEEKEND, state.practiceDaysCompleted + 1));
+}
 
 export function buildInitialActiveTeamIds(playerTeamId: string): string[] {
   const active: string[] = [];
@@ -478,13 +550,17 @@ export function createDefaultCampaignState(
 ): CampaignState {
   const activeTeamIds = buildInitialActiveTeamIds(teamId);
   const { drivers, constructors } = buildEmptyStandings(teamId, driverIndex, activeTeamIds);
+  const calendar = buildRandomCampaignCalendar();
   return {
     seasonYear: 2026,
     teamId,
     driverIndex,
     aiDifficulty,
     raceLaps,
+    calendar,
     currentRound: 0,
+    practiceDaysCompleted: 0,
+    weekendDay: 1,
     practiceDone: false,
     qualifyingDone: false,
     qualifyingGrid: [],
@@ -545,6 +621,43 @@ export function loadCampaignState(): CampaignState | null {
     parsed.relegationHistory = Array.isArray(parsed.relegationHistory)
       ? parsed.relegationHistory
       : [];
+
+    // Hydrate or auto-generate dynamic randomized calendar and append any newly added tracks
+    const validTrackIds = new Set(TRACKS.map((t) => t.id));
+    let calendar: CampaignCalendarRound[] = Array.isArray(parsed.calendar)
+      ? parsed.calendar.filter((r) => r && validTrackIds.has(r.trackId))
+      : [];
+    if (calendar.length === 0) {
+      calendar = buildRandomCampaignCalendar();
+    } else {
+      const existingTrackIds = new Set(calendar.map((r) => r.trackId));
+      const newTracks = shuffleArray(TRACKS.filter((t) => !existingTrackIds.has(t.id)));
+      if (newTracks.length > 0) {
+        const additions = newTracks.map((tr, i) =>
+          buildCalendarRoundEntry(tr.id, tr.name, tr.location, calendar.length + i + 1)
+        );
+        calendar = [...calendar, ...additions];
+      }
+      calendar = calendar.map((r, i) => ({ ...r, round: i + 1 }));
+    }
+    parsed.calendar = calendar;
+    parsed.currentRound = Math.max(0, Math.min(calendar.length - 1, parsed.currentRound ?? 0));
+
+    // Hydrate compulsory 5-day practice counter & 1..7 weekend day
+    const pDays =
+      typeof parsed.practiceDaysCompleted === 'number'
+        ? Math.max(0, Math.min(PRACTICE_DAYS_PER_WEEKEND, Math.floor(parsed.practiceDaysCompleted)))
+        : parsed.practiceDone
+          ? PRACTICE_DAYS_PER_WEEKEND
+          : 0;
+    parsed.practiceDaysCompleted = pDays;
+    parsed.practiceDone = pDays >= PRACTICE_DAYS_PER_WEEKEND;
+    const roundDone = parsed.roundResults.some((r) => r.roundIndex === parsed.currentRound);
+    parsed.weekendDay = computeCampaignWeekendDay({
+      practiceDaysCompleted: pDays,
+      qualifyingDone: Boolean(parsed.qualifyingDone),
+      roundDone,
+    });
     return parsed;
   } catch {
     return null;
@@ -567,13 +680,72 @@ export function clearCampaignState(): void {
   }
 }
 
+export function completeCampaignPracticeDay(state: CampaignState): CampaignState {
+  if (state.seasonComplete) return state;
+  const roundDone = state.roundResults.some((r) => r.roundIndex === state.currentRound);
+  if (roundDone) return state;
+  const currentDays = Math.max(
+    0,
+    Math.min(PRACTICE_DAYS_PER_WEEKEND, state.practiceDaysCompleted ?? 0)
+  );
+  if (currentDays >= PRACTICE_DAYS_PER_WEEKEND) return state;
+  const nextDays = currentDays + 1;
+  const practiceDone = nextDays >= PRACTICE_DAYS_PER_WEEKEND;
+  const updated: CampaignState = {
+    ...state,
+    practiceDaysCompleted: nextDays,
+    practiceDone,
+    weekendDay: computeCampaignWeekendDay({
+      practiceDaysCompleted: nextDays,
+      qualifyingDone: false,
+      roundDone: false,
+    }),
+  };
+  saveCampaignState(updated);
+  return updated;
+}
+
+export function completeCampaignQualifying(
+  state: CampaignState,
+  standings: StandingEntry[]
+): CampaignState {
+  if (state.seasonComplete) return state;
+  if ((state.practiceDaysCompleted ?? 0) < PRACTICE_DAYS_PER_WEEKEND) return state;
+  if (state.qualifyingDone) return state;
+  const roundDone = state.roundResults.some((r) => r.roundIndex === state.currentRound);
+  if (roundDone) return state;
+
+  const gridIds = standings.map((s) => s.id);
+  const bestMap: Record<string, number> = {};
+  standings.forEach((s) => {
+    if (s.bestLap > 0) bestMap[s.id] = s.bestLap;
+  });
+  const pEntry = standings.find((s) => s.isPlayer);
+  const updated: CampaignState = {
+    ...state,
+    qualifyingDone: true,
+    qualifyingGrid: gridIds,
+    qualifyingBestLaps: bestMap,
+    playerGridPos: pEntry ? pEntry.position : null,
+    weekendDay: PRACTICE_DAYS_PER_WEEKEND + 2,
+  };
+  saveCampaignState(updated);
+  return updated;
+}
+
 export function applyRaceResultToCampaign(
   state: CampaignState,
   standings: StandingEntry[]
 ): CampaignState {
+  const calendar = state.calendar?.length ? state.calendar : CAMPAIGN_CALENDAR;
   const roundIdx = state.currentRound;
-  const cal = CAMPAIGN_CALENDAR[roundIdx];
+  const cal = calendar[roundIdx];
   if (!cal) return state;
+
+  // Enforce strict weekend order: 5 compulsory practice days + Qualifying before GP race scoring
+  if ((state.practiceDaysCompleted ?? 0) < PRACTICE_DAYS_PER_WEEKEND || !state.qualifyingDone) {
+    return state;
+  }
 
   // Prevent double-scoring the same round
   if (state.roundResults.some((r) => r.roundIndex === roundIdx)) {
@@ -635,18 +807,15 @@ export function applyRaceResultToCampaign(
   };
 
   const nextResults = [...state.roundResults, result];
-  const isFinal = roundIdx >= CAMPAIGN_CALENDAR.length - 1;
+  const isFinal = roundIdx >= calendar.length - 1;
 
-  // Every 5 races (after R5), the bottom 3 active teams drop out and are replaced by
-  // 3 teams from the 20-team pool that have never raced in this campaign yet.
+  // Every 5 races, the bottom 3 non-player active teams swap out for 3 teams from the pool.
+  // The player's team and driver are strictly locked for the entire season.
   let activeTeamIds = [...(state.activeTeamIds ?? buildInitialActiveTeamIds(state.teamId))];
   let usedTeamIds = [...(state.usedTeamIds ?? activeTeamIds)];
   let relegationHistory = [...(state.relegationHistory ?? [])];
-  let nextTeamId = state.teamId;
-  let nextDriverIndex = state.driverIndex;
 
   if (!isFinal && nextResults.length % 5 === 0) {
-    // Score strictly across the just-finished 5-race block so newly promoted teams compete fairly
     const blockResults = nextResults.slice(-5);
     const blockPts = new Map<string, number>();
     const blockWins = new Map<string, number>();
@@ -674,12 +843,13 @@ export function applyRaceResultToCampaign(
         return b.points - a.points || b.wins - a.wins;
       });
 
-    const dropped = activeRanked.slice(-3);
+    // Protect the player's locked team so driver & team never change mid-season
+    const dropEligible = activeRanked.filter((c) => c.teamId !== state.teamId);
+    const dropped = dropEligible.slice(-3);
     const droppedIds = dropped.map((d) => d.teamId);
     const unusedCandidates = F1_TEAMS.filter((t) => !usedTeamIds.includes(t.id));
     let promoted = unusedCandidates.slice(0, droppedIds.length);
     if (promoted.length < droppedIds.length) {
-      // If every team has raced at least once, cycle in the earliest-dropped inactive teams
       const inactiveFallback = constructors
         .filter((c) => !activeTeamIds.includes(c.teamId) && !promoted.some((p) => p.id === c.teamId))
         .sort((a, b) => (a.droppedAfterRound ?? 0) - (b.droppedAfterRound ?? 0))
@@ -706,37 +876,23 @@ export function applyRaceResultToCampaign(
         }
       }
 
-      let playerReassignedToTeamId: string | undefined;
-      if (droppedIds.includes(nextTeamId)) {
-        nextTeamId = promotedIds[0];
-        nextDriverIndex = 0;
-        playerReassignedToTeamId = nextTeamId;
-        const promotedTeam = F1_TEAMS.find((t) => t.id === nextTeamId);
-        const newPlayerDriverId = promotedTeam ? `${promotedTeam.id}-${promotedTeam.drivers[0].code}` : '';
-        for (const d of drivers) {
-          d.isPlayer = d.id === newPlayerDriverId;
-        }
-      }
-
       relegationHistory.push({
         afterRound: nextResults.length,
         droppedTeamIds: droppedIds,
         promotedTeamIds: promotedIds,
-        playerReassignedToTeamId,
       });
     }
   }
 
   const updated: CampaignState = {
     ...state,
-    teamId: nextTeamId,
-    driverIndex: nextDriverIndex,
     roundResults: nextResults,
     driverStandings: drivers,
     constructorStandings: constructors,
     activeTeamIds,
     usedTeamIds,
     relegationHistory,
+    weekendDay: PRACTICE_DAYS_PER_WEEKEND + 2,
     seasonComplete: isFinal,
   };
   saveCampaignState(updated);
@@ -744,10 +900,16 @@ export function applyRaceResultToCampaign(
 }
 
 export function advanceCampaignRound(state: CampaignState): CampaignState {
-  const nextRound = Math.min(CAMPAIGN_CALENDAR.length - 1, state.currentRound + 1);
+  const calendar = state.calendar?.length ? state.calendar : CAMPAIGN_CALENDAR;
+  // Only allow advancing after the current round's GP result is recorded
+  const currentDone = state.roundResults.some((r) => r.roundIndex === state.currentRound);
+  if (!currentDone || state.seasonComplete) return state;
+  const nextRound = Math.min(calendar.length - 1, state.currentRound + 1);
   const updated: CampaignState = {
     ...state,
     currentRound: nextRound,
+    practiceDaysCompleted: 0,
+    weekendDay: 1,
     practiceDone: false,
     qualifyingDone: false,
     qualifyingGrid: [],

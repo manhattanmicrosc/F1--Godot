@@ -43,6 +43,7 @@ import {
   updateAIControls,
   updateProgressiveControls,
 } from './physics';
+import type { AnalyticalSurfaceHit } from './tracks';
 import { getMinPhysicalLapSec, packSanitizedInput, PHYSICS_SPEC } from './antiCheat';
 import { LODManager } from './lodManager';
 import { TypedParticleRing } from './objectPool';
@@ -290,6 +291,7 @@ export class ApexGameEngine {
   private prevTrackWarnings = 0;
   private prevPenaltySec = 0;
   private prevPitStops = 0;
+  private prevBrakesFailed = false;
   private prevJumpStart = false;
   private prevTrackWarningsP2 = 0;
   private prevPenaltySecP2 = 0;
@@ -354,6 +356,29 @@ export class ApexGameEngine {
   private camRoll = 0;
   private impactShake = 0;
   private headSurge = 0;
+  private wallScrapeLevel = 0;
+  private brakeLockActive = false;
+  private boostPadActive = false;
+  // Preallocated zero-GC instances for conditional swept ground raycast fallback
+  private readonly groundRaycaster = new THREE.Raycaster();
+  private readonly groundRayOrigin = new THREE.Vector3();
+  private readonly groundRayDir = new THREE.Vector3(0, -1, 0);
+  private readonly groundRayHits: THREE.Intersection[] = [];
+  private readonly groundSurfScratch: AnalyticalSurfaceHit = {
+    y: 0,
+    splineY: 0,
+    nx: 0,
+    ny: 1,
+    nz: 0,
+    s: 0,
+    ribbonLat: 0,
+    bank: 0,
+    nearEdge: false,
+    offTrack: false,
+    onRampOrCrest: false,
+  };
+  private readonly wheelRayLocalX = new Float32Array([0.92, -0.92, 0.92, -0.92, 0.0, 0.0]);
+  private readonly wheelRayLocalZ = new Float32Array([1.72, 1.72, -1.72, -1.72, 2.85, -2.45]);
 
   private camYawP2 = 0;
   private camRollP2 = 0;
@@ -776,17 +801,6 @@ export class ApexGameEngine {
     ring.position.y = 0.01;
     turntable.add(ring);
 
-    // Subtle radial index markers on the plinth so the single-circle spin reads clearly
-    const tickGeo = new THREE.BoxGeometry(0.12, 0.018, 0.62);
-    const tickMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45 });
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
-      const tick = new THREE.Mesh(tickGeo, tickMat);
-      tick.position.set(Math.sin(a) * 3.98, 0.008, Math.cos(a) * 3.98);
-      tick.rotation.y = a;
-      turntable.add(tick);
-    }
-
     group.add(turntable);
     this.showroomTurntableGroup = turntable;
     this.showroomSpinTimer = preserveOrbit ? this.showroomSpinDuration : 0;
@@ -910,8 +924,6 @@ export class ApexGameEngine {
       plinthMat,
       ringGeo,
       ringMat,
-      tickGeo,
-      tickMat,
       floorGeo,
       floorMat,
       wallGeo,
@@ -1388,6 +1400,9 @@ export class ApexGameEngine {
         c.turbulenceFactor = m.turbulenceFactor;
         if (m.stewardPoints !== undefined) c.stewardPoints = m.stewardPoints;
         if (m.dsqReason !== undefined) c.dsqReason = m.dsqReason;
+        if (m.drsOpenFrac !== undefined) c.drsOpenFrac = m.drsOpenFrac;
+        if (m.brakeHealth !== undefined) c.brakeHealth = m.brakeHealth;
+        if (m.brakesFailed !== undefined) c.brakesFailed = m.brakesFailed;
       }
     }
     return true;
@@ -1422,6 +1437,27 @@ export class ApexGameEngine {
           1.8 + Math.random() * 4.8,
           (Math.random() - 0.5) * 10,
           0.24 + Math.random() * 0.28
+        );
+      }
+    }
+    this.wallScrapeLevel = msg.scrapeMax ?? 0;
+    this.brakeLockActive = Boolean(msg.brakeLock);
+    this.boostPadActive = Boolean(msg.boostActive);
+    if (msg.boostTriggered) {
+      this.audio.playBoostPad();
+      this.impactShake = Math.max(this.impactShake, 0.28);
+    }
+    if ((msg.scrapeMax ?? 0) > 0.05) {
+      const sCount = Math.min(8, 2 + Math.round((msg.scrapeMax ?? 0) * 6));
+      for (let sp = 0; sp < sCount; sp++) {
+        this.spawnSpark(
+          (msg.scrapeX ?? 0) + (Math.random() - 0.5) * 0.18,
+          (msg.scrapeY ?? 0.34) + (Math.random() - 0.1) * 0.16,
+          (msg.scrapeZ ?? 0) + (Math.random() - 0.5) * 0.18,
+          (Math.random() - 0.5) * 6.5,
+          1.2 + Math.random() * 3.8,
+          (Math.random() - 0.5) * 6.5,
+          0.18 + Math.random() * 0.16
         );
       }
     }
@@ -1841,12 +1877,13 @@ export class ApexGameEngine {
     this.ambientParticles.points.visible = true;
 
     const isTesting = Boolean(this.raceConfig.isTestingGround);
-    const activeSessionMode = isTesting ? 'testing' : (this.raceConfig.sessionMode ?? 'race');
-    const isTimeTrial = activeSessionMode === 'time_trial';
-    const isPracticeOrTest = activeSessionMode === 'practice' || activeSessionMode === 'testing';
-    const isCampaign = typeof this.raceConfig.campaignRoundIndex === 'number';
-    const isSolo = isTimeTrial;
     const trackDef = getTrackById(isTesting ? 'proving_ground' : this.raceConfig.trackId);
+    const isProvingTrack = isTesting || trackDef.id === 'proving_ground';
+    const activeSessionMode = isProvingTrack ? 'testing' : (this.raceConfig.sessionMode ?? 'race');
+    const isTimeTrial = activeSessionMode === 'time_trial';
+    const isPracticeOrTest = activeSessionMode === 'practice';
+    const isCampaign = typeof this.raceConfig.campaignRoundIndex === 'number' && !isProvingTrack;
+    const isSolo = isTimeTrial || isProvingTrack;
     this.trackData = new TrackData(trackDef);
 
     const weatherPreset: WeatherPreset = this.raceConfig.weather ?? 'golden';
@@ -2183,6 +2220,9 @@ export class ApexGameEngine {
     this.raceElapsed = 0;
     this.accumulator = 0;
     this.impactShake = 0;
+    this.wallScrapeLevel = 0;
+    this.brakeLockActive = false;
+    this.boostPadActive = false;
     this.headSurge = 0;
     this.camRoll = 0;
     this.lastGear = 1;
@@ -2195,6 +2235,7 @@ export class ApexGameEngine {
     this.prevTrackWarnings = 0;
     this.prevPenaltySec = 0;
     this.prevPitStops = 0;
+    this.prevBrakesFailed = false;
     this.prevJumpStart = false;
     this.prevTrackWarningsP2 = 0;
     this.prevPenaltySecP2 = 0;
@@ -2536,8 +2577,12 @@ export class ApexGameEngine {
     p.penaltySec = 0;
     p.trackWarnings = 0;
     p.drsActive = false;
+    p.drsOpenFrac = 0;
     p.ersCharge = 1;
     p.tireWear = 1;
+    p.brakeHealth = 1;
+    p.brakesFailed = false;
+    this.prevBrakesFailed = false;
     p.airborne = false;
     this.lastGhostDeltaMs = null;
     this.lastSectorSplitsMs = [null, null, null];
@@ -3125,6 +3170,20 @@ export class ApexGameEngine {
         this.togglePitLimiter();
       } else if (code === kb.camera) {
         this.cycleCamera();
+      } else if (
+        (code === 'Digit1' ||
+          code === 'Digit2' ||
+          code === 'Digit3' ||
+          code === 'Digit4' ||
+          code === 'Digit5') &&
+        isActiveSession &&
+        !this.isBoundAnywhere(code)
+      ) {
+        const tireOrder: TireCompound[] = ['soft', 'medium', 'hard', 'inter', 'wet'];
+        const chosen = tireOrder[code.charCodeAt(5) - 49];
+        if (chosen) {
+          this.setNextPitTire(chosen);
+        }
       } else if (code === 'KeyV' && this.phase === 'testing' && !this.isBoundAnywhere('KeyV')) {
         this.setCameraMode(this.cameraMode === 'showroom' ? 'tpp_near' : 'showroom');
       } else if (code === kb.gearUp) {
@@ -3429,6 +3488,11 @@ export class ApexGameEngine {
       !this.didInitialMirrorRender ||
       this.settings.quality === 'high' ||
       this.mirrorFrameTick === 0;
+
+    // Update spatial scenery chunk culling cleanly based on camera position
+    const chunkCullDist =
+      this.settings.quality === 'low' ? 420 : this.settings.quality === 'medium' ? 620 : 880;
+    this.envRig?.updateChunks?.(this.camera.position.x, this.camera.position.z, chunkCullDist);
 
     // Update scene-graph matrices ONCE per frame, eliminating redundant traversals across rear mirror & main passes
     this.scene.updateMatrixWorld();
@@ -3839,19 +3903,45 @@ export class ApexGameEngine {
             const sy = res.hitWallY ?? c.y + 0.34;
             const sz = res.hitWallZ ?? c.z;
             const spCount = Math.min(16, 5 + Math.round(res.hitWall * 11));
-            for (let sp = 0; sp < spCount; sp++) {
-              this.spawnSpark(
-                sx + (Math.random() - 0.5) * 0.35,
-                sy + Math.random() * 0.22,
-                sz + (Math.random() - 0.5) * 0.35,
-                -c.vx * 0.28 + (Math.random() - 0.5) * 10,
-                1.8 + Math.random() * 4.8,
-                -c.vz * 0.28 + (Math.random() - 0.5) * 10,
-                0.24 + Math.random() * 0.28
-              );
+              for (let sp = 0; sp < spCount; sp++) {
+                this.spawnSpark(
+                  sx + (Math.random() - 0.5) * 0.35,
+                  sy + Math.random() * 0.22,
+                  sz + (Math.random() - 0.5) * 0.35,
+                  -c.vx * 0.28 + (Math.random() - 0.5) * 10,
+                  1.8 + Math.random() * 4.8,
+                  -c.vz * 0.28 + (Math.random() - 0.5) * 10,
+                  0.24 + Math.random() * 0.28
+                );
+              }
             }
-          }
-          if (res.crossedLine) {
+            if (res.scrapeIntensity > 0.05) {
+              const sCount = Math.min(8, 2 + Math.round(res.scrapeIntensity * 6));
+              const sx = res.scrapeX ?? c.x;
+              const sy = res.scrapeY ?? c.y + 0.34;
+              const sz = res.scrapeZ ?? c.z;
+              for (let sp = 0; sp < sCount; sp++) {
+                this.spawnSpark(
+                  sx + (Math.random() - 0.5) * 0.18,
+                  sy + (Math.random() - 0.1) * 0.16,
+                  sz + (Math.random() - 0.5) * 0.18,
+                  -c.vx * 0.34 + (Math.random() - 0.5) * 5.2,
+                  1.2 + Math.random() * 3.6,
+                  -c.vz * 0.34 + (Math.random() - 0.5) * 5.2,
+                  0.18 + Math.random() * 0.15
+                );
+              }
+            }
+            if (c.isPlayer) {
+              this.wallScrapeLevel = res.scrapeIntensity;
+              this.brakeLockActive = Boolean(c.frontWheelLock);
+              this.boostPadActive = (c.boostTimer ?? 0) > 0;
+              if (res.boostTriggered) {
+                this.audio.playBoostPad();
+                this.impactShake = Math.max(this.impactShake, 0.28);
+              }
+            }
+            if (res.crossedLine) {
             const minLapMs = Math.round(getMinPhysicalLapSec(this.trackData.totalLength) * 1000);
             const lapMs = Math.round(c.lastLapTime * 1000);
             if (c.isPlayer && lapMs >= minLapMs) {
@@ -4023,7 +4113,67 @@ export class ApexGameEngine {
       const pose = this.renderCarPoses[i];
       const rig = this.carRigs[i];
 
-      rig.root.position.set(pose.x, pose.y, pose.z);
+      let renderY = pose.y;
+      // Zero-GC conditional 6-point swept raycast fallback strictly for player/P2 when near edge, airborne/landing, or off-spline
+      if ((c.isPlayer || c.isPlayer2) && this.envRig?.drivableMeshes && this.trackData) {
+        this.trackData.queryAnalyticalSurface(pose.x, pose.z, c.s, this.groundSurfScratch);
+        const needRayFallback =
+          Boolean(c.airborne) ||
+          (c.vy ?? 0) < -2.0 ||
+          this.groundSurfScratch.nearEdge ||
+          this.groundSurfScratch.offTrack;
+        if (needRayFallback) {
+          const meshes = this.envRig.drivableMeshes;
+          const fx = Math.sin(pose.yaw);
+          const fz = Math.cos(pose.yaw);
+          const rx = Math.cos(pose.yaw);
+          const rz = -Math.sin(pose.yaw);
+          const sinP = Math.sin(pose.pitch);
+          const cosP = Math.cos(pose.pitch);
+          const sinRcosP = Math.sin(pose.roll) * cosP;
+          const WHEEL_RADIUS = 0.33;
+          let maxSupportY = renderY;
+
+          for (let pt = 0; pt < 6; pt++) {
+            const lx = this.wheelRayLocalX[pt];
+            const lz = this.wheelRayLocalZ[pt];
+            const wx = pose.x + lx * rx + lz * fx;
+            const wz = pose.z + lx * rz + lz * fz;
+            const localYOff = lx * sinRcosP - lz * sinP;
+            const currPtY = pose.y + localYOff;
+            const prevPtY =
+              pt === 0 ? c._prevYFL :
+              pt === 1 ? c._prevYFR :
+              pt === 2 ? c._prevYRL :
+              pt === 3 ? c._prevYRR :
+              pt === 4 ? c._prevYFW : c._prevYRD;
+            const sweptPrevY = prevPtY ?? (currPtY + Math.max(0, -(c.vy ?? 0) * 0.018));
+            const startY = Math.max(currPtY, sweptPrevY) + WHEEL_RADIUS + 0.65;
+            const rayLen = startY - (currPtY - WHEEL_RADIUS - 0.15);
+
+            this.groundRayOrigin.set(wx, startY, wz);
+            this.groundRaycaster.set(this.groundRayOrigin, this.groundRayDir);
+            this.groundRaycaster.near = 0;
+            this.groundRaycaster.far = Math.max(0.5, rayLen);
+            this.groundRayHits.length = 0;
+            this.groundRaycaster.intersectObjects(meshes, false, this.groundRayHits);
+            if (this.groundRayHits.length > 0) {
+              const hitY = this.groundRayHits[0].point.y;
+              const reqY = hitY - localYOff + 0.006;
+              if (reqY > maxSupportY && reqY - pose.y < 1.2) {
+                maxSupportY = reqY;
+              }
+            }
+          }
+          if (maxSupportY > renderY) {
+            renderY = maxSupportY;
+            c.y = Math.max(c.y, renderY);
+          }
+        }
+      }
+
+      rig.root.position.set(pose.x, renderY, pose.z);
+      rig.root.rotation.x = pose.pitch;
       rig.root.rotation.y = pose.yaw;
       rig.root.rotation.z = pose.roll;
       // Distance-based LOD proxy (>35 m) + visibility culling for distant AI cars
@@ -4038,13 +4188,10 @@ export class ApexGameEngine {
         const cullSq = isIntegratedGpu ? 340 * 340 : 540 * 540;
         rig.root.visible = distSq <= cullSq;
         if (!rig.root.visible) continue;
-        // Every car on track keeps the exact same RB22 model (no low-poly proxy swap)
-        rig.setLodProxy(false);
         const tier = this.carLod.resolveTier(i, distSq);
         stride = this.carLod.getUpdateStride(tier);
       } else {
         rig.root.visible = true;
-        rig.setLodProxy(false);
       }
       if (c.isPlayer) {
         const isFppView = this.freeCamActive || this.cameraMode === 'fpp' || this.cameraMode === 'halo';
@@ -4063,7 +4210,7 @@ export class ApexGameEngine {
         rig.updateVisuals(
           c.steerAngle,
           c.wheelSpin,
-          pose.pitch,
+          0,
           0,
           c.drsActive,
           c.brakeActual,
@@ -4198,6 +4345,75 @@ export class ApexGameEngine {
             );
           }
         }
+        // Brake failure metal-on-metal scraping sparks & thick brake smoke plumes (front hubs)
+        if (c.isPlayer || c.isPlayer2) {
+          const brakeSpeed = Math.abs(c.speed);
+          if (c.brakesFailed && c.brakeActual > 0.12 && brakeSpeed > 3.5) {
+            const sinY = Math.sin(pose.yaw);
+            const cosY = Math.cos(pose.yaw);
+            const rx = cosY;
+            const rz = -sinY;
+            const groundY = pose.y + 0.025;
+            const hubY = pose.y + 0.3;
+            const intensity = Math.min(1, 0.45 + brakeSpeed / 55) * Math.min(1, c.brakeActual + 0.25);
+            for (const side of [-1, 1]) {
+              const hx = pose.x + sinY * 1.62 + rx * side * 0.82;
+              const hz = pose.z + cosY * 1.62 + rz * side * 0.82;
+              const sparkCount = Math.max(2, Math.round(3 + intensity * 4));
+              for (let sIdx = 0; sIdx < sparkCount; sIdx++) {
+                const backSpd = 9 + Math.random() * 18;
+                const sideVel = side * (1.2 + Math.random() * 2.8) + (Math.random() - 0.5) * 1.6;
+                this.spawnSpark(
+                  hx + (Math.random() - 0.5) * 0.16,
+                  hubY + (Math.random() - 0.5) * 0.12,
+                  hz + (Math.random() - 0.5) * 0.16,
+                  -sinY * backSpd + rx * sideVel,
+                  0.6 + Math.random() * 3.4,
+                  -cosY * backSpd + rz * sideVel,
+                  0.24 + Math.random() * 0.16,
+                  groundY
+                );
+              }
+              // Dense acrid smoke billowing from failed front brake rotors
+              for (let mIdx = 0; mIdx < 2; mIdx++) {
+                const shade = 0.72 + Math.random() * 0.2;
+                this.spawnParticle(
+                  hx + (Math.random() - 0.5) * 0.22,
+                  hubY + Math.random() * 0.15,
+                  hz + (Math.random() - 0.5) * 0.22,
+                  -sinY * (2.5 + Math.random() * 3.5) + rx * side * (0.8 + Math.random() * 1.6),
+                  0.9 + Math.random() * 1.4,
+                  -cosY * (2.5 + Math.random() * 3.5) + rz * side * (0.8 + Math.random() * 1.6),
+                  shade,
+                  shade * 0.98,
+                  shade * 0.95,
+                  0.58 + intensity * 0.25
+                );
+              }
+            }
+          } else if ((c.brakeHealth ?? 1) < 0.25 && c.brakeActual > 0.55 && brakeSpeed > 15 && Math.random() < 0.55) {
+            // Early thermal warning wisps before brakes completely fail
+            const sinY = Math.sin(pose.yaw);
+            const cosY = Math.cos(pose.yaw);
+            const rx = cosY;
+            const rz = -sinY;
+            const side = Math.random() < 0.5 ? -1 : 1;
+            const hx = pose.x + sinY * 1.62 + rx * side * 0.82;
+            const hz = pose.z + cosY * 1.62 + rz * side * 0.82;
+            this.spawnParticle(
+              hx,
+              pose.y + 0.34,
+              hz,
+              -sinY * 2.2 + rx * side * 0.9,
+              0.8 + Math.random() * 0.9,
+              -cosY * 2.2 + rz * side * 0.9,
+              0.82,
+              0.8,
+              0.78,
+              0.38
+            );
+          }
+        }
       }
     }
 
@@ -4299,16 +4515,27 @@ export class ApexGameEngine {
         this.pushNotice('PIT LANE SPEEDING', '+5.0s penalty (Limit 80 km/h)', 'penalty', 3.8);
       }
       this.prevPenaltySec = p.penaltySec;
+      const pBrakesFailed = Boolean(p.brakesFailed);
+      if (pBrakesFailed && !this.prevBrakesFailed) {
+        this.pushNotice(
+          'BRAKE FAILURE',
+          'Brakes shot — metal grinding! Enter pit lane to replace',
+          'penalty',
+          5.0
+        );
+      }
+      this.prevBrakesFailed = pBrakesFailed;
       if (p.pitStopCount > this.prevPitStops) {
         this.prevPitStops = p.pitStopCount;
         this.pushNotice(
           'PIT STOP COMPLETE (2.4s)',
-          `Fresh ${TIRE_SPECS[p.tire].label} fitted`,
+          `Fresh ${TIRE_SPECS[p.tire].label} & brakes fitted`,
           'success',
           3.2
         );
       }
 
+      const effScrape = Math.max(this.wallScrapeLevel, p.wallScrapeIntensity ?? 0);
       this.audio.update(
         true,
         p.rpm,
@@ -4318,8 +4545,13 @@ export class ApexGameEngine {
         p.slipMag,
         p.surface === 'kerb',
         p.aeroState === 'turbulent',
-        p.pitLimiter
+        p.pitLimiter,
+        effScrape,
+        this.weatherState.wetness,
+        this.boostPadActive || (p.boostTimer ?? 0) > 0,
+        this.brakeLockActive || Boolean(p.frontWheelLock)
       );
+      this.wallScrapeLevel *= Math.exp(-dt * 10);
     }
 
     const p2Idx = this.getPlayer2Index();
@@ -4445,14 +4677,14 @@ private updateCameraForCar(
   camState.impactShake = Math.max(0, camState.impactShake - dt * 3.8);
   const kerbVib =
     p.surface === 'kerb' && speedKmh > 28
-      ? Math.min(0.055, 0.012 + this.trackData.getKerbBump() * 0.032)
+      ? Math.min(0.032, 0.007 + this.trackData.getKerbBump() * 0.018)
       : 0;
   const vib =
     kerbVib +
-    (p.aeroState === 'turbulent' ? 0.012 * p.turbulenceFactor : 0) +
-    camState.impactShake * 0.11;
-  const jitterX = vib > 0 ? (Math.random() - 0.5) * vib : 0;
-  const jitterY = vib > 0 ? (Math.random() - 0.5) * vib : 0;
+    (p.aeroState === 'turbulent' ? 0.007 * p.turbulenceFactor : 0) +
+    camState.impactShake * 0.075;
+  const jitterX = vib > 0 ? Math.sin(this.raceElapsed * 31) * vib * 0.45 : 0;
+  const jitterY = vib > 0 ? Math.cos(this.raceElapsed * 39) * vib * 0.42 : 0;
   // Slightly widen vertical FOV in vertical split-screen so half-width viewports keep good corner sightlines
   const splitFovBoost = isSplitScreen && mode !== 'showroom' ? 9 : 0;
   const targetFov =
@@ -4462,8 +4694,8 @@ private updateCameraForCar(
         splitFovBoost +
         (mode === 'fpp' ? 4 : 0) +
         (speedKmh / 350) * (mode === 'fpp' ? 10 : 13) +
-        (p.drsActive ? 3.0 : 0);
-  const nextFov = THREE.MathUtils.damp(cam.fov, targetFov, 8, dt);
+        (p.drsOpenFrac ?? (p.drsActive ? 1 : 0)) * 2.4;
+  const nextFov = THREE.MathUtils.damp(cam.fov, targetFov, 4.2, dt);
   if (Math.abs(nextFov - cam.fov) > 0.05) {
     cam.fov = nextFov;
     cam.updateProjectionMatrix();
@@ -4498,9 +4730,9 @@ private updateCameraForCar(
     // Realistic driver eye-level inside the open cockpit tub behind the Halo pillar with dynamic head-motion sway
     const targetSurge = Math.max(-0.028, Math.min(0.036, (p.brakeActual - p.throttleActual * 0.62) * 0.034));
     camState.headSurge = THREE.MathUtils.damp(camState.headSurge, targetSurge, 9.5, dt);
-    const speedVib = Math.min(0.0085, Math.max(0, (speedKmh - 140) / 220) * 0.0075);
-    const vibX = speedVib > 0 ? Math.sin(this.raceElapsed * 42) * speedVib * 0.6 : 0;
-    const vibY = speedVib > 0 ? Math.cos(this.raceElapsed * 57) * speedVib : 0;
+    const speedVib = Math.min(0.0046, Math.max(0, (speedKmh - 140) / 220) * 0.0042);
+    const vibX = speedVib > 0 ? Math.sin(this.raceElapsed * 30) * speedVib * 0.55 : 0;
+    const vibY = speedVib > 0 ? Math.cos(this.raceElapsed * 41) * speedVib * 0.85 : 0;
     const eyeFwd = 0.42 + camState.headSurge;
     const eyeUp = 0.77 - Math.max(0, camState.headSurge) * 0.2 + jitterY * 0.45 + vibY;
     const headLat = -p.steerAngle * 0.044;
@@ -4750,6 +4982,7 @@ private buildCarSnapshot(
     steer: p.steerRaw,
     drsAvailable: p.drsAvailable,
     drsActive: p.drsActive,
+    drsOpenFrac: p.drsOpenFrac ?? (p.drsActive ? 1 : 0),
     drsZone: p.drsZone,
     drsEnabledByRace: this.drsEnabledByRace,
     ersCharge: p.ersCharge,
@@ -4761,6 +4994,12 @@ private buildCarSnapshot(
     tireCompound: p.tire,
     tireWear: p.tireWear,
     tireTemp: Math.round(p.tireTemp),
+    brakeHealth: p.brakeHealth ?? 1,
+    brakesFailed: Boolean(p.brakesFailed),
+    showBrakeHealth:
+      !this.raceConfig.isTestingGround &&
+      (typeof this.raceConfig.campaignRoundIndex === 'number' ||
+        this.raceConfig.sessionMode === 'time_trial'),
     fuelKg: Math.round(p.fuelKg * 10) / 10,
     inPitLane: p.inPitLane,
     pitLimiter: p.pitLimiter,
